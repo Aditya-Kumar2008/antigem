@@ -28,17 +28,16 @@ import ai.antigem.data.netcap.NetcapVpnService
 import ai.antigem.i18n.L
 import ai.antigem.theme.AppColors
 import ai.antigem.ui.components.AppToastHelper
-import kotlinx.coroutines.launch
 
 /**
- * Choose the apps to capture: search, system apps, the chosen ones on top. While a capture runs, saving restarts it
- * with the new apps (an agent's capture too: both see the same list).
+ * Choose the apps to capture: search, system apps, the chosen ones on top. Every tap is saved at once (no Done
+ * button); while a capture runs, leaving the picker restarts it once with the new apps (an agent's capture too: both
+ * see the same list).
  */
 @Composable
 internal fun AppPickerScreen() {
     val host = LocalNetHost.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val st by NetStore.state.collectAsState()
     val mgr by NetcapManager.state.collectAsState()
     val capturing = mgr.capturing
@@ -47,8 +46,20 @@ internal fun AppPickerScreen() {
     var apps by remember { mutableStateOf<List<NetApps.App>?>(null) }
     var q by remember { mutableStateOf("") }
     var system by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { apps = NetApps.all(context) }
+    // saved on every change; the capture that was running when the picker opened gets the new list on the way out
+    val before = remember { current.toSet() }
+    LaunchedEffect(Unit) {
+        snapshotFlow { chosen.toList() }.collect { NetcapManager.Prefs.setLastApps(context, it) }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            val list = chosen.toList()
+            val capturing = NetcapManager.state.value.capturing
+            if (capturing && list.isNotEmpty() && list.toSet() != before) NetcapVpnService.restartWith(context.applicationContext, list)
+            else if (capturing && list.isEmpty()) AppToastHelper.showToast(L.netcap.ui.keptOldApps)
+        }
+    }
     val shown = remember(apps, q, system, chosen.toList()) {
         val all = apps ?: return@remember emptyList()
         val t = q.trim()
@@ -57,24 +68,11 @@ internal fun AppPickerScreen() {
         }.sortedWith(compareByDescending<NetApps.App> { it.pkg in chosen })
     }
     Column(Modifier.fillMaxSize()) {
-        NetTopBar(L.netcap.screen.appsToCapture, subtitle = L.netcap.ui.appsChosen(chosen.size), onBack = host.back) {
-            Button(
-                enabled = !busy,
-                onClick = {
-                    val list = chosen.toList()
-                    NetcapManager.Prefs.setLastApps(context, list)
-                    if (!capturing || list.isEmpty()) { host.back(); return@Button }
-                    busy = true
-                    scope.launch {
-                        val r = NetcapVpnService.startCapture(context, list)
-                        busy = false
-                        r.exceptionOrNull()?.let { AppToastHelper.showToast(it.message ?: it.toString()) }
-                        host.back()
-                    }
-                },
-                modifier = Modifier.padding(end = 6.dp)
-            ) { Text(if (capturing) L.netcap.ui.applyRestart else L.common.done) }
-        }
+        NetTopBar(
+            L.netcap.screen.appsToCapture,
+            subtitle = if (capturing) L.netcap.ui.appsChosenRestart(chosen.size) else L.netcap.ui.appsChosen(chosen.size),
+            onBack = host.back
+        )
         NetSearchField(
             q, { q = it }, L.netcap.screen.searchApps, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             leading = { Icon(Icons.Outlined.Search, null, tint = AppColors.textSecondary, modifier = Modifier.size(18.dp)) }

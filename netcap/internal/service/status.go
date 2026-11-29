@@ -68,6 +68,12 @@ func (s *Service) Status() string {
 	if c.Mirror != "" {
 		fmt.Fprintf(&b, "\nfiles for AI: %s/files (filter %q)", sess.Dir, c.Mirror)
 	}
+	if s.Sim.On() {
+		b.WriteString("\nnetwork conditions: " + ConditionsText(s.Sim.Get()) + " (net_conditions)")
+	}
+	if n := s.hosts.on.Load(); n > 0 {
+		fmt.Fprintf(&b, "\nhosts list: %d names answered with your addresses (net_hosts)", n)
+	}
 	set := s.Settings()
 	if set.ShowSecretsToAI {
 		b.WriteString("\nsecrets: shown to AI (the user turned hiding off)")

@@ -18,6 +18,7 @@ import (
 	"golang.org/x/net/http2"
 
 	"antigem/netcap/internal/flow"
+	"antigem/netcap/internal/netsim"
 	"antigem/netcap/internal/sniff"
 	"antigem/netcap/internal/tlsx"
 	"antigem/netcap/internal/view"
@@ -104,7 +105,20 @@ type Config struct {
 	InsecureUpstream func(host string) bool
 	Hooks            Hooks
 	Logf             func(format string, args ...any)
+	// Sim simulates network conditions for the apps' connections (nil = none): bandwidth on the client side,
+	// latency per request, offline. Dial is expected to add the latency of new connections.
+	Sim *netsim.Sim
 }
+
+// simHalf waits half the simulated latency (once on the way to the server, once on the way back).
+func (e *Engine) simHalf(ctx context.Context) {
+	if d := e.cfg.Sim.Latency(); d > 0 {
+		netsim.Sleep(d/2, ctx.Done())
+	}
+}
+
+// Offline reports whether the simulated network is offline (ingresses refuse new connections).
+func (e *Engine) Offline() bool { return e.cfg.Sim.Offline() }
 
 func (e *Engine) hooksOn() bool { return e.cfg.Hooks != nil && e.cfg.Hooks.Active() }
 
@@ -171,6 +185,14 @@ func New(cfg Config) *Engine {
 
 // HandleTCP serves one client connection to t. It closes c when done.
 func (e *Engine) HandleTCP(ctx context.Context, c net.Conn, t Target, m Meta) {
+	if e.cfg.Sim.Offline() {
+		c.Close()
+		if t.Pre != nil {
+			t.Pre.Close()
+		}
+		return
+	}
+	c = e.cfg.Sim.Wrap(c)
 	defer c.Close()
 	defer func() {
 		if t.Pre != nil {
@@ -210,6 +232,13 @@ func (e *Engine) HandleTCP(ctx context.Context, c net.Conn, t Target, m Meta) {
 
 // ServeProxyHTTP serves a plain-HTTP explicit-proxy connection whose first request (absolute URL) was already read.
 func (e *Engine) ServeProxyHTTP(ctx context.Context, c *sniff.Conn, first *http.Request, m Meta) {
+	if e.cfg.Sim.Offline() {
+		c.Close()
+		return
+	}
+	if e.cfg.Sim != nil {
+		c = sniff.NewConn(e.cfg.Sim.Wrap(c))
+	}
 	defer c.Close()
 	host := first.URL.Hostname()
 	port := portOf(first.URL.Port(), 80)

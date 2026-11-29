@@ -20,6 +20,7 @@ import (
 	"antigem/netcap/internal/httpapi"
 	"antigem/netcap/internal/ingress/proxy"
 	"antigem/netcap/internal/mcp"
+	"antigem/netcap/internal/resolve"
 	"antigem/netcap/internal/service"
 )
 
@@ -57,6 +58,9 @@ func serve(args []string) error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
+	if *control != "" || runtime.GOOS == "android" {
+		resolve.Install() // Android has no /etc/resolv.conf: Go's lookups ask the phone's DNS servers (the app sends them)
+	}
 	opts := service.Options{DataDir: *data, APIAddr: *apiAddr, ProxyAddr: *proxyAddr, Logf: logf, Version: Version}
 	var ctl controller
 	if *control != "" {

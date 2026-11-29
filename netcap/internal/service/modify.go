@@ -639,6 +639,7 @@ type Paused struct {
 	Phase    string        `json:"phase"`
 	FlowID   int64         `json:"flow"`
 	Session  string        `json:"session"`
+	App      string        `json:"app,omitempty"`
 	Method   string        `json:"method"`
 	URL      string        `json:"url"`
 	Status   int           `json:"status,omitempty"`
@@ -728,7 +729,7 @@ type pausedSet struct {
 func (s *Service) pause(ctx context.Context, f *flow.Flow, r *rules.Rule, phase string, req *http.Request, resp *http.Response,
 	lb *liveBody, get func() []byte) (*http.Response, error) {
 	body := get()
-	p := &Paused{Rule: r.ID, Phase: phase, FlowID: f.ID, Session: s.sessOf(f).ID, Method: req.Method, URL: f.URL(),
+	p := &Paused{Rule: r.ID, Phase: phase, FlowID: f.ID, Session: s.sessOf(f).ID, App: f.App, Method: req.Method, URL: f.URL(),
 		Since: time.Now(), decide: make(chan Decision, 1)}
 	if phase == "response" {
 		p.Status = resp.StatusCode
@@ -763,12 +764,12 @@ func (s *Service) pause(ctx context.Context, f *flow.Flow, r *rules.Rule, phase 
 	p.ID = "x" + strconv.Itoa(s.paused.next)
 	s.paused.m[p.ID] = p
 	s.paused.mu.Unlock()
-	s.live.pausedChanged()
+	s.pausedChanged()
 	defer func() {
 		s.paused.mu.Lock()
 		delete(s.paused.m, p.ID)
 		s.paused.mu.Unlock()
-		s.live.pausedChanged()
+		s.pausedChanged()
 	}()
 	mark(f, "paused")
 	s.Update(f) // the GUI lists the paused flow
@@ -791,7 +792,12 @@ func (s *Service) pause(ctx context.Context, f *flow.Flow, r *rules.Rule, phase 
 			waiting = false
 		}
 	}
-	return s.applyDecision(ctx, f, phase, req, resp, lb, get, d)
+	before := s.editBefore(p, phase, req, resp, lb)
+	out, err := s.applyDecision(ctx, f, phase, req, resp, lb, get, d)
+	if err == nil {
+		s.recordEdit(f, p, before, d, req, resp, out, lb)
+	}
+	return out, err
 }
 
 // applyDecision carries out what a breakpoint's resolver or an external hook decided.

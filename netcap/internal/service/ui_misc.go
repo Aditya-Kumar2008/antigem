@@ -89,15 +89,6 @@ func (s *Service) UIMessageOne(session, id string, index int) (*UIMessage, error
 
 // ---- curl and raw HTTP ----
 
-// UICurl returns a flow as a curl command (secrets shown: the GUI is the user).
-func (s *Service) UICurl(session, id string) (string, error) {
-	sess, f, err := s.uiFlowOf(session, id)
-	if err != nil {
-		return "", err
-	}
-	return s.curl(sess, f, true), nil
-}
-
 // UIRaw returns one side as raw HTTP text: the first line, the headers and the decoded body when it is text and at
 // most 1 MB.
 func (s *Service) UIRaw(session, id, side string) (string, error) {

@@ -232,13 +232,17 @@ private fun FlowList() {
     // more rows when the end comes near
     val nearEnd by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it > rows.size - 30 } == true } }
     LaunchedEffect(nearEnd, rows.size) { if (nearEnd && NetStore.hasMore) NetStore.loadMore() }
-    // follow new rows while the list is at the top: new rows keep the shown ones in place, so scroll back up to them
+    // follow new rows while the list is at the top. New rows keep the shown ones in place (the list anchors on the row
+    // at the top), which pushes the top away without any scrolling: then go back up. The user's own scrolling decides
+    // whether to follow. Watching the position (not only "a new top row") also covers rows that came while the page
+    // wasn't laid out (another page or app in front): the old way kept showing an old snapshot until ↑ was tapped.
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress to listState.firstVisibleItemIndex }
-            .collect { (scrolling, index) -> if (scrolling) ui.follow = index == 0 }
+            .collect { (scrolling, index) ->
+                if (scrolling) ui.follow = index == 0
+                else if (ui.follow && index != 0) listState.scrollToItem(0)
+            }
     }
-    val topId = rows.firstOrNull()?.id
-    LaunchedEffect(topId) { if (ui.follow && rows.isNotEmpty() && listState.firstVisibleItemIndex != 0) listState.scrollToItem(0) }
     val atTop by remember { derivedStateOf { listState.firstVisibleItemIndex == 0 } }
 
     if (rows.isEmpty()) {
@@ -336,9 +340,16 @@ internal fun FlowRowItem(r: NetRow, selected: Boolean, onClick: () -> Unit, onLo
                     typeIcon(r.resType.ifEmpty { r.reqType })?.let { ic ->
                         Icon(ic, null, tint = AppColors.textSecondary, modifier = Modifier.padding(start = 6.dp).size(14.dp))
                     }
+                    val live = r.liveness()
+                    val elapsed = if (live != Liveness.DONE) liveElapsed(r) else ""
                     val meta = buildString {
                         if (r.resSize > 0 || r.done) append(fmtSize(r.resSize))
-                        val ms = fmtMs(r.ms)
+                        // unfinished: say what it is and for how long (a waiting request vs a connection still open)
+                        val ms = when (live) {
+                            Liveness.DONE -> fmtMs(r.ms)
+                            Liveness.WAITING -> L.netcap.ui.waitingFor(elapsed)
+                            Liveness.OPEN -> L.netcap.ui.openFor(elapsed)
+                        }
                         if (ms.isNotEmpty()) { if (isNotEmpty()) append(" · "); append(ms) }
                     }
                     Text(meta, color = AppColors.textSecondary, fontSize = 11.sp, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
@@ -351,12 +362,40 @@ internal fun FlowRowItem(r: NetRow, selected: Boolean, onClick: () -> Unit, onLo
     }
 }
 
+/**
+ * A flow that hasn't finished is either a request still waiting for its answer, or a connection that is simply still
+ * open (TCP, UDP, TLS that wasn't decrypted, a WebSocket, an answer still streaming): apps keep those for minutes or
+ * hours (keep-alive, push channels), and UDP ends after 60 s of silence. They look different, so an open connection
+ * doesn't read as a request that "loads forever".
+ */
+internal enum class Liveness { DONE, WAITING, OPEN }
+
+internal fun NetRow.liveness(): Liveness = when {
+    done -> Liveness.DONE
+    (kind == "http" || kind == "grpc") && status == 0 -> Liveness.WAITING
+    else -> Liveness.OPEN
+}
+
+/** How long an unfinished flow has run, updated every second (only rows on screen run the clock). */
+@Composable
+internal fun liveElapsed(r: NetRow): String {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(r.id) { while (true) { kotlinx.coroutines.delay(1000); now = System.currentTimeMillis() } }
+    return fmtMs((now - r.start).coerceAtLeast(0).toDouble())
+}
+
+/** The small "open" mark of a connection still in use. */
+@Composable
+internal fun OpenTag() = Tag(L.netcap.ui.openTag, AppColors.success)
+
 @Composable
 private fun StatusBadge(r: NetRow) {
+    val live = r.liveness()
     when {
         r.paused.isNotEmpty() -> Tag("⏸", AppColors.warning, filled = true)
         r.error.isNotEmpty() -> Tag(if (r.status > 0) "${r.status}" else "ERR", AppColors.danger, filled = true)
-        !r.done && r.status == 0 -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = AppColors.textSecondary)
+        live == Liveness.WAITING -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = AppColors.textSecondary)
+        live == Liveness.OPEN && r.status == 0 -> OpenTag()
         r.status > 0 -> Tag("${r.status}", statusColor(r.status))
         r.tls == "passthrough" || r.tls == "untrusted" -> Tag("🔒", AppColors.textSecondary)
         else -> Unit
@@ -367,7 +406,9 @@ private fun StatusBadge(r: NetRow) {
 private fun RowFlags(r: NetRow) {
     val icons = ArrayList<Pair<ImageVector, Color>>(3)
     if ("mocked" in r.flags) icons += Icons.Outlined.TheaterComedy to AppColors.accentPink
+    else if ("edited" in r.flags) icons += Icons.Outlined.PauseCircle to AppColors.warning // changed at a breakpoint
     else if ("modified" in r.flags || "mapped" in r.flags || r.flags.any { it.startsWith("script:") }) icons += Icons.Outlined.EditNote to AppColors.accentIndigo
+    if ("hosts" in r.flags) icons += Icons.Outlined.Dns to AppColors.info // sent to another IP by Hosts
     if (r.resentFrom > 0 || "sent" in r.flags) icons += Icons.Outlined.Replay to AppColors.info
     if (r.tls == "passthrough" || r.tls == "untrusted") icons += Icons.Outlined.LockOpen to AppColors.textSecondary
     if (r.messages > 0) icons += Icons.Outlined.Forum to AppColors.accentIndigo
@@ -482,6 +523,8 @@ internal fun RowActionsSheet(r: NetRow, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var repeat by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(false) }
+    var save by remember { mutableStateOf(false) }
+    var toApis by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AppColors.surface) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             Text(r.title(), color = AppColors.onBackground, fontFamily = Mono, fontSize = 12.5.sp, maxLines = 2,
@@ -526,9 +569,11 @@ internal fun RowActionsSheet(r: NetRow, onDismiss: () -> Unit) {
             item(Icons.Outlined.StickyNote2, L.netcap.ui.note, close = false) { note = true }
             HorizontalDivider(color = AppColors.border)
             item(Icons.Outlined.Link, L.netcap.ui.copyUrl) { copyText(context, "URL", r.url) }
-            item(Icons.Outlined.Terminal, L.netcap.ui.copyCurl, enabled = http) {
-                copyText(context, "cURL", NetcapApi.get("/v1/ui/curl", mapOf("id" to r.id)).optString("curl"))
-            }
+            // the request as a command, every header and the body as sent (a big body is read from a file)
+            item(Icons.Outlined.Terminal, L.netcap.ui.copyCurl, enabled = http) { copyFlowCode(context, r.id, "curl") }
+            item(Icons.Outlined.Code, L.netcap.ui.copyPython, enabled = http) { copyFlowCode(context, r.id, "python") }
+            item(Icons.Outlined.Download, L.netcap.ui.saveToDownloads, close = false) { save = true }
+            item(Icons.Outlined.Api, L.netcap.api.saveToApis, enabled = http, close = false) { toApis = true }
             item(Icons.Outlined.Description, L.netcap.ui.copyRaw, enabled = http) {
                 copyText(context, "HTTP", NetcapApi.get("/v1/ui/raw", mapOf("id" to r.id, "side" to "req")).optString("text"))
             }
@@ -560,6 +605,8 @@ internal fun RowActionsSheet(r: NetRow, onDismiss: () -> Unit) {
         }
     }
     if (repeat) RepeatDialog(r) { repeat = false; onDismiss() }
+    if (save) SaveFlowDialog(r) { save = false; onDismiss() }
+    if (toApis) SaveToApisDialog(r) { toApis = false; onDismiss() }
     if (note) NoteDialog(r) { note = false; onDismiss() }
 }
 

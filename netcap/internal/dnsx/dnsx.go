@@ -60,7 +60,14 @@ type Forwarder struct {
 	Record    func(flow.DNS)
 	Dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 	Timeout   time.Duration
+	// Hosts is the user's DNS override: names it knows are answered with its address (nil = none).
+	Hosts func(name string) (netip.Addr, bool)
+	// Offline (network conditions): every query is answered SERVFAIL without asking anyone.
+	Offline func() bool
 }
+
+// HostsTTL is the TTL of answers made from the hosts list (short, so turning an entry off acts soon).
+const HostsTTL = 5
 
 var fallback = []netip.AddrPort{netip.MustParseAddrPort("8.8.8.8:53"), netip.MustParseAddrPort("1.1.1.1:53")}
 
@@ -70,6 +77,16 @@ func (f *Forwarder) Exchange(ctx context.Context, query []byte, dst netip.AddrPo
 	start := time.Now()
 	var q dnsmessage.Message
 	parsed := q.Unpack(query) == nil && len(q.Questions) > 0
+	if parsed {
+		if reply, rec, ok := f.local(&q); ok {
+			if f.Record != nil {
+				rec.Time, rec.App = start, app
+				rec.Duration = float64(time.Since(start).Microseconds()) / 1000
+				f.Record(rec)
+			}
+			return reply, nil
+		}
+	}
 	targets := []netip.AddrPort{dst}
 	if fake {
 		targets = nil
@@ -148,4 +165,51 @@ func (f *Forwarder) ask(ctx context.Context, query []byte, to netip.AddrPort, ti
 		return nil, errors.New("short DNS reply")
 	}
 	return buf[:n], nil
+}
+
+// local answers a query without asking upstream: SERVFAIL while offline, or the address from the hosts list (A for
+// an IPv4 entry, AAAA for IPv6; other types of a listed name get an empty answer, so HTTPS/SVCB records can't point
+// the app elsewhere).
+func (f *Forwarder) local(q *dnsmessage.Message) ([]byte, flow.DNS, bool) {
+	qq := q.Questions[0]
+	name := strings.TrimSuffix(qq.Name.String(), ".")
+	rec := flow.DNS{Name: name, Type: strings.TrimPrefix(qq.Type.String(), "Type")}
+	h := dnsmessage.Header{ID: q.ID, Response: true, OpCode: q.OpCode, RecursionDesired: q.RecursionDesired, RecursionAvailable: true}
+	if f.Offline != nil && f.Offline() {
+		h.RCode = dnsmessage.RCodeServerFailure
+		out, err := (&dnsmessage.Message{Header: h, Questions: q.Questions}).Pack()
+		if err != nil {
+			return nil, rec, false
+		}
+		rec.RCode = "offline"
+		return out, rec, true
+	}
+	if f.Hosts == nil {
+		return nil, rec, false
+	}
+	ip, ok := f.Hosts(strings.ToLower(name))
+	if !ok {
+		return nil, rec, false
+	}
+	h.Authoritative = true
+	m := &dnsmessage.Message{Header: h, Questions: q.Questions}
+	rh := dnsmessage.ResourceHeader{Name: qq.Name, Type: qq.Type, Class: dnsmessage.ClassINET, TTL: HostsTTL}
+	switch {
+	case qq.Type == dnsmessage.TypeA && ip.Is4():
+		m.Answers = []dnsmessage.Resource{{Header: rh, Body: &dnsmessage.AResource{A: ip.As4()}}}
+	case qq.Type == dnsmessage.TypeAAAA && ip.Is6():
+		m.Answers = []dnsmessage.Resource{{Header: rh, Body: &dnsmessage.AAAAResource{AAAA: ip.As16()}}}
+	}
+	out, err := m.Pack()
+	if err != nil {
+		return nil, rec, false
+	}
+	rec.RCode = "Success"
+	if len(m.Answers) > 0 {
+		rec.Answers = []string{ip.String() + " (hosts)"}
+		if f.Names != nil {
+			f.Names.Put(ip, strings.ToLower(name))
+		}
+	}
+	return out, rec, true
 }

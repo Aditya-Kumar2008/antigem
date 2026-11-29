@@ -54,6 +54,9 @@ func WithReader(c net.Conn, r *bufio.Reader) *Conn { return &Conn{Conn: c, R: r}
 
 func (c *Conn) Read(b []byte) (int, error) { return c.R.Read(b) }
 
+// Unwrap returns the connection underneath.
+func (c *Conn) Unwrap() net.Conn { return c.Conn }
+
 // Peek returns the next n bytes without consuming them.
 func (c *Conn) Peek(n int) ([]byte, error) { return c.R.Peek(n) }
 

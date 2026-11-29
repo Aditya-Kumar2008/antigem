@@ -103,6 +103,8 @@ class FloatingChatActivity : ComponentActivity() {
             }
             }
         }
+        // Guards Android's copy/paste bar bug (crash in LocalFloatingToolbarPopup), see SafeActionModeLayout
+        ai.antigem.ui.components.SafeActionModeLayout.wrapContent(this)
     }
 
     @Suppress("DEPRECATION")

@@ -55,6 +55,48 @@ Example, `rules/new-ui-flag.json`:
   slow.
 - Editing a body needs the whole body, so a breakpoint on a huge body says "too big to edit".
 
+**As built: edits are recorded (2026-11-29).** When a paused item is resolved with changes (headers, body, status,
+method, URL, a patch from `net_intercept`, or answered with a made-up response; also the GUI's "pause next"), the flow
+keeps what it was before in `flow.Edits` (stored with the flow: the request line, status and headers before and
+after; the old body in the blob store, kept only when it changed) and gets the flag `edited`. Drops, timeouts and an
+"apply" that changed nothing are not recorded. `GET /v1/ui/edits` compares (headers by name without Content-Length /
+Transfer-Encoding, decoded bodies as a unified diff of ≤ 400 lines, JSON as `json_set` / `json_delete` steps);
+`POST /v1/ui/edits/rule` turns one edit into an unsaved rule for the same endpoint (`method: host: path:`, query
+ignored): `rewrite` (headers, status, method, query, `json_set`/`json_delete` or the whole text body), `mock` for an
+answered one (a binary body goes to `<session>/out/ui/rules/`), `map_remote` when the URL's host or path changed (the
+other changes can't come along). A binary request body or one too big to keep can't become a rule.
+
+## Hosts list (DNS override, as built 2026-11-29)
+
+`hosts.json` in the data folder, ≤ 500 entries `{host, ip, on}`; `host` is a DNS name or `*.suffix` (also matches the
+suffix itself; exact names win, then the longest suffix). For captured apps the engine's DNS answers a listed name
+with the address (A for IPv4, AAAA for IPv6; other types get an empty NOERROR, TTL 5 s) and records it as
+`ip (hosts)`; a connection to an address the app resolved before the entry existed goes to the listed address too
+(by the IP → name map). Proxy-port connections dial the listed address for `name:port`, and `net_send` /
+`map_remote` use the list as well. TLS names (SNI) and Host headers stay the original name, so a dev server with
+another certificate also needs "insecure upstream". Flows that went there get the flag `hosts`. GUI
+`GET/POST /v1/ui/hosts`, agents `net_hosts`.
+
+## Network conditions (as built 2026-11-29)
+
+`internal/netsim`, saved in `conditions.json`. Presets: offline, slow3g (2000 ms, 400/400 kbit/s), 3g (560 ms,
+1440/675), 4g (165 ms, 9000/1500), lossy (40 ms, 5 % loss), or custom (latency ≤ 10 s, ≤ 1,000,000 kbit/s, 0 = no
+limit, loss 0–50 %). Applies to everything that goes through the engine (VPN apps and the proxy port; not the
+engine's own `net_send`):
+
+- latency: half before a request goes to the server, half before the answer goes back (also for mocks), the whole
+  latency once more for each new upstream connection, and before each DNS answer (VPN);
+- bandwidth: one token bucket per direction shared by all app connections (download = to the apps), on the app side
+  of each connection; UDP relays use it too;
+- loss: packets from the apps are dropped at the VPN's link endpoint before gVisor sees them (TCP retransmits, DNS
+  and UDP are lost); proxy-port traffic has no loss;
+- offline: open app connections are closed, new TCP connections get a reset (VPN) or are refused (proxy port:
+  CONNECT gets `503`, SOCKS5 "network unreachable", a plain-http proxy request is closed), DNS answers SERVFAIL, UDP
+  is dropped.
+
+The GUI's state (`/v1/ui/state`, the live stream) has `"conditions"`; GUI `GET/POST /v1/ui/conditions`, agents
+`net_conditions`; `net_status` shows both lists when they are on.
+
 ## JS scripts
 
 Built in Phase 5 (`netcap/internal/script/`) with **goja**. Where the build differs from the plan below, the

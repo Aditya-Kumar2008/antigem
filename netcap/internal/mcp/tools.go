@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"antigem/netcap/internal/netsim"
 	"antigem/netcap/internal/rules"
 	"antigem/netcap/internal/script"
 	"antigem/netcap/internal/service"
@@ -27,7 +28,8 @@ Scripts (net_script) are JavaScript files the engine runs on every matching flow
 Write plain synchronous JavaScript (ES2020: let, arrow functions, classes, JSON; no await, fetch, require or timers). Traffic hooks have 20 ms, onComplete 500 ms, commands 5 s; a hook that fails or runs over leaves the flow unchanged, 20 failures in a row turn the script off.
 f: id host path method url status params(query) req res, headers.get/set/add/remove/all, text() json() bytes() setText() setJson(), f.req.setPath/setQuery/setMethod, f.res.setStatus, f.tag() f.note() f.respond({status, headers, json|text|file}) f.drop() f.delay(ms) f.redirect(url). ctx: vars (shared with rules' {{var}}), store (kept across restarts; assign whole values), log(), finding({severity, title, detail, flow}) (net_findings), files.write/append(name, data) into the session's out/ folder, files.read, query(filter, {limit, group_by}) and send({url, method, headers, json}) (not in traffic hooks; send has net_send's limit), util (base64 base64url hex url .encode/.decode, sha256 hmac md5, jwtDecode, gzip gunzip, uuid, now).
 Top-level variables are per worker (a script runs in up to 4 at once): keep shared state in ctx.vars or ctx.store. Check a new script with net_script action=test (runs it on stored flows, changes nothing) before it meets live traffic. Filters also take js:"<expression on f>", e.g. js:"f.res.json().items.length === 0".
-Apps that refuse the AntiGem certificate pass through without decryption (shown as "not decrypted"); this tool does not get around such protections.`
+Apps that refuse the AntiGem certificate pass through without decryption (shown as "not decrypted"); this tool does not get around such protections.
+APIs tab (a Postman-like client, no capture needed): api_tree → api_get / api_save (requests, folders, collections with pm.* pre-request and test scripts) → api_send or api_run (the runner); api_env for environments; api_import (Postman, OpenAPI, curl, HAR). Sends are flows in session api:<workspace> (net_get works on them).`
 
 const filterDesc = "Filter, e.g. `host:api.example.com method:POST status:4xx since:10m` (fields: app host method path url status type kind http tls size time since after tag flag error req.header.NAME res.header.NAME body req.json res.json js noise; OR, -negate, (groups))"
 
@@ -213,6 +215,125 @@ func tools(svc *service.Service) []Tool {
 			Req:   []string{"input"},
 			Run: func(ctx context.Context, a Args) (string, error) {
 				return service.Decode(a.Str("input"), a.Str("as"), a.Bool("encode", false))
+			},
+		},
+		{
+			Name: "net_privacy", Group: "analyze",
+			Desc: "Privacy check of what the captured apps sent: advertising ID, Android ID, device model/build (also hashed or encoded), installed-apps list, location, email, phone number, trackers, plain http / old TLS / secrets in URLs, and what went out in the first 10 s. " +
+				"Short summary by app and severity with flow ids as proof; the full Markdown report is written to the session's out/ folder (path at the end). Device values are never shown.",
+			Props: map[string]any{"app": str("Only this app (package name); default: every app of the session"), "session": session},
+			Run: func(ctx context.Context, a Args) (string, error) {
+				_, text, err := svc.Privacy(a.Str("session"), a.Str("app"))
+				return text, err
+			},
+		},
+		{
+			Name: "net_hosts", Group: "modify",
+			Desc: "Hosts list (DNS override, like /etc/hosts): the captured apps' DNS answers a listed name with your IP (A for IPv4, AAAA for IPv6), and the proxy port connects there; TLS names and Host headers stay the same, flows get the flag hosts. " +
+				"action list (default) | set (host, ip, on: adds or changes one) | remove (host). host is a name or *.suffix.",
+			Props: map[string]any{
+				"action": enum("What to do (default list)", "list", "set", "remove"),
+				"host":   str("Name, e.g. api.example.com, or *.example.com"),
+				"ip":     str("set: the IPv4 or IPv6 address to answer with"),
+				"on":     boo("set: on (default true) or off"),
+			},
+			Run: func(ctx context.Context, a Args) (string, error) {
+				list := svc.Hosts()
+				host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(a.Str("host")), "."))
+				switch a.Str("action") {
+				case "set":
+					if host == "" {
+						return "", fmt.Errorf("give host (and ip)")
+					}
+					found := false
+					for i := range list {
+						if list[i].Host == host {
+							found = true
+							if a.Str("ip") != "" {
+								list[i].IP = a.Str("ip")
+							}
+							list[i].On = a.Bool("on", true)
+						}
+					}
+					if !found {
+						if a.Str("ip") == "" {
+							return "", fmt.Errorf("give ip for the new host %s", host)
+						}
+						list = append(list, service.HostEntry{Host: host, IP: a.Str("ip"), On: a.Bool("on", true)})
+					}
+					var err error
+					if list, err = svc.SetHosts(list); err != nil {
+						return "", err
+					}
+				case "remove":
+					out := list[:0]
+					found := false
+					for _, e := range list {
+						if e.Host == host {
+							found = true
+							continue
+						}
+						out = append(out, e)
+					}
+					if !found {
+						return "", fmt.Errorf("no host %q in the list", host)
+					}
+					var err error
+					if list, err = svc.SetHosts(out); err != nil {
+						return "", err
+					}
+				}
+				if len(list) == 0 {
+					return "the hosts list is empty (net_hosts action=set host=… ip=…)", nil
+				}
+				var b strings.Builder
+				for _, e := range list {
+					state := "on"
+					if !e.On {
+						state = "off"
+					}
+					fmt.Fprintf(&b, "%s → %s (%s)\n", e.Host, e.IP, state)
+				}
+				b.WriteString("apps that looked the name up before may keep the old address for a while; restart the app if needed")
+				return b.String(), nil
+			},
+		},
+		{
+			Name: "net_conditions", Group: "modify",
+			Desc: "Simulate a network for all captured traffic: preset offline | slow3g | 3g | 4g | lossy | off, or custom values (latency_ms per request ≤ 10000, down_kbps / up_kbps ≤ 1000000 with 0 = no limit, loss_pct 0–50: packets from the apps dropped, VPN capture only). " +
+				"Offline refuses new connections, fails DNS, drops UDP and closes open connections. Without arguments: shows the current setting.",
+			Props: map[string]any{
+				"preset":     enum("A preset, custom, or off", "off", "offline", "slow3g", "3g", "4g", "lossy", "custom"),
+				"latency_ms": num("custom: added per request (half each way) and to each new connection"),
+				"down_kbps":  num("custom: download limit to the apps in kilobits/s (0 = none)"),
+				"up_kbps":    num("custom: upload limit from the apps in kilobits/s (0 = none)"),
+				"loss_pct":   map[string]any{"type": "number", "description": "custom: packet loss in % (0–50)"},
+			},
+			Run: func(ctx context.Context, a Args) (string, error) {
+				preset := a.Str("preset")
+				_, hasNums := a["latency_ms"]
+				for _, k := range []string{"down_kbps", "up_kbps", "loss_pct"} {
+					if _, ok := a[k]; ok {
+						hasNums = true
+					}
+				}
+				if preset == "" && hasNums {
+					preset = "custom"
+				}
+				if preset != "" {
+					loss := 0.0
+					switch v := a["loss_pct"].(type) {
+					case float64:
+						loss = v
+					case string:
+						fmt.Sscan(v, &loss)
+					}
+					if _, err := svc.SetConditions(netsim.Profile{Preset: preset, LatencyMs: a.Int("latency_ms", 0),
+						DownKbps: a.Int("down_kbps", 0), UpKbps: a.Int("up_kbps", 0), LossPct: loss}); err != nil {
+						return "", err
+					}
+				}
+				return "network conditions: " + service.ConditionsText(svc.Sim.Get()), nil
 			},
 		},
 		{

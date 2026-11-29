@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"antigem/netcap/internal/flow"
+	"antigem/netcap/internal/netsim"
 	"antigem/netcap/internal/rules"
 	"antigem/netcap/internal/service"
 )
@@ -51,6 +52,13 @@ func (a *API) uiRoutes(mux *http.ServeMux) {
 		"/v1/ui/scripts/new":    a.post(a.uiScriptNew),
 		"/v1/ui/scripts/logs":   a.get(a.uiScriptLogs),
 		"/v1/ui/capture/pause":  a.post(a.uiCapturePause),
+		"/v1/ui/code":           a.get(a.uiCode),
+		"/v1/ui/save":           a.post(a.uiSave),
+		"/v1/ui/hosts":          a.uiHosts,
+		"/v1/ui/conditions":     a.uiConditions,
+		"/v1/ui/edits":          a.get(a.uiEdits),
+		"/v1/ui/edits/rule":     a.post(a.uiEditRule),
+		"/v1/ui/privacy":        a.get(a.uiPrivacy),
 	}
 	for path, h := range routes {
 		mux.HandleFunc(path, a.authF(h))
@@ -357,12 +365,127 @@ func (a *API) uiMessage(r *http.Request) (any, error) {
 	return a.Svc.UIMessageOne(qSession(r), r.URL.Query().Get("id"), qInt(r, "index", 0))
 }
 
+// uiCurl: the older route, now the same curl as /v1/ui/code with the default inline_max.
 func (a *API) uiCurl(r *http.Request) (any, error) {
-	c, err := a.Svc.UICurl(qSession(r), r.URL.Query().Get("id"))
+	c, err := a.Svc.UICode(qSession(r), r.URL.Query().Get("id"), "curl", -1)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]string{"curl": c}, nil
+	return map[string]string{"curl": c.Code}, nil
+}
+
+// uiCode: GET /v1/ui/code?session=&id=&lang=curl|python&inline_max=
+func (a *API) uiCode(r *http.Request) (any, error) {
+	q := r.URL.Query()
+	return a.Svc.UICode(qSession(r), q.Get("id"), q.Get("lang"), qInt(r, "inline_max", service.DefaultInlineMax))
+}
+
+// uiSave: POST /v1/ui/save {"session","id","what"}
+func (a *API) uiSave(r *http.Request) (any, error) {
+	var in struct {
+		Session string `json:"session"`
+		ID      flexID `json:"id"`
+		What    string `json:"what"`
+	}
+	if err := readJSON(r, &in, smallBody); err != nil {
+		return nil, err
+	}
+	if in.ID == "" {
+		return nil, bad("give id")
+	}
+	return a.Svc.UISave(nonEmpty(in.Session, qSession(r)), string(in.ID), in.What)
+}
+
+// uiHosts: GET /v1/ui/hosts, POST {"hosts":[{"host","ip","on"}]} replaces the list.
+func (a *API) uiHosts(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, map[string]any{"hosts": a.Svc.Hosts()})
+	case http.MethodPost:
+		a.serve(w, r, func(r *http.Request) (any, error) {
+			var in struct {
+				Hosts *[]struct {
+					Host string `json:"host"`
+					IP   string `json:"ip"`
+					On   *bool  `json:"on"`
+				} `json:"hosts"`
+			}
+			if err := readJSON(r, &in, smallBody); err != nil {
+				return nil, err
+			}
+			if in.Hosts == nil {
+				return nil, bad("give hosts (a list; [] empties it)")
+			}
+			list := make([]service.HostEntry, 0, len(*in.Hosts))
+			for _, h := range *in.Hosts {
+				list = append(list, service.HostEntry{Host: h.Host, IP: h.IP, On: h.On == nil || *h.On})
+			}
+			out, err := a.Svc.SetHosts(list)
+			if err != nil {
+				return nil, bad("%v", err)
+			}
+			return map[string]any{"hosts": out}, nil
+		})
+	default:
+		writeErr(w, httpError{http.StatusMethodNotAllowed, errors.New("use GET or POST")})
+	}
+}
+
+// uiConditions: GET /v1/ui/conditions, POST {"preset":"3g"} | {"preset":"custom",…} | {"preset":"off"}.
+func (a *API) uiConditions(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, a.Svc.Conditions())
+	case http.MethodPost:
+		a.serve(w, r, func(r *http.Request) (any, error) {
+			var in netsim.Profile
+			if err := readJSON(r, &in, smallBody); err != nil {
+				return nil, err
+			}
+			out, err := a.Svc.SetConditions(in)
+			if err != nil {
+				return nil, bad("%v", err)
+			}
+			return out, nil
+		})
+	default:
+		writeErr(w, httpError{http.StatusMethodNotAllowed, errors.New("use GET or POST")})
+	}
+}
+
+// uiEdits: GET /v1/ui/edits?session=&id= → what breakpoints changed on the flow.
+func (a *API) uiEdits(r *http.Request) (any, error) {
+	edits, err := a.Svc.UIEdits(qSession(r), r.URL.Query().Get("id"))
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"edits": edits}, nil
+}
+
+// uiEditRule: POST /v1/ui/edits/rule {"session","id","phase"} → {"rule":{…}} (not saved).
+func (a *API) uiEditRule(r *http.Request) (any, error) {
+	var in struct {
+		Session string `json:"session"`
+		ID      flexID `json:"id"`
+		Phase   string `json:"phase"`
+	}
+	if err := readJSON(r, &in, smallBody); err != nil {
+		return nil, err
+	}
+	if in.ID == "" {
+		return nil, bad("give id")
+	}
+	rule, err := a.Svc.UIEditRule(nonEmpty(in.Session, qSession(r)), string(in.ID), in.Phase)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"rule": rule}, nil
+}
+
+// uiPrivacy: GET /v1/ui/privacy?session=&app= → the privacy report (also written as Markdown).
+func (a *API) uiPrivacy(r *http.Request) (any, error) {
+	rep, _, err := a.Svc.Privacy(qSession(r), r.URL.Query().Get("app"))
+	return rep, err
 }
 
 func (a *API) uiRaw(r *http.Request) (any, error) {

@@ -130,6 +130,7 @@ func (e *Engine) roundTripH1(ctx context.Context, c *sniff.Conn, bw *bufio.Write
 	var resp *http.Response
 	var uc *upConn
 	var err error
+	e.simHalf(ctx)
 	if mock != nil {
 		if req.Body != nil {
 			io.Copy(io.Discard, req.Body) // the app sent a body: read it, so the connection stays usable
@@ -183,6 +184,7 @@ func (e *Engine) roundTripH1(ctx context.Context, c *sniff.Conn, bw *bufio.Write
 		}
 	}
 	defer resp.Body.Close()
+	e.simHalf(ctx)
 	if f != nil {
 		f.Timings.TTFB = ms(time.Since(start))
 		f.Status = resp.StatusCode

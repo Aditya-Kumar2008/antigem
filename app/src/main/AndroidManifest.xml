@@ -214,6 +214,56 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- "Interceptor": the Network Interceptor's page in its own window (own task), also the source of its
+             picture-in-picture window when AntiGem may not draw over other apps -->
+        <activity
+            android:name=".InterceptorActivity"
+            android:exported="false"
+            android:label="@string/interceptor_name"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.interceptor"
+            android:theme="@style/Theme.Gemini"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <!-- Network Interceptor Quick Settings tile: start / stop a capture (enabled only while the feature is on) -->
+        <service
+            android:name=".data.netcap.NetcapTileService"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_capture"
+            android:label="@string/interceptor_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- The breakpoint notification's Continue / Drop -->
+        <receiver
+            android:name=".data.netcap.NetcapPausedReceiver"
+            android:exported="false" />
+
+        <!-- Its home-screen icon (off by default: Settings > Network Interceptor) -->
+        <activity-alias
+            android:name=".InterceptorAlias"
+            android:targetActivity=".InterceptorActivity"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/interceptor_name"
+            android:theme="@style/Theme.Gemini"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter android:priority="1">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity
             android:name=".ui.bubble.FloatingChatActivity"
             android:exported="false"

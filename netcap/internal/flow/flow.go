@@ -143,7 +143,44 @@ type Flow struct {
 	BytesIn     int64     `json:"bytes_in,omitempty"`  // server → client
 	Flags       []string  `json:"flags,omitempty"`     // modified, mocked, …
 	ResentFrom  int64     `json:"resent_from,omitempty"`
+	Edits       []Edit    `json:"edits,omitempty"` // what breakpoints changed (flag "edited")
+	API         *APIInfo  `json:"api,omitempty"`   // a send of the APIs tab (its own history, not captured traffic)
 	Done        bool      `json:"done"`
+}
+
+// APIInfo is what the APIs tab's history shows about one of its sends.
+type APIInfo struct {
+	Workspace   string `json:"workspace,omitempty"`
+	Item        string `json:"item,omitempty"` // the request's id in the workspace ("" = not saved)
+	Name        string `json:"name,omitempty"`
+	Run         string `json:"run,omitempty"` // the runner's run id
+	TestsOK     int    `json:"tests_ok,omitempty"`
+	TestsFailed int    `json:"tests_failed,omitempty"`
+}
+
+// Edit records what a breakpoint changed on one phase of a flow: the request or response as it was before, and the
+// start line and headers after (the body after is the flow's own body on that side). Answered: a made-up response
+// was sent instead (at the request phase there is no "before" response: Status 0, no headers, no body).
+type Edit struct {
+	Phase    string    `json:"phase"` // request or response
+	By       string    `json:"by"`    // breakpoint
+	Answered bool      `json:"answered,omitempty"`
+	Paused   string    `json:"paused,omitempty"` // the paused item (x3)
+	Rule     string    `json:"rule,omitempty"`
+	Time     time.Time `json:"time"`
+	// before
+	Method  string  `json:"method,omitempty"`
+	URL     string  `json:"url,omitempty"`
+	Status  int     `json:"status,omitempty"`
+	Headers Headers `json:"headers,omitempty"`
+	Body    Body    `json:"body"` // the bytes as received (content-encoded) in the session's blob store; Hash "" = none or not read (TooBig)
+	TooBig  bool    `json:"too_big,omitempty"`
+	Same    bool    `json:"body_same,omitempty"` // the body did not change (it is not kept twice)
+	// after
+	ToMethod  string  `json:"to_method,omitempty"`
+	ToURL     string  `json:"to_url,omitempty"`
+	ToStatus  int     `json:"to_status,omitempty"`
+	ToHeaders Headers `json:"to_headers,omitempty"`
 }
 
 // Clone returns a copy that does not share slices with f (the engine keeps changing f while the store writes it).
@@ -155,6 +192,11 @@ func (f *Flow) Clone() *Flow {
 	c.ResTrailers = append(Headers(nil), f.ResTrailers...)
 	c.Tags = append([]string(nil), f.Tags...)
 	c.Flags = append([]string(nil), f.Flags...)
+	c.Edits = append([]Edit(nil), f.Edits...) // an Edit is never changed once added
+	if f.API != nil {
+		a := *f.API
+		c.API = &a
+	}
 	if f.TLSInfo != nil {
 		t := *f.TLSInfo
 		t.ClientALPN = append([]string(nil), f.TLSInfo.ClientALPN...)

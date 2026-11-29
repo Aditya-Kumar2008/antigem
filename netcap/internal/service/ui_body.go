@@ -824,6 +824,8 @@ func uiExt(b *flow.Body) string {
 		return "webm"
 	case "audio/mpeg":
 		return "mp3"
+	case "audio/mp4", "audio/x-m4a", "audio/m4a":
+		return "m4a"
 	case "audio/ogg":
 		return "ogg"
 	case "audio/wav", "audio/x-wav":

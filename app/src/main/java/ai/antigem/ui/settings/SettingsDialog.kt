@@ -2257,8 +2257,11 @@ private fun AppearanceSubScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
+                // Network only while the Network Interceptor is on (Settings → Network Interceptor)
+                val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
                 val allAvailable = listOf("chat", "ide", "terminal", "browser", "notes", "files", "run", "private", "network")
-                val currentItems = floatingSwitcherItems.toMutableList()
+                    .filter { it != "network" || netcapOn }
+                val currentItems = floatingSwitcherItems.filter { it != "network" || netcapOn }.toMutableList()
                 val displayedList = currentItems + allAvailable.filterNot { currentItems.contains(it) }
 
                 displayedList.forEach { itemId ->
@@ -3087,7 +3090,9 @@ private fun McpSubScreen(
             fun existing(spec: ai.antigem.domain.model.McpServerSpec) = mcpServers.firstOrNull {
                 it.name == spec.serverName || (bridge.isDeveloperMcpName(spec.serverName) && bridge.isDeveloperMcpName(it.name))
             }
-            val presets = listOf(
+            // the Network Interceptor preset only while it is on (Settings → Network Interceptor)
+            val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
+            val presets = listOfNotNull(
                 // No spec: opens the picker for an installed plugin's own MCP
                 McpPreset(L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, ClaudeTerracotta, null),
                 McpPreset(L.common.pluginDeveloper, L.settings.dialog.buildTestAntigemPlugins, Icons.Outlined.DeveloperMode, GeminiPurple,
@@ -3099,7 +3104,7 @@ private fun McpSubScreen(
                 McpPreset(L.settings.dialog.android, L.settings.dialog.tapTypeReadThisPhone, Icons.Outlined.PhoneAndroid, ai.antigem.theme.AppColors.accentTeal,
                     localSpec(bridge.ANDROID_AUTOMATION_MCP_NAME, "/android")),
                 McpPreset(L.netcap.preset.title, L.netcap.preset.subtitle, Icons.Outlined.NetworkCheck, ai.antigem.theme.AppColors.accentIndigo,
-                    localSpec(bridge.NETWORK_MCP_NAME, "/network")),
+                    localSpec(bridge.NETWORK_MCP_NAME, "/network")).takeIf { netcapOn },
                 McpPreset(L.common.notesToDos, L.settings.dialog.readEditYourNotes, Icons.Outlined.EditNote, ai.antigem.theme.AppColors.warning, localSpec(bridge.NOTES_MCP_NAME, "/notes")),
                 McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
                 McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, localSpec(bridge.THEME_MCP_NAME, "/theme")),

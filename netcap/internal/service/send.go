@@ -22,11 +22,7 @@ import (
 // HTTP/2 when the server offers it, self-signed certificates only for the user's dev servers.
 func (s *Service) client() *http.Client {
 	s.clientOnce.Do(func() {
-		d := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-		dial := d.DialContext
-		if s.opts.Dial != nil {
-			dial = s.opts.Dial
-		}
+		dial := s.hostsDial(s.baseDial()) // the hosts list too, but not the apps' simulated network
 		tr := &http.Transport{
 			DialContext:         dial,
 			DisableCompression:  true,

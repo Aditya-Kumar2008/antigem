@@ -5,17 +5,20 @@ package tun
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/link/fdbased"
+	"gvisor.dev/gvisor/pkg/tcpip/link/nested"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv6"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -27,6 +30,7 @@ import (
 	"antigem/netcap/internal/dnsx"
 	"antigem/netcap/internal/flow"
 	"antigem/netcap/internal/intercept"
+	"antigem/netcap/internal/netsim"
 )
 
 // Config of the tunnel ingress.
@@ -42,6 +46,12 @@ type Config struct {
 	BlockQUIC bool
 	Dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 	Logf      func(string, ...any)
+	// Hosts is the user's DNS override: a name the app connects to by an IP the engine knows the name of goes to
+	// this address instead (the DNS answers already point there; this catches answers the app cached before).
+	Hosts func(name string) (netip.Addr, bool)
+	// Sim simulates network conditions (nil = none): loss drops packets from the apps, offline refuses new TCP
+	// connections and drops UDP, latency delays new connections and DNS answers, bandwidth limits UDP too.
+	Sim *netsim.Sim
 }
 
 // Tun is a running tunnel ingress.
@@ -50,6 +60,38 @@ type Tun struct {
 	s      *stack.Stack
 	ctx    context.Context
 	cancel context.CancelFunc
+	link   *lossy
+}
+
+// lossy drops packets coming from the apps with the simulated loss rate, before the stack sees them (so TCP
+// retransmits as on a real lossy link).
+type lossy struct {
+	nested.Endpoint
+	sim     *netsim.Sim
+	dropped atomic.Uint64
+}
+
+func newLossy(child stack.LinkEndpoint, sim *netsim.Sim) *lossy {
+	l := &lossy{sim: sim}
+	l.Endpoint.Init(child, l)
+	return l
+}
+
+// DeliverNetworkPacket implements stack.NetworkDispatcher.
+func (l *lossy) DeliverNetworkPacket(protocol tcpip.NetworkProtocolNumber, pkt *stack.PacketBuffer) {
+	if l.sim.Drop() {
+		l.dropped.Add(1)
+		return
+	}
+	l.Endpoint.DeliverNetworkPacket(protocol, pkt)
+}
+
+// Dropped is how many packets from the apps the simulated loss dropped.
+func (t *Tun) Dropped() uint64 {
+	if t.link == nil {
+		return 0
+	}
+	return t.link.dropped.Load()
 }
 
 const nicID = 1
@@ -77,8 +119,14 @@ func Start(parent context.Context, cfg Config) (*Tun, error) {
 		s.Close()
 		return nil, fmt.Errorf("tunnel endpoint: %w", err)
 	}
+	var link stack.LinkEndpoint = ep
+	var lossyLink *lossy
+	if cfg.Sim != nil {
+		lossyLink = newLossy(ep, cfg.Sim)
+		link = lossyLink
+	}
 	// the NIC starts disabled: packets must not arrive before the handlers below are in place
-	if e := s.CreateNICWithOptions(nicID, ep, stack.NICOptions{Disabled: true}); e != nil {
+	if e := s.CreateNICWithOptions(nicID, link, stack.NICOptions{Disabled: true}); e != nil {
 		s.Close()
 		return nil, fmt.Errorf("create NIC: %s", e)
 	}
@@ -92,7 +140,7 @@ func Start(parent context.Context, cfg Config) (*Tun, error) {
 	s.SetTransportProtocolOption(tcp.ProtocolNumber, &moderate)
 
 	ctx, cancel := context.WithCancel(parent)
-	t := &Tun{cfg: cfg, s: s, ctx: ctx, cancel: cancel}
+	t := &Tun{cfg: cfg, s: s, ctx: ctx, cancel: cancel, link: lossyLink}
 	tf := tcp.NewForwarder(s, 0, 2048, t.onTCP)
 	s.SetTransportProtocolHandler(tcp.ProtocolNumber, tf.HandlePacket)
 	uf := udp.NewForwarder(s, t.onUDP)
@@ -153,10 +201,22 @@ func (t *Tun) onTCP(r *tcp.ForwarderRequest) {
 			return
 		}
 		dialAddr = ups[0].String() // DNS over TCP to the tunnel's DNS address
+	} else if t.cfg.Hosts != nil && t.cfg.DNS != nil {
+		if name := t.cfg.DNS.Names.Get(dst.Addr()); name != "" {
+			if ip, ok := t.cfg.Hosts(name); ok && ip != dst.Addr().Unmap() {
+				dialAddr = netip.AddrPortFrom(ip, dst.Port()).String()
+			}
+		}
+	}
+	if t.cfg.Sim.Offline() {
+		r.Complete(true) // a reset, as if there were no network
+		t.connectFailed(src, dst, dialAddr, errOffline, 0)
+		return
 	}
 	// connect first: when the server can't be reached the app gets a reset at once and can try another address
 	dctx, cancel := context.WithTimeout(t.ctx, 10*time.Second)
 	t0 := time.Now()
+	netsim.Sleep(t.cfg.Sim.Latency(), t.ctx.Done())
 	up, err := t.cfg.Dial(dctx, "tcp", dialAddr)
 	cancel()
 	if err != nil {
@@ -184,9 +244,13 @@ func (t *Tun) onTCP(r *tcp.ForwarderRequest) {
 	t.cfg.Engine.HandleTCP(t.ctx, conn, intercept.Target{Addr: dialAddr, Host: host, Port: int(dst.Port()), Pre: up}, m)
 }
 
+var errOffline = errors.New("offline (network conditions)")
+
 // connectFailed records a connection the engine could not open (the app got a reset), so it shows up in the list.
 func (t *Tun) connectFailed(src, dst netip.AddrPort, dialAddr string, err error, took time.Duration) {
-	log.Printf("tun: connect %s for %s failed after %s: %v", dialAddr, src, took.Round(time.Millisecond), err)
+	if err != errOffline {
+		log.Printf("tun: connect %s for %s failed after %s: %v", dialAddr, src, took.Round(time.Millisecond), err)
+	}
 	host := dst.Addr().String()
 	if t.cfg.DNS != nil {
 		if n := t.cfg.DNS.Names.Get(dst.Addr()); n != "" {
@@ -248,6 +312,7 @@ func (t *Tun) serveDNS(conn *gonet.UDPConn, src, dst netip.AddrPort) {
 		}
 		q := append([]byte(nil), buf[:n]...)
 		go func() {
+			netsim.Sleep(t.cfg.Sim.Latency(), t.ctx.Done())
 			reply, err := t.cfg.DNS.Exchange(t.ctx, q, dst, fake, m.App)
 			if err == nil {
 				conn.Write(reply)
@@ -309,6 +374,10 @@ func (t *Tun) relayUDP(conn *gonet.UDPConn, src, dst netip.AddrPort) {
 				conn.Close()
 				return
 			}
+			if t.cfg.Sim.Offline() {
+				continue
+			}
+			t.cfg.Sim.Wait(true, n)
 			record("in", buf[:n])
 			if _, err := conn.Write(buf[:n]); err != nil {
 				return
@@ -322,6 +391,10 @@ func (t *Tun) relayUDP(conn *gonet.UDPConn, src, dst netip.AddrPort) {
 		if err != nil {
 			break
 		}
+		if t.cfg.Sim.Offline() {
+			continue // no network: the datagram is lost
+		}
+		t.cfg.Sim.Wait(false, n)
 		record("out", buf[:n])
 		if _, err := up.Write(buf[:n]); err != nil {
 			break

@@ -183,6 +183,7 @@ func (e *Engine) h2Stream(ctx context.Context, w http.ResponseWriter, r *http.Re
 	e.cfg.Sink.Update(f)
 
 	var resp *http.Response
+	e.simHalf(ctx)
 	if mock != nil {
 		if r.Body != nil {
 			io.Copy(io.Discard, out.Body)
@@ -235,6 +236,7 @@ func (e *Engine) h2Stream(ctx context.Context, w http.ResponseWriter, r *http.Re
 		}
 	}
 	defer resp.Body.Close()
+	e.simHalf(ctx)
 	f.Timings.TTFB = ms(time.Since(start))
 	f.Status = resp.StatusCode
 	f.ResHeaders = flow.FromHTTP(resp.Header, "")

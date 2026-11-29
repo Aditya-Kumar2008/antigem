@@ -234,7 +234,9 @@ data class NetState(
     val paused: Int = 0,
     val rulesOn: Int = 0,
     val scriptsOn: Int = 0,
-    val findings: Int = 0
+    val findings: Int = 0,
+    /** The simulated network ("off", "3g", "offline", "custom", …): Tools → Network conditions. */
+    val conditions: String = "off"
 ) {
     companion object {
         fun parse(o: JSONObject): NetState {
@@ -248,7 +250,8 @@ data class NetState(
                 paused = o.optInt("paused"),
                 rulesOn = o.optInt("rules_on"),
                 scriptsOn = o.optInt("scripts_on"),
-                findings = o.optInt("findings")
+                findings = o.optInt("findings"),
+                conditions = o.optString("conditions").ifEmpty { "off" }
             )
         }
     }
@@ -480,6 +483,9 @@ data class NetGroup(val key: String, val count: Int, val errors: Int, val last: 
 }
 
 internal fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
+
+/** [objects] for callers outside this file's package-level extension import. */
+internal fun objectsOf(a: JSONArray?): List<JSONObject> = a.objects()
 
 internal fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }

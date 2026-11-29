@@ -43,8 +43,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
-/** Bodies up to this size load into the editor; bigger ones are edited as a file in the IDE. */
-internal const val EDITOR_MAX = 8L * 1024 * 1024
+/**
+ * Bodies up to this size load into the editor (more text makes the editor slow and can run a small phone out of
+ * memory); bigger ones are sent as they are, edited as a file in the IDE (up to its 5 MB), or replaced by a file.
+ */
+internal const val EDITOR_MAX = 1L * 1024 * 1024
 
 internal class HeaderRow(key: String, value: String, on: Boolean = true) {
     var key by mutableStateOf(key)
@@ -355,7 +358,8 @@ internal fun BodyEditor(d: EditDraft, flowId: Long?, side: String) {
     var wrap by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToggleChip(L.netcap.ui.bodyText, d.source == BodySource.TEXT) { d.source = BodySource.TEXT }
+            val tooBigForEditor = d.originalSize > EDITOR_MAX
+            if (!tooBigForEditor || d.source == BodySource.TEXT) ToggleChip(L.netcap.ui.bodyText, d.source == BodySource.TEXT) { d.source = BodySource.TEXT }
             if (d.originalSize != 0L) ToggleChip(L.netcap.ui.bodyOriginal(if (d.originalSize < 0) "?" else fmtSize(d.originalSize)), d.source == BodySource.ORIGINAL) { d.source = BodySource.ORIGINAL }
             ToggleChip(L.netcap.ui.bodyFile, d.source == BodySource.FILE) { d.source = BodySource.FILE }
             ToggleChip(L.netcap.ui.bodyNone, d.source == BodySource.NONE) { d.source = BodySource.NONE }
@@ -363,15 +367,22 @@ internal fun BodyEditor(d: EditDraft, flowId: Long?, side: String) {
         when (d.source) {
             BodySource.TEXT -> {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // parsing a big JSON takes a moment: off the main thread, so the screen never freezes
                     TextButton(onClick = {
                         val t = d.bodyText()
-                        val p = prettyMaybe(t)
-                        if (p != t) { d.text = p; d.editor?.setFile(d.textName, p) }
+                        scope.launch {
+                            val p = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { prettyMaybe(t) }
+                            if (p != t) { d.text = p; d.editor?.setFile(d.textName, p) }
+                        }
                     }) { Icon(Icons.Outlined.DataObject, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(L.netcap.ui.formatJson) }
                     TextButton(onClick = {
                         val t = d.bodyText()
-                        val c = runCatching { val s = t.trim(); if (s.startsWith("{")) JSONObject(s).toString() else if (s.startsWith("[")) org.json.JSONArray(s).toString() else t }.getOrDefault(t)
-                        if (c != t) { d.text = c; d.editor?.setFile(d.textName, c) }
+                        scope.launch {
+                            val c = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                runCatching { val s = t.trim(); if (s.startsWith("{")) JSONObject(s).toString() else if (s.startsWith("[")) org.json.JSONArray(s).toString() else t }.getOrDefault(t)
+                            }
+                            if (c != t) { d.text = c; d.editor?.setFile(d.textName, c) }
+                        }
                     }) { Text(L.netcap.ui.minify) }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { wrap = !wrap; d.editor?.editor?.isWordwrap = wrap }) {
@@ -395,7 +406,13 @@ internal fun BodyEditor(d: EditDraft, flowId: Long?, side: String) {
             }
             BodySource.ORIGINAL -> Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(L.netcap.ui.originalBodyHint(fmtSize(d.originalSize), d.originalType), color = AppColors.onBackground, fontSize = 13.5.sp)
-                if (flowId != null) OutlinedButton(onClick = {
+                if (d.originalSize > EDITOR_MAX) {
+                    Hint(L.netcap.ui.tooBigForEditor(fmtSize(d.originalSize), fmtSize(EDITOR_MAX)), color = AppColors.warning)
+                }
+                // the IDE opens text up to its own limit: bigger bodies only as they are, or from a file
+                val ideFits = d.originalSize in 0..ai.antigem.data.files.IdeFileLauncher.MAX_TEXT_BYTES
+                if (!ideFits) Hint(L.netcap.ui.tooBigForIde(fmtSize(ai.antigem.data.files.IdeFileLauncher.MAX_TEXT_BYTES)))
+                if (flowId != null && ideFits) OutlinedButton(onClick = {
                     scope.launch {
                         netTry {
                             val path = bodyCopyForIde(flowId, side, pretty = false)

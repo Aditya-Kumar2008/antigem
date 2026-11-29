@@ -83,6 +83,18 @@ The first bytes of a connection decide; the port is only a hint.
 - An IP → name map gives names to connections that have no SNI.
 - DNS-over-HTTPS from apps is ordinary HTTPS, so it shows up as flows.
 - Android Private DNS (DNS-over-TLS) with an active VPN: test item in Phase 2.
+- **The engine's own lookups** (as built 2026-11-29, `internal/resolve`): names the engine dials itself (APIs-tab
+  sends, `pm.sendRequest`, OAuth token URLs, `net_send` / `/v1/ui/send`, `map_remote` to a name, the proxy
+  port's CONNECT / SOCKS to host:port) use Go's resolver with a `Dial` that asks the phone's real DNS servers:
+  the app sends them on the control channel (`{"type":"dns_servers","servers":["192.168.1.1","2001:db8::1"]}`,
+  at connect and when the network changes while the VPN runs; also inside the `tun` message as `dns`), kept also
+  while no capture runs. The tunnel's own DNS addresses are left out. UDP asks the servers one after another
+  (1 s apart; a SERVFAIL/REFUSED asks the next at once) and takes the first answer; long answers go over TCP.
+  With no list yet (or an empty one) it asks 8.8.8.8 and 1.1.1.1; with a list, those two come last (after 2 s).
+  Queries go straight out (the engine is outside the VPN). The hosts list still wins: names on it are dialled at
+  its address without a lookup. On a PC without a list the system's resolver (resolv.conf) is used as before.
+  `netcap serve` installs it as Go's default resolver when it runs with the control channel or on Android, so
+  every other dialer in the process uses it too.
 
 ## 10. Raw TCP and UDP
 

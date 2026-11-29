@@ -33,10 +33,11 @@
 | Group | Tools | Default |
 |---|---|---|
 | core | `net_status`, `net_capture`, `net_list`, `net_get`, `net_wait`, `net_summarize` | on |
-| analyze | `net_diff`, `net_ws`, `net_dns`, `net_export`, `net_privacy_report`, `net_decode` | on |
-| modify | `net_send`, `net_rules`, `net_intercept` | on |
+| analyze | `net_diff`, `net_ws`, `net_dns`, `net_export`, `net_privacy`, `net_decode` | on |
+| modify | `net_send`, `net_rules`, `net_intercept`, `net_hosts`, `net_conditions` | on |
 | scripts | `net_script`, `net_findings` | on |
 | admin | `net_cert`, `net_session` | on |
+| apis | `api_tree`, `api_get`, `api_save`, `api_delete`, `api_env`, `api_send`, `api_run`, `api_history`, `api_import`, `api_export` (the APIs tab, 10-apis.md) | on |
 
 ## Tools
 
@@ -145,10 +146,21 @@ change. `logs` shows the last lines (`lines`, `clear`). The list also shows conn
 `action: list|get|clear`, `severity` (at least: info, warn, error), `script`, `limit`. Findings come from
 `ctx.finding`, from external hooks (`{"type":"finding"}`) and from the engine when it turns a failing script off.
 
-### `net_privacy_report`
+### `net_privacy` (built; planned as `net_privacy_report`)
 
-`app`, `since`. Runs the detectors (07) and returns a short report by host and data type. Writes the full Markdown
-report to a file and returns its path.
+`app` (optional, default every app of the session), `session`. Runs the detectors (07) on the session's flows and
+returns the short summary by app and severity with flow ids as proof; writes the full Markdown report to
+`<session>/out/privacy[-<app>].md` and returns its path. Device values never appear (only the kind of data).
+
+### `net_hosts` (built)
+
+The hosts list (DNS override): `action: list|set|remove`, `host` (a name or `*.suffix`), `ip` (IPv4 or IPv6), `on`
+(default true). `set` adds or changes one entry. Lines look like `api.example.com → 192.168.1.10 (on)` (05).
+
+### `net_conditions` (built)
+
+Simulated network for all captured traffic: `preset` (off, offline, slow3g, 3g, 4g, lossy, custom) or the custom values
+`latency_ms`, `down_kbps`, `up_kbps`, `loss_pct` (numbers alone mean custom). No arguments: shows the setting (05).
 
 ### `net_decode`
 
@@ -166,6 +178,40 @@ claims decoded (no signature check).
 ### `net_session`
 
 `action: list|new|switch|rename|delete|export|import`.
+
+### APIs tab: `api_*` (built 2026-11-29, group `apis`)
+
+The Postman-style client of the Network page (10-apis.md); no capture needed. Every tool takes `workspace`
+(default the selected one). Secrets in the files show as `[hidden #abcd]` unless "Show secrets to AI" is on
+(auth credentials, sensitive headers, secret or secret-named variables, secret-named query/form/JSON-body
+fields; `{{variables}}` stay); saving an item that still holds those placeholders keeps the real values.
+
+- `api_tree` (`id` = only one collection/folder): a header line (workspace, active environment, other
+  workspaces), then one line per item: `Name/  <id>` for collections and folders, `METHOD Name  <url>  <id>` for
+  requests, indented.
+- `api_get` (`id`): `<kind> <id>` and the file's JSON (the format is in the tool description).
+- `api_save`: no `id` = create (`kind` request|folder|collection, `parent`; a request without parent goes into
+  "My requests"); with `id`: the keys of `data` replace the file's (`replace=true` = the whole file); a new name
+  renames the file (the answer has the new id); `move_to` + `index` then move it. `data` is an object or JSON
+  text. Answers `saved <kind> <id>`.
+- `api_delete` (`id`).
+- `api_env`: `action` list (default: active one, each environment's `key=value` list, globals) | get (`id`, or
+  `globals`) | set (`id` or `globals`, `key`, `value`, `secret`) | unset (`id`, `key`) | select (`id`, empty or
+  `none` = no environment) | create (`name`, `values` object) | delete (`id`).
+- `api_send` (`id` and/or `request` (an inline request), `environment`, `max_chars` default 3000): the status
+  line (`200 OK · 84 ms · 1.2 KB · f12 (session api:my-apis)`), the resolved method and URL, the tests (`✓` / `✗
+  name: error`), console lines, variables saved, then the response headers and body as `net_get` shows them
+  (redacted the same way). Recorded in the history.
+- `api_run` (`id`, `iterations`, `data` rows, `data_file`, `delay_ms`, `stop_on_fail`, `only`, `environment`,
+  `wait` seconds default 30 max 300; or `run` = an earlier run, `stop=true` stops it): `run r3 · Shop · done ·
+  9/9 sends: 8 passed, 1 failed · tests 17 passed, 1 failed · 2.3 s`, the failed ones (`#iteration name status ·
+  ✗ test: error · f45`), the report path, or "still running" with the run id.
+- `api_history` (`limit` default 20): `f12 11-29 12:01:02 POST 200 84ms 1.2 KB tests 2✓ 1✗ Login <url>` per send,
+  newest first; `net_get id=f12 session=api:<workspace>` shows one.
+- `api_import` (`format` auto|postman|postman_env|openapi|curl|har, `text` or `file`, `into`): the items made and
+  the warnings.
+- `api_export` (`id`, `format` postman|postman_env|curl|python): the path of the file (it holds real values: the
+  user's file).
 
 ## Instructions sent with the MCP (draft)
 
@@ -185,7 +231,7 @@ A short text in the MCP `instructions` field, like `JarvisMcp.INSTRUCTIONS`:
 
 1. `net_capture start apps=[com.some.app] new_session="privacy com.some.app"`
 2. `android_launch_app`, wait 30 s, a few taps
-3. `net_privacy_report app=com.some.app` → short report and the file path
+3. `net_privacy app=com.some.app` → short report and the file path
 4. `net_get` on 1–2 flows the report names, as proof
 
 **Debug my app's login error**

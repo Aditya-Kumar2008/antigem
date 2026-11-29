@@ -256,6 +256,7 @@ type UIState struct {
 	ScriptsOn     int            `json:"scripts_on"`
 	Findings      int            `json:"findings"`
 	EngineVersion string         `json:"engine_version"`
+	Conditions    string         `json:"conditions"` // network conditions: a preset id, custom or off
 }
 
 // UISessionState is the session part of UIState.
@@ -317,7 +318,8 @@ func (s *Service) UIState(session string) (UIState, error) {
 	}
 	c := s.uiState.get(sess)
 	st := UIState{Capture: s.CaptureInfo(), Session: UISessionState{ID: sess.ID, Name: sess.Name, Flows: c.flows, Disk: c.disk},
-		Paused: len(s.PausedList()), RulesOn: s.Rules.EnabledCount(), Findings: c.findings, EngineVersion: s.opts.Version}
+		Paused: len(s.PausedList()), RulesOn: s.Rules.EnabledCount(), Findings: c.findings, EngineVersion: s.opts.Version,
+		Conditions: s.Sim.Get().Preset}
 	if st.EngineVersion == "" {
 		st.EngineVersion = "dev"
 	}
@@ -409,7 +411,7 @@ func (s *Service) ExtendPaused(id string, seconds int) (int64, error) {
 				add = max(0, time.Hour+p.Timeout-p.total())
 			}
 			p.extra.Add(int64(add))
-			s.live.pausedChanged()
+			s.pausedChanged()
 			return max(0, p.left().Milliseconds()), nil
 		}
 	}

@@ -188,9 +188,8 @@ class NetcapVpnService : VpnService() {
         }
         val stop = PendingIntent.getService(this, 1, Intent(this, NetcapVpnService::class.java).setAction(ACTION_STOP), pendingFlags())
         val pause = PendingIntent.getService(this, 2, Intent(this, NetcapVpnService::class.java).setAction(ACTION_PAUSE), pendingFlags())
-        // a tap opens the Network page
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(ai.antigem.ui.netcap.NetFloating.EXTRA_OPEN, true), pendingFlags())
+        // a tap opens the Network page (in the main app, or the Interceptor window when that was used last)
+        val open = PendingIntent.getActivity(this, 0, ai.antigem.ui.netcap.NetFloating.openIntent(this), pendingFlags())
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(if (paused) L.netcap.ui.notifPaused else L.netcap.service.capturing)
@@ -226,6 +225,12 @@ class NetcapVpnService : VpnService() {
             if (!NetcapManager.ensureStarted(context)) {
                 return Result.failure(IllegalStateException(NetcapManager.state.value.error ?: "the engine did not start"))
             }
+            // the root certificate is gone after a reboot: put it back first when the user asked for that (a failure
+            // doesn't stop the capture; HTTPS then shows as not decrypted)
+            if (NetcapManager.Prefs.certAuto(context) && NetcapCert.trust(context) in
+                setOf(NetcapCert.Trust.NONE, NetcapCert.Trust.USER)) {
+                NetcapCert.install(context).onFailure { Log.w(TAG, "automatic certificate install failed: ${it.message}") }
+            }
             if (VpnService.prepare(context) != null && !NetcapConsentActivity.ask(context)) {
                 return Result.failure(IllegalStateException(L.netcap.service.vpnDenied))
             }
@@ -238,6 +243,18 @@ class NetcapVpnService : VpnService() {
             val r = withTimeoutOrNull(30_000) { d.await() } ?: Result.failure(IllegalStateException("the VPN did not start in 30 s"))
             if (r.isSuccess) NetcapManager.Prefs.setLastApps(context, apps)
             return r
+        }
+
+        private val restartScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+        /** The app picker was left with other apps while capturing: one restart with [apps], a toast says how it went. */
+        fun restartWith(context: Context, apps: List<String>) {
+            restartScope.launch {
+                val r = startCapture(context, apps)
+                ai.antigem.ui.components.AppToastHelper.showToast(
+                    r.exceptionOrNull()?.let { it.message ?: it.toString() } ?: L.netcap.ui.captureRestarted(apps.size)
+                )
+            }
         }
 
         /** Stops the capture; when the VPN already stopped, makes sure nothing still says it runs. */

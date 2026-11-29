@@ -52,12 +52,15 @@ internal object DetailUi {
     var reqMode by mutableStateOf<BodyMode?>(null)
     var resMode by mutableStateOf<BodyMode?>(null)
     var wrap by mutableStateOf(true)
+    /** Text selection in the body view: off by default (selecting over a long list makes scrolling slow). */
+    var select by mutableStateOf(false)
 }
 
 /** One request: overview, request, response, messages, as swipeable tabs. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FlowDetailScreen(id: Long) {
+    val netSess = LocalNetSession.current
     val host = LocalNetHost.current
     val scope = rememberCoroutineScope()
     var flow by remember { mutableStateOf<NetFlow?>(null) }
@@ -65,10 +68,10 @@ internal fun FlowDetailScreen(id: Long) {
     var menu by remember { mutableStateOf(false) }
     // the row changes while the flow runs: reload when it finishes or gets its answer
     val rows by NetStore.rows.collectAsState()
-    val live = rows.firstOrNull { it.id == id }
+    val live = if (netSess.isEmpty()) rows.firstOrNull { it.id == id } else null
     val liveKey = live?.let { "${it.done}/${it.status}/${it.messages}/${it.pinned}/${it.color}/${it.note}/${it.paused}" }
     LaunchedEffect(id, liveKey) {
-        runCatching { NetFlow.parse(NetcapApi.get("/v1/ui/flow", mapOf("id" to id))) }
+        runCatching { NetFlow.parse(NetcapApi.get("/v1/ui/flow", mapOf("session" to netSess, "id" to id))) }
             .onSuccess { flow = it; error = null }
             .onFailure { error = it.message }
     }
@@ -79,7 +82,7 @@ internal fun FlowDetailScreen(id: Long) {
             subtitle = f?.row?.host,
             onBack = host.back
         ) {
-            if (f != null && f.row.isHttp && f.row.kind != "ws") {
+            if (f != null && f.row.isHttp && f.row.kind != "ws" && netSess.isEmpty()) {
                 TextButton(onClick = { host.navigate(NetDest.Composer(id)) }) {
                     Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -88,7 +91,10 @@ internal fun FlowDetailScreen(id: Long) {
             }
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, L.common.more, tint = AppColors.onBackground) }
         }
-        if (f != null && menu) RowActionsSheet(f.row) { menu = false }
+        if (f != null && menu) {
+            // an APIs-tab send: only what fits it (it isn't in the capture, so rules and resend don't apply)
+            if (netSess.isEmpty()) RowActionsSheet(f.row) { menu = false } else ApiFlowMenu(f.row, netSess) { menu = false }
+        }
         if (f == null) {
             if (error != null) Text(error!!, color = AppColors.danger, modifier = Modifier.padding(16.dp))
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -213,6 +219,8 @@ private fun Overview(f: NetFlow) {
                 }
             }
         }
+        // changed at a breakpoint: what, and "Save as rule"
+        if ("edited" in r.flags) EditsCard(r.id)
         if (r.tls == "passthrough" || r.tls == "untrusted") {
             NetCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -231,11 +239,21 @@ private fun Overview(f: NetFlow) {
                     Text(NetApps.label(context, r.app), color = AppColors.onBackground, fontSize = 13.sp)
                 }
             }
-            InfoLine(L.netcap.ui.status, if (r.status > 0) "${r.status}" else if (r.done) "–" else L.netcap.ui.pending, valueColor = statusColor(r.status, r.error))
+            val live = r.liveness()
+            InfoLine(
+                L.netcap.ui.status,
+                when {
+                    r.status > 0 -> "${r.status}"
+                    live == Liveness.DONE -> "–"
+                    live == Liveness.OPEN -> L.netcap.ui.openStill
+                    else -> L.netcap.ui.pending
+                },
+                valueColor = if (live == Liveness.OPEN && r.status == 0) AppColors.success else statusColor(r.status, r.error)
+            )
             InfoLine(L.netcap.ui.method, r.method)
             InfoLine(L.netcap.ui.protocol, listOf(r.kind.uppercase(), if (r.http.isNotEmpty()) "HTTP/${r.http}" else "", r.scheme).filter { it.isNotEmpty() }.joinToString(" · "))
             InfoLine(L.netcap.ui.started, fmtDateTime(r.start))
-            InfoLine(L.netcap.ui.duration, fmtMs(r.ms))
+            InfoLine(L.netcap.ui.duration, if (live == Liveness.DONE) fmtMs(r.ms) else liveElapsed(r))
             InfoLine(L.netcap.ui.endpoint, f.endpoint, mono = true)
             InfoLine(L.netcap.ui.clientAddr, f.client, mono = true)
             InfoLine(L.netcap.ui.serverAddr, f.server, mono = true)
@@ -318,6 +336,7 @@ private data class Msg(val index: Int, val dir: String, val time: Long, val type
 /** WebSocket messages (and raw TCP/UDP chunks) as a conversation: out on the right, in on the left. */
 @Composable
 private fun MessagesView(flowId: Long) {
+    val netSess = LocalNetSession.current
     val context = LocalContext.current
     val host = LocalNetHost.current
     val scope = rememberCoroutineScope()
@@ -328,7 +347,7 @@ private fun MessagesView(flowId: Long) {
     val count = rows.firstOrNull { it.id == flowId }?.messages
     LaunchedEffect(flowId, count) {
         runCatching {
-            NetcapApi.get("/v1/ui/messages", mapOf("id" to flowId, "from" to 0, "limit" to 5000)).optJSONArray("messages").objects().map {
+            NetcapApi.get("/v1/ui/messages", mapOf("session" to netSess, "id" to flowId, "from" to 0, "limit" to 5000)).optJSONArray("messages").objects().map {
                 Msg(it.optInt("index"), it.optString("dir"), it.optLong("time"), it.optString("type"), it.optLong("size"), it.optString("text"), it.optBoolean("binary"))
             }
         }.onSuccess { msgs = it }
@@ -353,7 +372,7 @@ private fun MessagesView(flowId: Long) {
                             .clickable {
                                 scope.launch {
                                     netTry {
-                                        val r = NetcapApi.get("/v1/ui/message", mapOf("id" to flowId, "index" to m.index))
+                                        val r = NetcapApi.get("/v1/ui/message", mapOf("session" to netSess, "id" to flowId, "index" to m.index))
                                         val text = r.optString("text").ifEmpty {
                                             val b = android.util.Base64.decode(r.optString("data_base64"), android.util.Base64.DEFAULT)
                                             b.joinToString(" ") { "%02x".format(it) }

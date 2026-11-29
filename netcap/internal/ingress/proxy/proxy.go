@@ -91,6 +91,11 @@ func (s *Server) handle(ctx context.Context, c net.Conn) {
 			host, portStr = req.RequestURI, "443"
 		}
 		port, _ := strconv.Atoi(portStr)
+		if s.Engine.Offline() { // network conditions: refused, as without a network
+			io.WriteString(c, "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+			c.Close()
+			return
+		}
 		if _, err := io.WriteString(c, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
 			c.Close()
 			return
@@ -178,6 +183,11 @@ func (s *Server) socks5(ctx context.Context, pc *sniff.Conn, meta intercept.Meta
 	port := int(binary.BigEndian.Uint16(pb))
 	if req[1] != 1 { // only CONNECT
 		reply(7)
+		fail()
+		return
+	}
+	if s.Engine.Offline() { // network conditions: "network unreachable"
+		reply(3)
 		fail()
 		return
 	}

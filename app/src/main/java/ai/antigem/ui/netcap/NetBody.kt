@@ -46,7 +46,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-internal enum class BodyMode { PRETTY, TEXT, TREE, HEX, IMAGE }
+internal enum class BodyMode { PRETTY, TEXT, TREE, HEX, IMAGE, MEDIA }
+
+/** A video or audio body the system player can open from a file (not HLS / DASH playlists: those are text). */
+private val NetBodyInfo.playable: Boolean
+    get() {
+        val ct = contentType.lowercase()
+        return type == "media" && (ct.startsWith("video/") || ct.startsWith("audio/")) && !truncated
+    }
 
 private const val LINE_PAGE = 200
 private const val HEX_PAGE = 4096
@@ -57,6 +64,7 @@ private const val HEX_PAGE = 4096
  */
 @Composable
 internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: Modifier = Modifier) {
+    val netSess = LocalNetSession.current
     val host = LocalNetHost.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -66,6 +74,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
     }
     val modes = buildList {
         if (info.image) add(BodyMode.IMAGE)
+        if (info.playable) add(BodyMode.MEDIA)
         if (info.text && info.canPretty) add(BodyMode.PRETTY)
         if (info.text) add(BodyMode.TEXT)
         if (info.isJson && info.text) add(BodyMode.TREE)
@@ -92,6 +101,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                         when (m) {
                             BodyMode.PRETTY -> L.netcap.ui.bodyPretty; BodyMode.TEXT -> L.netcap.ui.bodyText; BodyMode.TREE -> L.netcap.ui.bodyTree
                             BodyMode.HEX -> L.netcap.ui.bodyHex; BodyMode.IMAGE -> L.netcap.ui.bodyImage
+                            BodyMode.MEDIA -> L.netcap.ui.bodyPlay
                         }, mode == m
                     ) { setMode(m); matches = emptyList() }
                 }
@@ -103,6 +113,12 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                 IconButton(onClick = { DetailUi.wrap = !DetailUi.wrap }) {
                     Icon(Icons.AutoMirrored.Outlined.WrapText, L.netcap.ui.wrap, tint = if (wrap) AppColors.primary else AppColors.onBackground)
                 }
+                IconButton(onClick = {
+                    DetailUi.select = !DetailUi.select
+                    AppToastHelper.showToast(if (DetailUi.select) L.netcap.ui.selectOn else L.netcap.ui.selectOff)
+                }) {
+                    Icon(Icons.Outlined.SelectAll, L.netcap.ui.selectText, tint = if (DetailUi.select) AppColors.primary else AppColors.onBackground)
+                }
             }
             var menu by remember { mutableStateOf(false) }
             Box {
@@ -112,7 +128,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                         menu = false
                         scope.launch {
                             netTry {
-                                val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "file", "pretty" to if (mode == BodyMode.PRETTY) 1 else 0))
+                                val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "file", "pretty" to if (mode == BodyMode.PRETTY) 1 else 0))
                                 host.openInIde(r.optString("path"))
                             }
                         }
@@ -125,7 +141,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                                     AppToastHelper.showToast(L.netcap.ui.tooBigToCopy(fmtSize(info.decodedSize)))
                                 } else {
                                     // the body file, not the pages (a page holds at most 5,000 lines)
-                                    val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "file", "pretty" to if (mode == BodyMode.PRETTY) 1 else 0))
+                                    val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "file", "pretty" to if (mode == BodyMode.PRETTY) 1 else 0))
                                     val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.File(r.optString("path")).readText() }
                                     copyText(context, "body", text)
                                 }
@@ -136,7 +152,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                         menu = false
                         scope.launch {
                             netTry {
-                                val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "file", "pretty" to 0))
+                                val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "file", "pretty" to 0))
                                 AppToastHelper.showToast(L.netcap.screen.savedTo(r.optString("path")))
                             }
                         }
@@ -159,7 +175,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                 NetSearchField(find, { find = it }, L.netcap.ui.findInBody, Modifier.weight(1f), onDone = {
                     scope.launch {
                         matches = if (find.isEmpty()) emptyList() else netTry {
-                            NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "search", "find" to find, "pretty" to if (pretty) 1 else 0, "max" to 2000))
+                            NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "search", "find" to find, "pretty" to if (pretty) 1 else 0, "max" to 2000))
                                 .optJSONArray("matches").objects().map { Triple(it.optInt("line"), it.optInt("col"), it.optInt("len")) }
                         } ?: emptyList()
                         matchIndex = 0
@@ -185,6 +201,7 @@ internal fun BodyView(flowId: Long, side: String, info: NetBodyInfo, modifier: M
                 BodyMode.TREE -> TreeView(flowId, side)
                 BodyMode.HEX -> HexView(flowId, side, info.decodedSize)
                 BodyMode.IMAGE -> ImageView(flowId, side)
+                BodyMode.MEDIA -> MediaView(flowId, side, info.contentType.lowercase().startsWith("audio/"))
             }
         }
     }
@@ -196,23 +213,37 @@ private fun LinesView(
     flowId: Long, side: String, pretty: Boolean, total: Int, wrap: Boolean, json: Boolean,
     matches: List<Triple<Int, Int, Int>>, current: Triple<Int, Int, Int>?, state: androidx.compose.foundation.lazy.LazyListState
 ) {
+    val netSess = LocalNetSession.current
+    // per page of 200 lines: the text, and the same already coloured (worked out off the main thread when the page
+    // loads, so scrolling only draws)
     val pages = remember(flowId, side, pretty) { mutableStateMapOf<Int, List<String>>() }
-    val cont = remember(flowId, side, pretty) { mutableStateListOf<Int>() }
+    val painted = remember(flowId, side, pretty) { mutableStateMapOf<Int, List<AnnotatedString>>() }
+    val cont = remember(flowId, side, pretty) { androidx.compose.runtime.snapshots.SnapshotStateMap<Int, Boolean>() }
     var count by remember(flowId, side, pretty) { mutableIntStateOf(total.coerceAtLeast(0)) }
     var error by remember(flowId, side, pretty) { mutableStateOf<String?>(null) }
+    var widest by remember(flowId, side, pretty) { mutableIntStateOf(0) }
     val loading = remember(flowId, side, pretty) { HashSet<Int>() }
     val lock = remember { Mutex() }
     val scope = rememberCoroutineScope()
+    val colors = jsonColors()
+    val colorsNow by rememberUpdatedState(colors)
 
     fun load(page: Int) {
         if (page in pages || !loading.add(page)) return
         scope.launch {
             try {
-                val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "lines", "from" to page * LINE_PAGE, "count" to LINE_PAGE, "pretty" to if (pretty) 1 else 0))
+                val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "lines", "from" to page * LINE_PAGE, "count" to LINE_PAGE, "pretty" to if (pretty) 1 else 0))
+                val got = r.optJSONArray("lines").strings()
+                val c = colorsNow
+                val colored = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    got.map { highlightLine(it, json, c, null, null) }
+                }
                 lock.withLock {
                     count = r.optInt("total", count)
-                    r.optJSONArray("cont")?.let { a -> for (i in 0 until a.length()) cont.add(a.optInt(i)) }
-                    pages[page] = r.optJSONArray("lines").strings()
+                    r.optJSONArray("cont")?.let { a -> for (i in 0 until a.length()) cont[a.optInt(i)] = true }
+                    widest = maxOf(widest, got.maxOfOrNull { it.length } ?: 0)
+                    painted[page] = colored
+                    pages[page] = got
                 }
             } catch (e: Throwable) {
                 error = e.message
@@ -228,33 +259,36 @@ private fun LinesView(
     val byLine = remember(matches) { matches.groupBy { it.first } }
     val gutter = remember(count) { count.toString().length }
     val style = TextStyle(fontFamily = Mono, fontSize = 12.5.sp, lineHeight = 17.sp, color = AppColors.codeText)
+    val gutterStyle = style.copy(color = AppColors.textSecondary.copy(alpha = 0.6f))
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // without wrapping, the column is as wide as the longest line loaded (lines are cut at 2,000 characters)
-    val maxChars = if (wrap) 0 else pages.values.maxOfOrNull { p -> p.maxOfOrNull { it.length } ?: 0 } ?: 0
+    val maxChars = if (wrap) 0 else widest
     val charW = remember(density) { with(density) { measurer.measure("0", style).size.width.toDp() } }
-    val colors = jsonColors()
-    val content: @Composable () -> Unit = {
-        SelectionContainer {
-            LazyColumn(state = state, modifier = if (wrap) Modifier.fillMaxSize() else Modifier.fillMaxHeight().width(charW * (maxChars + gutter + 3) + 24.dp)) {
-                items(count, key = { it }) { i ->
-                    val page = i / LINE_PAGE
-                    val line = pages[page]?.getOrNull(i % LINE_PAGE)
-                    if (line == null) LaunchedEffect(page) { load(page) }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                        Text(
-                            if (i in cont) "↪".padStart(gutter) else (i + 1).toString().padStart(gutter),
-                            style = style.copy(color = AppColors.textSecondary.copy(alpha = 0.6f)), modifier = Modifier.padding(end = 8.dp)
-                        )
-                        val text = remember(line, byLine[i], current) {
-                            if (line == null) AnnotatedString("") else highlightLine(line, json, colors, byLine[i], current?.takeIf { it.first == i })
-                        }
-                        Text(text, style = style, softWrap = wrap, modifier = Modifier.weight(1f, fill = wrap))
+    val list: @Composable () -> Unit = {
+        LazyColumn(state = state, modifier = if (wrap) Modifier.fillMaxSize() else Modifier.fillMaxHeight().width(charW * (maxChars + gutter + 3) + 24.dp)) {
+            items(count, key = { it }, contentType = { "line" }) { i ->
+                val page = i / LINE_PAGE
+                val colored = painted[page]?.getOrNull(i % LINE_PAGE)
+                if (colored == null) LaunchedEffect(page) { load(page) }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                    Text(
+                        if (cont.containsKey(i)) "↪".padStart(gutter) else (i + 1).toString().padStart(gutter),
+                        style = gutterStyle, modifier = Modifier.padding(end = 8.dp)
+                    )
+                    // search marks only on the lines that have them (coloured again with the marks)
+                    val marks = byLine[i]
+                    val text = if (marks == null || colored == null) colored ?: AnnotatedString("")
+                    else remember(colored, marks, current) {
+                        highlightLine(pages[page]?.getOrNull(i % LINE_PAGE).orEmpty(), json, colors, marks, current?.takeIf { it.first == i })
                     }
+                    Text(text, style = style, softWrap = wrap, modifier = Modifier.weight(1f, fill = wrap))
                 }
             }
         }
     }
+    // selecting text is a mode (the toolbar's button): a selection area over a long list costs every frame
+    val content: @Composable () -> Unit = { if (DetailUi.select) SelectionContainer { list() } else list() }
     if (wrap) content() else Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState())) { content() }
 }
 
@@ -312,6 +346,7 @@ private data class TreeNode(val key: String, val path: String, val kind: String,
 /** A JSON tree that loads a node's children when it is opened. */
 @Composable
 private fun TreeView(flowId: Long, side: String) {
+    val netSess = LocalNetSession.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val children = remember(flowId, side) { mutableStateMapOf<String, List<TreeNode>>() }
@@ -320,7 +355,7 @@ private fun TreeView(flowId: Long, side: String) {
     var error by remember(flowId, side) { mutableStateOf<String?>(null) }
 
     suspend fun fetch(path: String, depth: Int) {
-        val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "tree", "path" to path, "from" to 0, "count" to 2000))
+        val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "tree", "path" to path, "from" to 0, "count" to 2000))
         if (path.isEmpty()) rootKind = r.optString("kind")
         children[path] = r.optJSONArray("children").objects().map {
             TreeNode(it.optString("key"), it.optString("path"), it.optString("kind"), it.optString("preview"), it.optInt("count"), depth)
@@ -377,6 +412,7 @@ private fun TreeView(flowId: Long, side: String) {
 /** A hex dump, 16 bytes a row, read 4 KB at a time. */
 @Composable
 private fun HexView(flowId: Long, side: String, size: Long) {
+    val netSess = LocalNetSession.current
     val pages = remember(flowId, side) { mutableStateMapOf<Int, ByteArray>() }
     val loading = remember(flowId, side) { HashSet<Int>() }
     val scope = rememberCoroutineScope()
@@ -385,7 +421,7 @@ private fun HexView(flowId: Long, side: String, size: Long) {
         if (page in pages || !loading.add(page)) return
         scope.launch {
             runCatching {
-                val r = NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "hex", "offset" to page.toLong() * HEX_PAGE, "length" to HEX_PAGE))
+                val r = NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "hex", "offset" to page.toLong() * HEX_PAGE, "length" to HEX_PAGE))
                 pages[page] = Base64.decode(r.optString("data_base64"), Base64.DEFAULT)
             }
             loading.remove(page)
@@ -424,16 +460,56 @@ private fun HexView(flowId: Long, side: String, size: Long) {
 
 @Composable
 private fun ImageView(flowId: Long, side: String) {
+    val netSess = LocalNetSession.current
     var path by remember(flowId, side) { mutableStateOf<String?>(null) }
     var error by remember(flowId, side) { mutableStateOf<String?>(null) }
     LaunchedEffect(flowId, side) {
-        runCatching { NetcapApi.get("/v1/ui/body", mapOf("id" to flowId, "side" to side, "view" to "file")).optString("path") }
+        runCatching { NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "file")).optString("path") }
             .onSuccess { path = it }.onFailure { error = it.message }
     }
     when {
         error != null -> Text(error!!, color = AppColors.danger, modifier = Modifier.padding(12.dp))
         path == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
         else -> ai.antigem.ui.ide.ImageAssetViewer(filePath = path!!, fileName = path!!.substringAfterLast('/'), modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** A video or audio body in the system player (from the decoded body file; it never loads into memory here). */
+@Composable
+private fun MediaView(flowId: Long, side: String, audio: Boolean) {
+    val netSess = LocalNetSession.current
+    var path by remember(flowId, side) { mutableStateOf<String?>(null) }
+    var error by remember(flowId, side) { mutableStateOf<String?>(null) }
+    LaunchedEffect(flowId, side) {
+        runCatching { NetcapApi.get("/v1/ui/body", mapOf("session" to netSess, "id" to flowId, "side" to side, "view" to "file")).optString("path") }
+            .onSuccess { path = it }.onFailure { error = it.message }
+    }
+    when {
+        error != null -> Text(error!!, color = AppColors.danger, modifier = Modifier.padding(12.dp))
+        path == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+        else -> Box(Modifier.fillMaxSize().background(if (audio) Color.Transparent else Color.Black), contentAlignment = Alignment.Center) {
+            var failed by remember(path) { mutableStateOf(false) }
+            if (failed) {
+                Text(L.netcap.ui.cantPlay, color = if (audio) AppColors.onBackground else Color.White, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+            } else {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { ctx ->
+                        android.widget.VideoView(ctx).apply {
+                            val controller = android.widget.MediaController(ctx)
+                            controller.setAnchorView(this)
+                            setMediaController(controller)
+                            setVideoURI(android.net.Uri.fromFile(java.io.File(path!!)))
+                            // the first frame instead of a black box, and the controls at once (not only after a tap)
+                            setOnPreparedListener { if (!audio) seekTo(1); controller.show(if (audio) 0 else 4000) }
+                            // the system player can't open it (a codec it lacks, a cut body): say so instead of its dialog
+                            setOnErrorListener { _, _, _ -> failed = true; true }
+                        }
+                    },
+                    onRelease = { it.stopPlayback() },
+                    modifier = if (audio) Modifier.fillMaxWidth().height(120.dp) else Modifier.fillMaxWidth()
+                )
+            }
+        }
     }
 }
 

@@ -35,7 +35,7 @@ type Server struct {
 // New builds the server with all tools.
 func New(svc *service.Service) *Server {
 	s := &Server{svc: svc, byName: map[string]*Tool{}}
-	s.tools = tools(svc)
+	s.tools = append(tools(svc), apiTools(svc)...)
 	for i := range s.tools {
 		s.byName[s.tools[i].Name] = &s.tools[i]
 	}

@@ -67,13 +67,17 @@ internal fun ToolsTab() {
         tool(Icons.Outlined.FolderOpen, L.netcap.ui.sessions, L.netcap.ui.sessionsHint(st.sessionName.ifEmpty { st.sessionId })) { host.navigate(NetDest.Sessions) }
         tool(Icons.Outlined.Flag, L.netcap.ui.findings, L.netcap.ui.findingsHint(st.findings)) { host.navigate(NetDest.Findings) }
         tool(Icons.Outlined.Dns, L.netcap.ui.dnsLog, L.netcap.ui.dnsLogHint) { host.navigate(NetDest.Dns) }
+        tool(Icons.Outlined.PrivacyTip, L.netcap.ui.privacy, L.netcap.ui.privacyToolHint) { host.navigate(NetDest.Privacy) }
+        tool(Icons.Outlined.NetworkCheck, L.netcap.ui.conditions,
+            if (st.conditions == "off") L.netcap.ui.conditionsToolHint else L.netcap.ui.conditionsNow(conditionsLabel(st.conditions))) { host.navigate(NetDest.Conditions) }
+        tool(Icons.Outlined.Lan, L.netcap.ui.hosts, L.netcap.ui.hostsToolHint) { host.navigate(NetDest.Hosts) }
         tool(Icons.Outlined.IosShare, L.netcap.ui.exportHar, L.netcap.ui.exportHarHint) {
             runTool(L.netcap.ui.export, "net_export", JSONObject().put("format", "har").put("filter", TrafficUi.filter()))
         }
         tool(Icons.Outlined.FolderZip, L.netcap.ui.exportFolder, L.netcap.ui.exportFolderHint) {
             runTool(L.netcap.ui.export, "net_export", JSONObject().put("format", "folder").put("filter", TrafficUi.filter()))
         }
-        tool(Icons.Outlined.Security, L.netcap.ui.certAndSettings, L.netcap.ui.certAndSettingsHint) { host.openSettings() }
+        tool(Icons.Outlined.Security, L.netcap.ui.certAndSettings, L.netcap.ui.certAndSettingsHint) { host.openSettings(false) }
         NetCard(L.netcap.ui.agentsTitle) { Hint(L.netcap.ui.agentsHint) }
         Spacer(Modifier.height(LIST_BOTTOM))
     }

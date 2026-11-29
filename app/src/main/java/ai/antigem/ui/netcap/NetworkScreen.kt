@@ -53,7 +53,8 @@ import org.json.JSONObject
 /** Where the Network page is (its own back stack; Back pops it, then leaves the page). */
 internal sealed interface NetDest {
     data object Home : NetDest
-    data class Detail(val id: Long) : NetDest
+    /** One flow; [session] "" = the current capture, "api:<workspace>" = an APIs-tab send. */
+    data class Detail(val id: Long, val session: String = "") : NetDest
     /** Edit and send: from a stored flow ([fromId]) or empty. */
     data class Composer(val fromId: Long?) : NetDest
     /** A rule: [rule] is the engine's JSON (new rules carry no id). */
@@ -67,13 +68,25 @@ internal sealed interface NetDest {
     data object Sessions : NetDest
     data object Findings : NetDest
     data object Dns : NetDest
+    data object Hosts : NetDest
+    data object Conditions : NetDest
+    data object Privacy : NetDest
+    /** APIs tab: a saved request ([id]) or a new one in [parent] ([prefill]: its first content). */
+    data class ApiRequest(val id: String?, val parent: String?, val prefill: JSONObject? = null) : NetDest
+    data object ApiEnvs : NetDest
+    data object ApiHistory : NetDest
+    data class ApiRunner(val id: String?) : NetDest
+    data class ApiImport(val into: String?) : NetDest
+    data object ApiWorkspaces : NetDest
+    /** A collection's or folder's settings (auth, variables, scripts, notes its requests inherit). */
+    data class ApiFolder(val id: String) : NetDest
 }
 
 /** The capture button sits this far above the bottom; lists leave [LIST_BOTTOM] free so their last rows scroll above it. */
 internal val FAB_BOTTOM = 100.dp
 internal val LIST_BOTTOM = 176.dp
 
-internal enum class NetTab { TRAFFIC, PAUSED, RULES, SCRIPTS, TOOLS }
+internal enum class NetTab { TRAFFIC, PAUSED, RULES, SCRIPTS, APIS, TOOLS }
 
 /** Things the page needs from the rest of the app. */
 internal class NetHost(
@@ -83,7 +96,11 @@ internal class NetHost(
     val openInIde: (path: String) -> Unit,
     /** Puts [text] into the chat's message box and shows the chat. */
     val askAi: (text: String) -> Unit,
-    val openSettings: () -> Unit
+    /** Settings → Network Interceptor ([cert]: at the certificate). */
+    val openSettings: (cert: Boolean) -> Unit,
+    /** Leaves for the small window: the bubble or picture-in-picture ([explicit]: the page's button, always). */
+    val minimize: (explicit: Boolean) -> Unit,
+    val kind: NetHostKind
 )
 
 internal val LocalNetHost = staticCompositionLocalOf<NetHost> { error("no NetHost") }
@@ -99,12 +116,25 @@ fun NetworkScreen(
     onClose: () -> Unit,
     onOpenInIde: (path: String) -> Unit,
     onAskAi: (text: String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: (cert: Boolean) -> Unit,
+    onMinimize: (explicit: Boolean) -> Unit,
+    hostKind: NetHostKind = NetHostKind.MAIN
 ) {
     val context = LocalContext.current
     val stack = remember { mutableStateListOf<NetDest>() }
     var tab by rememberSaveable { mutableStateOf(NetTab.TRAFFIC) }
     val engine by NetcapManager.state.collectAsState()
+    // the bubble and the notification go back to the window that showed the page last
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val visibleNow by rememberUpdatedState(isVisible)
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && visibleNow) NetFloating.hostShown(hostKind)
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(isVisible) { if (isVisible) NetFloating.hostShown(hostKind) }
 
     // the live stream runs while the page is in front
     DisposableEffect(isVisible) {
@@ -128,14 +158,31 @@ fun NetworkScreen(
             back = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else onClose() },
             openInIde = onOpenInIde,
             askAi = onAskAi,
-            openSettings = onOpenSettings
+            openSettings = onOpenSettings,
+            minimize = onMinimize,
+            kind = hostKind
         )
     }
-    BackHandler(enabled = isVisible) { host.back() }
-    // the bubble asked for a place (a request, a paused item, the list)
-    val pendingDest by NetFloating.pending.collectAsState()
-    LaunchedEffect(pendingDest) {
-        val d = pendingDest ?: return@LaunchedEffect
+    // Back on the page's main screen: while capturing it minimizes to the small window at once; otherwise a second
+    // Back within 2 s leaves (the first only says so)
+    var lastBack by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = isVisible) {
+        when {
+            stack.isNotEmpty() -> host.back()
+            engine.capturing -> onMinimize(false)
+            android.os.SystemClock.elapsedRealtime() - lastBack < 2000 -> { lastBack = 0L; onClose() }
+            else -> {
+                lastBack = android.os.SystemClock.elapsedRealtime()
+                ai.antigem.ui.components.AppToastHelper.showToast(L.netcap.ui.backAgainToLeave)
+            }
+        }
+    }
+    // the bubble asked for a place (a request, a paused item, the list), in this window
+    val pending by NetFloating.pending.collectAsState()
+    LaunchedEffect(pending) {
+        val p = pending ?: return@LaunchedEffect
+        if (p.host != hostKind) return@LaunchedEffect
+        val d = p.dest
         if (d is NetDest.PausedEdit) tab = NetTab.PAUSED
         stack.clear()
         if (d != NetDest.Home) stack.add(d)
@@ -177,7 +224,7 @@ fun NetworkScreen(
                     ) {
                         when (d) {
                             NetDest.Home -> Unit
-                            is NetDest.Detail -> FlowDetailScreen(d.id)
+                            is NetDest.Detail -> CompositionLocalProvider(LocalNetSession provides d.session) { FlowDetailScreen(d.id) }
                             is NetDest.Composer -> ComposerScreen(d.fromId)
                             is NetDest.RuleEdit -> RuleEditScreen(d.rule)
                             is NetDest.PausedEdit -> PausedEditScreen(d.id)
@@ -189,6 +236,16 @@ fun NetworkScreen(
                             NetDest.Sessions -> SessionsScreen()
                             NetDest.Findings -> FindingsScreen()
                             NetDest.Dns -> DnsScreen()
+                            NetDest.Hosts -> HostsScreen()
+                            NetDest.Conditions -> ConditionsScreen()
+                            NetDest.Privacy -> PrivacyScreen()
+                            is NetDest.ApiRequest -> ApiRequestScreen(d.id, d.parent, d.prefill)
+                            NetDest.ApiEnvs -> ApiEnvsScreen()
+                            NetDest.ApiHistory -> ApiHistoryScreen()
+                            is NetDest.ApiRunner -> ApiRunnerScreen(d.id)
+                            is NetDest.ApiImport -> ApiImportScreen(d.into)
+                            NetDest.ApiWorkspaces -> ApiWorkspacesScreen()
+                            is NetDest.ApiFolder -> ApiFolderScreen(d.id)
                         }
                     }
                 }
@@ -200,18 +257,35 @@ fun NetworkScreen(
 /** False while a screen is still sliding in: it shows its frame first and fills in the heavy parts after. */
 internal val LocalNetSettled = compositionLocalOf { true }
 
+/**
+ * The engine session the flow screens read from: "" = the current capture session; "api:<workspace>" for the APIs
+ * tab's history (its sends are flows in their own store, so the same detail and body viewers show them).
+ */
+internal val LocalNetSession = compositionLocalOf { "" }
+
 @Composable
 private fun NetHome(tab: NetTab, onTab: (NetTab) -> Unit, engineState: NetcapManager.State) {
     val host = LocalNetHost.current
     val st by NetStore.state.collectAsState()
     val paused by NetStore.paused.collectAsState()
     Column(Modifier.fillMaxSize()) {
+        // no back arrow here: Back leaves (twice) or minimizes while capturing
         NetTopBar(
             title = L.netcap.ui.title,
-            subtitle = if (st.sessionId.isNotEmpty()) L.netcap.ui.sessionLine(st.sessionName.ifEmpty { st.sessionId }, st.sessionFlows) else null,
-            onBack = host.back
+            subtitle = listOfNotNull(
+                if (st.sessionId.isNotEmpty()) L.netcap.ui.sessionLine(st.sessionName.ifEmpty { st.sessionId }, st.sessionFlows) else null,
+                // a simulated slow / lossy / offline network is easy to forget: always said here
+                if (st.conditions != "off") "⚠ " + conditionsLabel(st.conditions) else null
+            ).joinToString(" · ").ifEmpty { null },
+            onBack = null
         ) {
             if (engineState.engine == NetcapManager.Engine.RUNNING) AppsButton()
+            // the small window now (bubble or picture-in-picture), without pressing Back
+            if (engineState.capturing) {
+                IconButton(onClick = { host.minimize(true) }) {
+                    Icon(Icons.Outlined.PictureInPictureAlt, L.netcap.ui.openSmallWindow, tint = AppColors.onBackground)
+                }
+            }
             HomeMenu()
         }
         if (engineState.engine != NetcapManager.Engine.RUNNING) {
@@ -225,10 +299,12 @@ private fun NetHome(tab: NetTab, onTab: (NetTab) -> Unit, engineState: NetcapMan
                 NetTab.PAUSED -> PausedTab()
                 NetTab.RULES -> RulesTab()
                 NetTab.SCRIPTS -> ScriptsTab()
+                NetTab.APIS -> ApisTab()
                 NetTab.TOOLS -> ToolsTab()
             }
-            // the capture's Start / Stop (and Pause): fixed at the bottom, only on these main tabs
-            CaptureFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = FAB_BOTTOM))
+            // the capture's Start / Stop (and Pause): fixed at the bottom, only on these main tabs; on APIs: New
+            if (tab == NetTab.APIS) ApisFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = FAB_BOTTOM))
+            else CaptureFab(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = FAB_BOTTOM))
         }
     }
 }
@@ -269,6 +345,22 @@ private fun CaptureFab(modifier: Modifier = Modifier) {
     val mgr by NetcapManager.state.collectAsState()
     val on = mgr.capturing
     var busy by remember { mutableStateOf(false) }
+    var askCert by remember { mutableStateOf(false) }
+    val start: () -> Unit = {
+        busy = true
+        scope.launch {
+            val r = NetcapVpnService.startCapture(context, NetcapManager.Prefs.lastApps(context))
+            busy = false
+            r.exceptionOrNull()?.let { ai.antigem.ui.components.AppToastHelper.showToast(it.message ?: it.toString()) }
+        }
+    }
+    if (askCert) {
+        CertMissingDialog(
+            onInstall = { askCert = false; host.openSettings(true) },
+            onStartAnyway = { askCert = false; start() },
+            onDismiss = { askCert = false }
+        )
+    }
     FloatingActionButton(
         onClick = {
             if (busy) return@FloatingActionButton
@@ -276,13 +368,11 @@ private fun CaptureFab(modifier: Modifier = Modifier) {
                 NetcapVpnService.stop(context)
             } else {
                 val apps = NetcapManager.Prefs.lastApps(context)
-                if (apps.isEmpty()) host.navigate(NetDest.AppPicker) else {
-                    busy = true
-                    scope.launch {
-                        val r = NetcapVpnService.startCapture(context, apps)
-                        busy = false
-                        r.exceptionOrNull()?.let { ai.antigem.ui.components.AppToastHelper.showToast(it.message ?: it.toString()) }
-                    }
+                when {
+                    apps.isEmpty() -> host.navigate(NetDest.AppPicker)
+                    // no certificate anywhere: HTTPS would only show as "not decrypted", say so first
+                    certWarningNeeded(context) -> askCert = true
+                    else -> start()
                 }
             }
         },
@@ -314,11 +404,27 @@ private fun HomeMenu() {
                 })
             DropdownMenuItem(text = { Text(L.netcap.ui.clearList) }, leadingIcon = { Icon(Icons.Outlined.DeleteSweep, null) },
                 onClick = { open = false; confirmClear = true })
-            DropdownMenuItem(text = { Text(L.netcap.ui.floatingBubble) }, leadingIcon = { Icon(Icons.Outlined.BubbleChart, null) },
+            // only whether to show one: the bubble when AntiGem may draw over other apps, else picture-in-picture
+            val context = LocalContext.current
+            DropdownMenuItem(
+                text = {
+                    Column {
+                        Text(L.netcap.ui.floatingWhenLeave)
+                        Text(
+                            when {
+                                NetFloating.canOverlay(context) -> L.netcap.ui.floatingKindBubble
+                                NetFloating.pipAllowed(context) -> L.netcap.ui.floatingKindPip
+                                else -> L.netcap.ui.floatingKindNone
+                            },
+                            fontSize = 12.sp, color = AppColors.textSecondary
+                        )
+                    }
+                },
+                leadingIcon = { Icon(Icons.Outlined.BubbleChart, null) },
                 trailingIcon = { Checkbox(checked = NetFloating.enabledState(), onCheckedChange = null) },
                 onClick = { NetFloating.toggleEnabled(); open = false })
             DropdownMenuItem(text = { Text(L.netcap.ui.certAndSettings) }, leadingIcon = { Icon(Icons.Outlined.Settings, null) },
-                onClick = { open = false; host.openSettings() })
+                onClick = { open = false; host.openSettings(false) })
         }
     }
     if (confirmClear) {
@@ -386,6 +492,7 @@ private fun TabsRow(tab: NetTab, onTab: (NetTab) -> Unit, paused: Int, rules: In
                 NetTab.PAUSED -> if (paused > 0) L.netcap.ui.tabPausedCount(paused) else L.netcap.ui.tabPaused
                 NetTab.RULES -> if (rules > 0) L.netcap.ui.tabRulesCount(rules) else L.netcap.ui.tabRules
                 NetTab.SCRIPTS -> if (scripts > 0) L.netcap.ui.tabScriptsCount(scripts) else L.netcap.ui.tabScripts
+                NetTab.APIS -> L.netcap.api.tabTitle
                 NetTab.TOOLS -> L.netcap.ui.tabTools
             }
             val icon = when (t) {
@@ -393,6 +500,7 @@ private fun TabsRow(tab: NetTab, onTab: (NetTab) -> Unit, paused: Int, rules: In
                 NetTab.PAUSED -> Icons.Outlined.PauseCircle
                 NetTab.RULES -> Icons.Outlined.Rule
                 NetTab.SCRIPTS -> Icons.Outlined.Code
+                NetTab.APIS -> Icons.Outlined.Api
                 NetTab.TOOLS -> Icons.Outlined.Handyman
             }
             ToggleChip(

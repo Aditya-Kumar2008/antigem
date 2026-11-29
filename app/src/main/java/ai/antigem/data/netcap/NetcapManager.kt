@@ -124,6 +124,11 @@ object NetcapManager {
     suspend fun ensureStarted(context: Context): Boolean {
         init(context)
         if (isRunning) return true
+        // nothing downloads or starts while the feature is switched off (Settings → Network Interceptor)
+        if (!NetcapFeature.isOn(appContext)) {
+            _state.update { it.copy(engine = Engine.STOPPED, error = "the Network Interceptor is turned off") }
+            return false
+        }
         val job = synchronized(this) {
             starting?.takeIf { it.isActive } ?: scope.async { startMutex.withLock { if (isRunning) true else start() } }.also { starting = it }
         }
@@ -150,6 +155,7 @@ object NetcapManager {
         _state.update { it.copy(engine = Engine.STARTING, error = null) }
         try {
             val bin = ensureBinary(appContext)
+            NetcapFeature.refresh(appContext) // downloaded now: the feature shows everywhere
             _state.update { it.copy(engine = Engine.STARTING, error = null) }
             val data = dataDir(appContext).apply { mkdirs() }
             runCatching { server?.close() }
@@ -241,6 +247,17 @@ object NetcapManager {
         control = null
         process?.destroy()
         process = null
+    }
+
+    /** Stops the engine (the feature was switched off). The downloaded binary and its data stay. */
+    fun shutdown() {
+        if (!::appContext.isInitialized) return
+        val p = process
+        stopProcess()
+        runCatching { server?.close() }
+        server = null
+        if (p != null) Log.i(TAG, "engine stopped (feature off)")
+        _state.update { State() }
     }
 
     /** The engine in bin/netcap: unpacked from this build's assets (after an install or update), else downloaded. */
@@ -354,6 +371,7 @@ object NetcapManager {
             else send(JSONObject().put("type", "ca_none"))
             sendSettings()
             sendDnsServers()
+            watchDns()
             connected.complete(Unit)
             while (true) {
                 val line = reader.readLine() ?: break
@@ -434,6 +452,8 @@ object NetcapManager {
                 val (uid, app) = owner(m.optString("proto"), m.optString("src"), m.optString("dst"))
                 reply(id) { put("uid", uid); put("app", app) }
             }
+            // a breakpoint holds requests: a notification while no AntiGem window shows them
+            "paused" -> kotlinx.coroutines.withContext(Dispatchers.Main) { NetcapPausedNotice.onMessage(appContext, m) }
             "cert_status" -> reply(id) { put("text", NetcapCert.statusText(appContext)) }
             // an agent asking: installing a system certificate needs the user's OK, like starting a capture
             "cert_install", "cert_remove" -> {
@@ -484,6 +504,23 @@ object NetcapManager {
         runCatching { send(JSONObject().put("type", "settings").put("settings", st)) }
     }
 
+    @Volatile private var dnsWatch: ConnectivityManager.NetworkCallback? = null
+
+    /**
+     * The engine resolves the names of the requests it sends itself (APIs tab, Edit & send, proxy port) with the phone's
+     * DNS servers: keep it told when the network changes, also while no capture runs (the VPN's own watcher only runs
+     * during a capture). Once per process.
+     */
+    private fun watchDns() {
+        if (dnsWatch != null) return
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) = sendDnsServers()
+            override fun onLinkPropertiesChanged(network: android.net.Network, lp: android.net.LinkProperties) = sendDnsServers()
+        }
+        if (runCatching { cm.registerDefaultNetworkCallback(cb) }.isSuccess) dnsWatch = cb
+    }
+
     fun sendDnsServers() {
         if (control == null) return
         runCatching { send(JSONObject().put("type", "dns_servers").put("servers", JSONArray(dnsServers()))) }
@@ -493,7 +530,8 @@ object NetcapManager {
     private fun dnsServers(): List<String> = runCatching {
         val cm = appContext.getSystemService(ConnectivityManager::class.java)
         val net = cm.activeNetwork ?: return emptyList()
-        cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress?.substringBefore('%') }.orEmpty()
+        // link-local IPv6 servers keep their %zone (the engine dials them with it)
+        cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
     }.getOrDefault(emptyList())
 
     /** Which app made a connection: Android 10+ asks the system (allowed for the active VPN app), older reads /proc. */
@@ -538,6 +576,8 @@ object NetcapManager {
     /** Forwards an MCP request from the app's local server (/network) to the engine. */
     suspend fun proxyMcp(context: Context, method: String, body: String): Triple<Int, String, String> {
         if (method != "POST") return Triple(405, "application/json", """{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"Use POST for MCP requests"}}""")
+        // switched off (or not downloaded yet): an MCP server without tools, so agents that added it see nothing
+        if (!NetcapFeature.isActive(context)) NetcapFeature.offMcpAnswer(body)?.let { return it }
         val started = withTimeoutOrNull(45_000) { ensureStarted(context) }
         if (started != true) {
             val id = runCatching { JSONObject(body).opt("id") }.getOrNull()
@@ -597,6 +637,12 @@ object NetcapManager {
         fun setDevServers(c: Context, text: String) { p(c).edit().putString("dev_servers", text).apply(); sendSettings() }
         fun lastApps(c: Context): List<String> = p(c).getString("last_apps", "").orEmpty().split(',').filter { it.isNotBlank() }
         fun setLastApps(c: Context, apps: List<String>) = p(c).edit().putString("last_apps", apps.joinToString(",")).apply()
+        /** Root: install the certificate again by itself when a capture starts and it is gone (after a reboot). */
+        fun certAuto(c: Context) = p(c).getBoolean("cert_auto", false)
+        fun setCertAuto(c: Context, v: Boolean) = p(c).edit().putBoolean("cert_auto", v).apply()
+        /** "Don't ask again" in the dialog shown when a capture starts without the certificate. */
+        fun certNoAsk(c: Context) = p(c).getBoolean("cert_no_ask", false)
+        fun setCertNoAsk(c: Context, v: Boolean) = p(c).edit().putBoolean("cert_no_ask", v).apply()
     }
 
     /** True when [pkg] is installed (for the app picker). */
