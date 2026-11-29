@@ -98,6 +98,44 @@ class TrajectoryEngine {
     var totalStepsLength: Int = 0
         private set
 
+    /** The hub's latest context window reading for the chat (`/context`); null until it sent one. */
+    var contextUsage: exa.language_server_pb.ContextWindowUsage? = null
+        private set
+    // checkpoint steps seen; the ones that arrived live (not with the chat's history) wait in liveCheckpoints
+    private val seenCheckpoints = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    @Volatile
+    private var liveCheckpoints = 0
+
+    // checkpoints' full data by step: the live stream sends a checkpoint step without its summary and counts
+    private val checkpointDetails = java.util.concurrent.ConcurrentHashMap<Int, exa.language_server_pb.CortexStepCheckpoint>()
+    private val checkpointDetailsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** Checkpoint steps whose full data is still to be read (each is returned once). */
+    fun takeCheckpointsToLoad(): List<Int> = seenCheckpoints.filter { !checkpointDetails.containsKey(it) && checkpointDetailsAsked.add(it) }
+
+    /**
+     * A checkpoint step's full data arrived: its summary row shows the summary and counts now. Turns are replaced in
+     * place (never added or removed), so a list being read meanwhile stays valid.
+     */
+    fun applyCheckpointDetails(stepIndex: Int, checkpoint: exa.language_server_pb.CortexStepCheckpoint) {
+        checkpointDetails[stepIndex] = checkpoint
+        stepBlocksCache = java.util.IdentityHashMap()
+        for (i in completedTurns.indices) {
+            val turn = completedTurns[i] as? ChatTurn.Assistant ?: continue
+            if (turn.blocks.none { it is TurnBlock.Checkpoint && it.stepIndex == stepIndex }) continue
+            completedTurns[i] = turn.copy(blocks = turn.blocks.flatMap { b ->
+                if (b is TurnBlock.Checkpoint && b.stepIndex == stepIndex) listOfNotNull(checkpointBlock(stepIndex, checkpoint, b.createdAt)) else listOf(b)
+            })
+        }
+    }
+
+    /** How many compactions finished live since the last call (each makes the app re-send its context). */
+    fun takeLiveCheckpoints(): Int {
+        val n = liveCheckpoints
+        liveCheckpoints = 0
+        return n
+    }
+
     // the daemon's message queue (`pending_agent_messages`), merged from indexed deltas like the hub web UI does
     private var pendingAgentMessages: List<AgentMessage> = emptyList()
     // `client_msg:<id>` tags seen on user-input steps: a sent message has reached the trajectory
@@ -109,7 +147,11 @@ class TrajectoryEngine {
         val text: String,
         val media: List<exa.language_server_pb.Media>,
         val deliveryStrategy: MessageDeliveryStrategy,
-        val tags: List<String>
+        val tags: List<String>,
+        /** Its Antigravity slash commands (scope items), sent again in front of [plainText] by "Send now". */
+        val commandItems: List<exa.language_server_pb.TextOrScopeItem> = emptyList(),
+        /** Its text without the commands. */
+        val plainText: String = text
     )
 
     /** The visible messages in the daemon's queue, oldest first. */
@@ -118,9 +160,14 @@ class TrajectoryEngine {
         val step = runCatching { Step.ADAPTER.decode(m.step_payload) }.getOrNull()
         val input = step?.user_input ?: return@mapNotNull null
         val text = input.items.mapNotNull { it.text.takeIf { t -> t.isNotBlank() } }.joinToString("\n").ifBlank { input.query }
+        val commands = input.items.filter { it.item?.slash_command != null }
         // a queued voice-call request: what was said, not the call's prompt
         val shown = VoiceTurn.displayText(text, input.tags)
-        QueuedEntry(m.id, shown, if (shown != text) input.media.filterNot { it.mime_type.startsWith("audio/") } else input.media, m.delivery_strategy, input.tags)
+        QueuedEntry(
+            m.id, if (commands.isEmpty()) shown else itemsText(input.items),
+            if (shown != text) input.media.filterNot { it.mime_type.startsWith("audio/") } else input.media, m.delivery_strategy, input.tags,
+            commandItems = commands, plainText = text
+        )
     }
 
     /** A message sent with this `client_msg:` tag reached the trajectory (as a user-input step). */
@@ -155,6 +202,11 @@ class TrajectoryEngine {
         totalStepsLength = 0
         pendingAgentMessages = emptyList()
         seenClientTags.clear()
+        contextUsage = null
+        seenCheckpoints.clear()
+        liveCheckpoints = 0
+        checkpointDetails.clear()
+        checkpointDetailsAsked.clear()
         activeTurnStartStep = 0
         userRespondedStepIndices.clear()
         completedTurns.clear()
@@ -260,8 +312,18 @@ class TrajectoryEngine {
             s.user_input?.tags?.forEach { if (it.startsWith(CLIENT_MSG_TAG_PREFIX)) seenClientTags.add(it) }
         }
 
+        update.context_window_usage?.let { contextUsage = it }
+
         if (effectiveSteps.isNotEmpty()) {
             val isInitialFullSync = (effectiveIndices.firstOrNull() == 0) || (completedTurns.isEmpty() && activeStepsMap.isEmpty())
+            effectiveSteps.forEachIndexed { i, st ->
+                val idx = effectiveIndices.getOrNull(i) ?: return@forEachIndexed
+                val done = st.status == CortexStepStatus.CORTEX_STEP_STATUS_DONE
+                if (st.type == CortexStepType.CORTEX_STEP_TYPE_CHECKPOINT && st.checkpoint?.intent_only != true && done && seenCheckpoints.add(idx)) {
+                    // the history (a chat opened, a reconnect) brings old ones: only a new one in a running chat counts
+                    if (!isInitialFullSync) liveCheckpoints++
+                }
+            }
             if (isInitialFullSync) {
                 ingestInitialFullSync(effectiveIndices, effectiveSteps, daemonRunning)
             } else {
@@ -777,6 +839,27 @@ class TrajectoryEngine {
                         counter++
                     }
                     seenMsgIds.add(aId)
+                    // Antigravity compacted the chat in this turn: each checkpoint is a summary row where it happened,
+                    // between the parts of the reply before and after it
+                    if (turn.blocks.any { it is TurnBlock.Checkpoint }) {
+                        var part = mutableListOf<TurnBlock>()
+                        var partId = aId
+                        val lastIndex = turn.blocks.lastIndex
+                        turn.blocks.forEachIndexed { i, block ->
+                            if (block is TurnBlock.Checkpoint) {
+                                if (part.isNotEmpty()) messages.add(assistantMessage(convId, partId, turn, part, streaming = false, withUsage = false))
+                                part = mutableListOf()
+                                messages.add(checkpointMessage(convId, block))
+                                partId = "${aId}_after_${block.stepIndex}"
+                            } else {
+                                part.add(block)
+                            }
+                            if (i == lastIndex && part.isNotEmpty()) {
+                                messages.add(assistantMessage(convId, partId, turn, part, streaming = turn.isStreaming, withUsage = true))
+                            }
+                        }
+                        continue
+                    }
                     // a finished turn's message is made once; one with an approval card follows the user's answer
                     val cacheable = turn.blocks.none { it is TurnBlock.Permission }
                     val usageModel = turn.modelId?.let { modelDisplayName(it) }
@@ -787,106 +870,7 @@ class TrajectoryEngine {
                         messages.add(known)
                         continue
                     }
-                    val thoughts = mutableListOf<String>()
-                    var maxDuration: Long? = null
-                    val toolCalls = mutableListOf<ToolCall>()
-                    val contentParts = mutableListOf<String>()
-
-                    for (block in turn.blocks) {
-                        when (block) {
-                            is TurnBlock.Thinking -> {
-                                val thoughtText = block.thought.trim()
-                                val streamTag = if (block.isStreaming) ":streaming" else ""
-                                val durTag = if (block.durationMs != null && block.durationMs > 0) ":${block.durationMs}" else ""
-                                if (thoughtText.isNotBlank()) {
-                                    contentParts.add("<!-- thought$streamTag$durTag -->\n$thoughtText\n<!-- /thought -->")
-                                    thoughts.add(thoughtText)
-                                }
-                                if (block.durationMs != null && block.durationMs > 0) {
-                                    maxDuration = maxOf(maxDuration ?: 0L, block.durationMs)
-                                }
-                            }
-                            is TurnBlock.Text -> {
-                                if (block.markdown.isNotBlank()) {
-                                    contentParts.add(block.markdown.trim())
-                                }
-                            }
-                            is TurnBlock.Tool -> {
-                                if (toolCalls.none { it.stepIndex == block.stepIndex }) {
-                                    toolCalls.add(block.toolCall)
-                                    contentParts.add("<!-- tool_call:${block.toolCall.id} -->")
-                                }
-                            }
-                            is TurnBlock.Permission -> {
-                                if (toolCalls.none { it.stepIndex == block.stepIndex }) {
-                                    val permCmd = block.interaction.permission?.resource?.target?.takeIf { it.isNotBlank() }
-                                        ?: block.interaction.permission?.actionDescription?.takeIf { it.isNotBlank() }
-                                        ?: L.chat.trajectoryEngine.permissionRequired
-                                    val permTool = ToolCall(
-                                        id = block.stepIndex.toString(),
-                                        name = block.interaction.permission?.resource?.action ?: "permission",
-                                        toolType = ToolType.BASH,
-                                        command = permCmd,
-                                        status = if (userRespondedStepIndices.contains(block.stepIndex)) "RUNNING" else "PENDING_APPROVAL",
-                                        stepIndex = block.stepIndex,
-                                        trajectoryId = block.trajectoryId
-                                    )
-                                    toolCalls.add(permTool)
-                                    contentParts.add("<!-- tool_call:${permTool.id} -->")
-                                }
-                            }
-                            is TurnBlock.ErrorNotice -> {
-                                // escaped JSON on one line: a quote or line break in the message no longer breaks the
-                                // card (it then showed the whole raw payload as the message)
-                                val errJson = buildJsonObject {
-                                    put("title", block.title)
-                                    put("userMessage", block.userMessage)
-                                    put("shortError", block.shortError)
-                                    put("fullError", block.fullError)
-                                    if (block.errorCode != null) put("errorCode", block.errorCode)
-                                    if (block.errorId.isNotBlank()) put("errorId", block.errorId)
-                                }.toString()
-                                contentParts.add("<!-- error:${block.stepIndex} -->\n$errJson\n<!-- /error -->")
-                            }
-                            is TurnBlock.SystemNotice -> {
-                                if (block.content.isNotBlank()) {
-                                    val noticeToolId = "notice_${block.stepIndex}"
-                                    if (toolCalls.none { it.id == noticeToolId || it.stepIndex == block.stepIndex }) {
-                                        val noticeTool = ToolCall(
-                                            id = noticeToolId,
-                                            name = "system_notice",
-                                            toolType = ToolType.SYSTEM_NOTIFICATION,
-                                            command = block.title.ifBlank { L.chat.trajectoryEngine.systemNotification },
-                                            status = "SUCCESS",
-                                            output = block.content,
-                                            exitCode = 0,
-                                            stepIndex = block.stepIndex
-                                        )
-                                        toolCalls.add(noticeTool)
-                                        contentParts.add("<!-- tool_call:$noticeToolId -->")
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    val combinedContent = contentParts.joinToString("\n\n").trim()
-                    val combinedThought = thoughts.joinToString("\n\n").trim().takeIf { it.isNotBlank() }
-
-                    val msg = (
-                        ChatMessage(
-                            id = aId,
-                            conversationId = convId,
-                            role = MessageRole.ASSISTANT,
-                            content = combinedContent,
-                            thoughtText = combinedThought,
-                            thoughtDurationMs = maxDuration,
-                            toolCalls = toolCalls,
-                            isStreaming = turn.isStreaming,
-                            tokenUsage = turn.tokenUsage?.let { u -> usageModel?.let { u.copy(model = it) } ?: u },
-                            modelId = turn.modelId
-                        )
-                    )
+                    val msg = assistantMessage(convId, aId, turn, turn.blocks, streaming = turn.isStreaming, withUsage = true)
                     if (cacheable) nextMessages[turn] = msg
                     messages.add(msg)
                 }
@@ -894,6 +878,164 @@ class TrajectoryEngine {
         }
         messageCache = nextMessages
         return messages
+    }
+
+    /**
+     * A reply's message from [blocks] (thinking, text, tools, approvals, errors, notices), in their order. [withUsage]:
+     * this part carries the turn's token usage (a turn split by a checkpoint has it on its last part only).
+     */
+    private fun assistantMessage(
+        convId: String,
+        id: String,
+        turn: ChatTurn.Assistant,
+        blocks: List<TurnBlock>,
+        streaming: Boolean,
+        withUsage: Boolean
+    ): ChatMessage {
+        val usageModel = turn.modelId?.let { modelDisplayName(it) }
+        val thoughts = mutableListOf<String>()
+        var maxDuration: Long? = null
+        val toolCalls = mutableListOf<ToolCall>()
+        val contentParts = mutableListOf<String>()
+
+        for (block in blocks) {
+            when (block) {
+                is TurnBlock.Thinking -> {
+                    val thoughtText = block.thought.trim()
+                    val streamTag = if (block.isStreaming) ":streaming" else ""
+                    val durTag = if (block.durationMs != null && block.durationMs > 0) ":${block.durationMs}" else ""
+                    if (thoughtText.isNotBlank()) {
+                        contentParts.add("<!-- thought$streamTag$durTag -->\n$thoughtText\n<!-- /thought -->")
+                        thoughts.add(thoughtText)
+                    }
+                    if (block.durationMs != null && block.durationMs > 0) {
+                        maxDuration = maxOf(maxDuration ?: 0L, block.durationMs)
+                    }
+                }
+                is TurnBlock.Text -> {
+                    if (block.markdown.isNotBlank()) {
+                        contentParts.add(block.markdown.trim())
+                    }
+                }
+                is TurnBlock.Tool -> {
+                    if (toolCalls.none { it.stepIndex == block.stepIndex }) {
+                        toolCalls.add(block.toolCall)
+                        contentParts.add("<!-- tool_call:${block.toolCall.id} -->")
+                    }
+                }
+                is TurnBlock.Permission -> {
+                    if (toolCalls.none { it.stepIndex == block.stepIndex }) {
+                        val permCmd = block.interaction.permission?.resource?.target?.takeIf { it.isNotBlank() }
+                            ?: block.interaction.permission?.actionDescription?.takeIf { it.isNotBlank() }
+                            ?: L.chat.trajectoryEngine.permissionRequired
+                        val permTool = ToolCall(
+                            id = block.stepIndex.toString(),
+                            name = block.interaction.permission?.resource?.action ?: "permission",
+                            toolType = ToolType.BASH,
+                            command = permCmd,
+                            status = if (userRespondedStepIndices.contains(block.stepIndex)) "RUNNING" else "PENDING_APPROVAL",
+                            stepIndex = block.stepIndex,
+                            trajectoryId = block.trajectoryId
+                        )
+                        toolCalls.add(permTool)
+                        contentParts.add("<!-- tool_call:${permTool.id} -->")
+                    }
+                }
+                is TurnBlock.ErrorNotice -> {
+                    // escaped JSON on one line: a quote or line break in the message no longer breaks the
+                    // card (it then showed the whole raw payload as the message)
+                    val errJson = buildJsonObject {
+                        put("title", block.title)
+                        put("userMessage", block.userMessage)
+                        put("shortError", block.shortError)
+                        put("fullError", block.fullError)
+                        if (block.errorCode != null) put("errorCode", block.errorCode)
+                        if (block.errorId.isNotBlank()) put("errorId", block.errorId)
+                    }.toString()
+                    contentParts.add("<!-- error:${block.stepIndex} -->\n$errJson\n<!-- /error -->")
+                }
+                // shown as its own summary row (see toChatMessages)
+                is TurnBlock.Checkpoint -> {}
+                is TurnBlock.SystemNotice -> {
+                    if (block.content.isNotBlank()) {
+                        val noticeToolId = "notice_${block.stepIndex}"
+                        if (toolCalls.none { it.id == noticeToolId || it.stepIndex == block.stepIndex }) {
+                            val noticeTool = ToolCall(
+                                id = noticeToolId,
+                                name = "system_notice",
+                                toolType = ToolType.SYSTEM_NOTIFICATION,
+                                command = block.title.ifBlank { L.chat.trajectoryEngine.systemNotification },
+                                status = "SUCCESS",
+                                output = block.content,
+                                exitCode = 0,
+                                stepIndex = block.stepIndex
+                            )
+                            toolCalls.add(noticeTool)
+                            contentParts.add("<!-- tool_call:$noticeToolId -->")
+                        }
+                    }
+                }
+            }
+        }
+
+        val combinedContent = contentParts.joinToString("\n\n").trim()
+        val combinedThought = thoughts.joinToString("\n\n").trim().takeIf { it.isNotBlank() }
+
+        val msg = (
+            ChatMessage(
+                id = id,
+                conversationId = convId,
+                role = MessageRole.ASSISTANT,
+                content = combinedContent,
+                thoughtText = combinedThought,
+                thoughtDurationMs = maxDuration,
+                toolCalls = toolCalls,
+                isStreaming = streaming,
+                tokenUsage = if (!withUsage) null else turn.tokenUsage?.let { u -> usageModel?.let { u.copy(model = it) } ?: u },
+                modelId = turn.modelId
+            )
+        )
+        return msg
+    }
+
+    /**
+     * A checkpoint step as a block; null for an intent-only one. Data the live stream left out (all of it, until
+     * applyCheckpointDetails) gives number 0: the row then shows no caption rather than a guessed one.
+     */
+    private fun checkpointBlock(stepIndex: Int, c: exa.language_server_pb.CortexStepCheckpoint, createdAt: Long?): TurnBlock.Checkpoint? {
+        if (c.intent_only) return null
+        val summary = c.session_summary.trim().removePrefix("<summary>").removeSuffix("</summary>").trim()
+            .ifBlank { c.user_intent.trim() }
+        val loaded = summary.isNotEmpty() || c.included_step_index_end > 0 || c.checkpoint_index > 0
+        val count = c.included_step_index_end - c.included_step_index_start
+        return TurnBlock.Checkpoint(
+            stepIndex = stepIndex,
+            number = if (loaded) c.checkpoint_index + 1 else 0,
+            stepCount = if (loaded) count.coerceAtLeast(0) else 0,
+            summary = summary,
+            fallback = c.model_summarization_failed || c.used_fallback_summary,
+            createdAt = createdAt
+        )
+    }
+
+    /** An Antigravity checkpoint as the chat's summary row: the summary, and "#2 · 5 steps summarized" as its caption. */
+    private fun checkpointMessage(convId: String, c: TurnBlock.Checkpoint): ChatMessage {
+        val caption = if (c.number <= 0) null else buildString {
+            append("#").append(c.number)
+            if (c.stepCount > 0) append(" · ").append(L.chat.trajectoryEngine.countStepsSummarized(c.stepCount))
+            if (c.fallback) append(" · ").append(L.chat.trajectoryEngine.fallbackSummaryTheModelsSummaryFailed)
+        }
+        return ChatMessage(
+            id = "checkpoint_${convId}_${c.stepIndex}",
+            conversationId = convId,
+            role = MessageRole.SUMMARY,
+            content = c.summary,
+            contextSummary = c.summary,
+            stepIndex = c.stepIndex,
+            createdAt = c.createdAt ?: firstSeenAt.getOrPut(c.stepIndex) { System.currentTimeMillis() },
+            // the summary card's caption (Antigravity checkpoints only)
+            rawContent = caption
+        )
     }
 
     /**
@@ -906,6 +1048,14 @@ class TrajectoryEngine {
         blocks: MutableList<TurnBlock>
     ) {
         if (step.type == CortexStepType.CORTEX_STEP_TYPE_USER_INPUT || step.user_input != null) {
+            return
+        }
+
+        // a compaction (`/compact`, or Antigravity's own when the context fills): its summary replaced the steps before
+        // it. Intent-only checkpoints just note what the user wants and replace nothing, so they are not shown.
+        if (step.type == CortexStepType.CORTEX_STEP_TYPE_CHECKPOINT || step.checkpoint != null) {
+            val c = checkpointDetails[stepIndex] ?: step.checkpoint ?: exa.language_server_pb.CortexStepCheckpoint()
+            checkpointBlock(stepIndex, c, parseTimestampToMillis(step.metadata?.created_at)?.takeIf { it > 0 })?.let { blocks.add(it) }
             return
         }
 
@@ -1389,12 +1539,31 @@ class TrajectoryEngine {
 
     private fun extractUserText(userInput: CortexStepUserInput?): String {
         if (userInput == null) return ""
+        // a prompt with Antigravity slash commands: the hub's own copy of it (user_response) runs the command and the
+        // text together ("/grill-mewhat is this"), so it is shown from its items instead
+        if (userInput.items.any { it.item?.slash_command != null }) return itemsText(userInput.items)
         val direct = userInput.user_response.takeIf { it.isNotBlank() }
             ?: userInput.query.takeIf { it.isNotBlank() }
             ?: ""
         if (direct.isNotBlank()) return direct
-        val itemsText = userInput.items.mapNotNull { it.text.takeIf { t -> t.isNotBlank() } }.joinToString("\n")
-        return itemsText
+        return itemsText(userInput.items)
+    }
+
+    /**
+     * What a prompt's items say: its text, with Antigravity slash commands (sent as scope items, see
+     * SlashCommandsCache.leadingCommands) shown as typed, "/compact focus on the API".
+     */
+    private fun itemsText(items: List<exa.language_server_pb.TextOrScopeItem>): String {
+        val out = StringBuilder()
+        var afterCommand = false
+        for (item in items) {
+            val command = item.item?.slash_command?.info?.name?.takeIf { it.isNotBlank() }
+            val part = command?.let { "/$it" } ?: item.text.takeIf { it.isNotBlank() } ?: continue
+            if (out.isNotEmpty()) out.append(if (afterCommand) " " else "\n")
+            out.append(if (afterCommand && command == null) part.trimStart() else part)
+            afterCommand = command != null
+        }
+        return out.toString()
     }
 
     private fun extractUserAttachments(userInput: CortexStepUserInput?, stepIndex: Int): List<ChatAttachment> {

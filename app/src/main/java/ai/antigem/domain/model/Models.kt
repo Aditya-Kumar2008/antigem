@@ -185,7 +185,16 @@ data class AiModel(
     val baseName: String = "",
     val tier: String? = null,
     /** Whether the model reads images: false = text only (the chat warns about attached images), null = not known. */
-    val supportsImages: Boolean? = null
+    val supportsImages: Boolean? = null,
+    /** Antigravity: the hub's family of this model when it groups it by thinking level ("gemini-4-hydrogen"), else blank. */
+    val groupKey: String = "",
+    /** That thinking level's id ("xhigh"); [tier] is its name ("Extra High"). */
+    val levelKey: String = "",
+    /**
+     * Antigravity: the most context a chat with this model may use before it is compacted (the hub's `max_token_limit`,
+     * e.g. 256k for a model that takes 1M); 0 = not known.
+     */
+    val contextLimit: Int = 0
 ) {
     companion object {
         val DEFAULT_MODELS = emptyList<AiModel>()

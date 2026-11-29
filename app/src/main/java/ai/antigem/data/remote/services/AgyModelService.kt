@@ -112,6 +112,71 @@ class AgyModelService {
         }
     }
 
+    /** A family the hub groups by thinking level: "Gemini 4 Hydrogen" with (suffix, name) pairs, ("xhigh", "Extra High"). */
+    private data class ModelGroup(val key: String, val displayName: String, val levels: List<Pair<String, String>>)
+
+    /**
+     * `FetchAvailableModelsResponse.grouped_models` (field 16): map<string, {1: display_name, 2: repeated {1:
+     * thinking_suffix, 2: thinking_display_name}}>. The app's proto predates it, so Wire keeps it in the unknown fields;
+     * field numbers read from agy 1.5.20 and checked against the hub's answer. Empty on a hub without it.
+     */
+    private fun groupedModels(unknown: okio.ByteString): List<ModelGroup> {
+        if (unknown.size == 0) return emptyList()
+        return runCatching {
+            val groups = mutableListOf<ModelGroup>()
+            forEachField(unknown) { tag, r ->
+                if (tag != 16) { r.skip(); return@forEachField }
+                var key = ""
+                var value: okio.ByteString? = null
+                forEachField(r.readBytes()) { t, e -> when (t) { 1 -> key = e.readString(); 2 -> value = e.readBytes(); else -> e.skip() } }
+                var name = ""
+                val levels = mutableListOf<Pair<String, String>>()
+                value?.let { v ->
+                    forEachField(v) { t, g ->
+                        when (t) {
+                            1 -> name = g.readString()
+                            2 -> {
+                                var suffix = ""
+                                var levelName = ""
+                                forEachField(g.readBytes()) { lt, l -> when (lt) { 1 -> suffix = l.readString(); 2 -> levelName = l.readString(); else -> l.skip() } }
+                                if (suffix.isNotBlank()) levels += suffix to levelName.ifBlank { suffix }
+                            }
+                            else -> g.skip()
+                        }
+                    }
+                }
+                if (key.isNotBlank() && levels.isNotEmpty()) groups += ModelGroup(key, name, levels)
+            }
+            groups
+        }.onFailure { Log.w(TAG, "grouped_models unreadable: ${it.message}") }.getOrDefault(emptyList())
+    }
+
+    /**
+     * The most context Antigravity lets a chat with this model use before compacting it: `max_token_limit` of the
+     * model's checkpoint settings (256k for Gemini 3.8 Flash, 512k for Gemini 4 Hydrogen; the same number the hub then
+     * reports in a chat's context window reading). 0 when the model has none.
+     */
+    private fun contextLimitOf(details: exa.language_server_pb.ModelDetails): Int {
+        val json = details.model_experiments?.experiments?.get("CASCADE_USE_EXPERIMENT_CHECKPOINTER")?.string_value
+            ?.takeIf { it.isNotBlank() } ?: return 0
+        return runCatching {
+            val o = JSONObject(json)
+            o.optString("max_token_limit").toIntOrNull() ?: o.optInt("max_token_limit", 0)
+        }.getOrDefault(0).coerceAtLeast(0)
+    }
+
+    /** Calls [onField] for each field of the encoded message [bytes]; it must read or skip the value. */
+    private inline fun forEachField(bytes: okio.ByteString, onField: (Int, com.squareup.wire.ProtoReader) -> Unit) {
+        val reader = com.squareup.wire.ProtoReader(okio.Buffer().write(bytes))
+        val token = reader.beginMessage()
+        while (true) {
+            val tag = reader.nextTag()
+            if (tag == -1) break
+            onField(tag, reader)
+        }
+        reader.endMessageAndGetUnknownFields(token)
+    }
+
     /**
      * Fetches all available models from daemon via typed AgyLanguageService and maps them to AiModel.
      */
@@ -129,6 +194,7 @@ class AgyModelService {
                 ?: return@withContext Result.failure(Exception("Empty models response from server"))
 
             val modelsMap = response.models
+            val families = groupedModels(response.unknownFields)
             val sorts = response.agent_model_sorts.ifEmpty { response.battle_mode_model_sorts }
             val sortedIds = mutableListOf<String>()
 
@@ -169,9 +235,17 @@ class AgyModelService {
 
                 var baseName = displayName
                 var tier: String? = null
-                val tierMatch =
+                // the hub's own family and thinking level ("gemini-4-hydrogen" + "xhigh" = Extra High) when it groups them
+                val grouped = families.firstNotNullOfOrNull { g ->
+                    g.levels.firstOrNull { key == "${g.key}-${it.first}" }?.let { g to it }
+                }
+                val tierMatch = if (grouped != null || families.isNotEmpty()) null else
                     Regex("^(.*?)\\s*\\((High|Medium|Low|Med|Thinking)\\)$", RegexOption.IGNORE_CASE).find(baseName)
-                if (tierMatch != null) {
+                if (grouped != null) {
+                    baseName = grouped.first.displayName.ifBlank { baseName }
+                    tier = grouped.second.second
+                } else if (tierMatch != null) {
+                    // an older hub without groups: read from the name ("Gemini 3.8 Flash (Low)")
                     baseName = tierMatch.groupValues[1].trim()
                     tier =
                         tierMatch.groupValues[2].replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
@@ -195,7 +269,12 @@ class AgyModelService {
                         description = details.description,
                         key = key,
                         baseName = baseName,
-                        tier = tier
+                        tier = tier,
+                        // the hub's default model: a family's card picks this level when there is no other to keep
+                        isDefault = key == response.default_agent_model_id,
+                        groupKey = grouped?.first?.key.orEmpty(),
+                        levelKey = grouped?.second?.first.orEmpty(),
+                        contextLimit = contextLimitOf(details)
                     )
                 )
             }

@@ -234,6 +234,22 @@ class AgyConversationService {
     }
 
     /**
+     * The full checkpoint (compaction) at [stepIndex]. The live stream sends a checkpoint step without its summary and
+     * counts, so its row reads them here. Null when it can't be read.
+     */
+    suspend fun getCheckpoint(cascadeId: String, stepIndex: Int): exa.language_server_pb.CortexStepCheckpoint? =
+        withContext(Dispatchers.IO) {
+            val req = GetCascadeTrajectoryStepsRequest(
+                cascade_id = cascadeId,
+                step_offset = stepIndex,
+                trajectory_verbosity = ClientTrajectoryVerbosity.CLIENTTRAJECTORYVERBOSITY_CLIENT_TRAJECTORY_VERBOSITY_UNSPECIFIED
+            )
+            val steps = AgyLanguageService.GetCascadeTrajectorySteps().executeSafely(req).getOrNull()?.steps ?: return@withContext null
+            // the list starts at the step (a hub that ignored the offset would send every step)
+            steps.firstOrNull()?.checkpoint ?: steps.getOrNull(stepIndex)?.checkpoint
+        }
+
+    /**
      * Loads raw trajectory steps for a conversation via Wire typed RPC
      */
     suspend fun getCascadeTrajectorySteps(

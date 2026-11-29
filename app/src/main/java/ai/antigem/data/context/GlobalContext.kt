@@ -210,7 +210,7 @@ object GlobalContext {
      * [hasEarlierMessages]: the chat already has messages. Returns the prompt and, when the first-message context was
      * included, its fingerprint (record it with [markSent] once the chat id is known).
      */
-    fun wrap(chatId: String?, hasEarlierMessages: Boolean, text: String): Pair<String, String?> {
+    fun wrap(chatId: String?, hasEarlierMessages: Boolean, text: String, after: Boolean = false): Pair<String, String?> {
         val first = firstMessageBody()
         val fp = fingerprint()
         val known = chatId?.takeIf { it.isNotBlank() }?.let { id -> synchronized(sent) { sent[id] } }
@@ -235,7 +235,9 @@ object GlobalContext {
             }
         }
         if (sendFirst && !chatId.isNullOrBlank()) markSent(chatId, fp)
-        return (PromptExpansion.hidden(note) + text) to (if (sendFirst) fp else null)
+        // [after]: behind the message (one that starts with an agent's command, which must come first)
+        val wrapped = if (after) text + "\n\n" + PromptExpansion.hidden(note) else PromptExpansion.hidden(note) + text
+        return wrapped to (if (sendFirst) fp else null)
     }
 
     fun markSent(chatId: String, fp: String) {

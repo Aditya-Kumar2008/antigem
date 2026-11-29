@@ -196,6 +196,58 @@ class AgyChatBackend(
     val bridgeStatusMessage: StateFlow<String?> = _bridgeStatusMessage.asStateFlow()
 
     private val knownDaemonCascadeIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** The hub's context window reading for a chat (`/context`, the context chip). */
+    data class ContextUsage(val conversationId: String, val usage: exa.language_server_pb.ContextWindowUsage)
+    private val _contextUsage = MutableStateFlow<ContextUsage?>(null)
+    /** The open chat's latest context window reading; null until the hub sent one for it. */
+    val contextUsage: StateFlow<ContextUsage?> = combine(_contextUsage, _currentConversation) { u, conv ->
+        u?.takeIf { it.conversationId == conv?.id }
+    }.stateIn(backendScope, SharingStarted.Eagerly, null)
+
+    // the chat a sent `/compact` runs in, until its checkpoint arrives or the run ends. Only a compaction the user
+    // asked for is shown: the hub's context check runs before every reply too, so it can't tell one apart by itself.
+    private data class Compacting(val conversationId: String, var sawRunning: Boolean = false)
+    private val _compacting = MutableStateFlow<Compacting?>(null)
+    /** The open chat is compacting (a `/compact` the user sent is running). */
+    val isCompacting: StateFlow<Boolean> = combine(_compacting, _currentConversation) { c, conv ->
+        c != null && c.conversationId == conv?.id
+    }.stateIn(backendScope, SharingStarted.Eagerly, false)
+
+    init {
+        // the "/" menu is read for the chat on screen: the hub's own list for a chat it has, else for the model
+        ai.antigem.data.remote.SlashCommandsCache.requestProvider = {
+            val conv = _currentConversation.value?.takeIf { it.agent == AgentKind.AGY }
+            val known = conv != null && (knownDaemonCascadeIds.contains(conv.id) || _conversations.value.any { it.id == conv.id })
+            ai.antigem.data.remote.SlashCommandsCache.Request(
+                cascadeId = if (known) conv!!.id else "",
+                workspaceUri = conv?.workspaceUri.orEmpty(),
+                modelEnum = ai.antigem.data.remote.AgyHubClient.resolveModelEnum(_selectedModelId.value)
+            )
+        }
+    }
+
+    /** Reads the checkpoints' summaries and counts (the live stream leaves them out) and shows them in their rows. */
+    private fun loadCheckpointDetails(conversationId: String, stepIndices: List<Int>) {
+        backendScope.launch(Dispatchers.IO) {
+            for (index in stepIndices) {
+                val checkpoint = ai.antigem.data.remote.services.AgyConversationService.instance.getCheckpoint(conversationId, index) ?: continue
+                withContext(Dispatchers.Main) {
+                    if (activeStreamConversationId != conversationId || trajectoryEngine.conversationId != conversationId) return@withContext
+                    trajectoryEngine.applyCheckpointDetails(index, checkpoint)
+                    _messages.value = trajectoryEngine.toChatMessages(conversationId)
+                }
+            }
+        }
+    }
+
+    /** A compaction finished in [conversationId]: the app's context and memory text went with the old history. */
+    private fun onCompacted(conversationId: String) {
+        if (_compacting.value?.conversationId == conversationId) _compacting.value = null
+        ai.antigem.data.context.GlobalContext.forget(conversationId)
+        ai.antigem.data.memory.AgentMemory.forget(conversationId)
+    }
+
     @Volatile
     private var isPromptInFlight = false
     @Volatile
@@ -1259,6 +1311,20 @@ class AgyChatBackend(
                                     isFirstChunk = false
                                     if (update != null) trajectoryEngine.ingestAgentStateUpdate(update)
                                     val msgs = trajectoryEngine.toChatMessages(conversationId)
+                                    trajectoryEngine.contextUsage?.let { u ->
+                                        if (_contextUsage.value?.let { it.conversationId == conversationId && it.usage == u } != true) {
+                                            _contextUsage.value = ContextUsage(conversationId, u)
+                                        }
+                                    }
+                                    // a compaction finished in this running chat
+                                    if (trajectoryEngine.takeLiveCheckpoints() > 0) onCompacted(conversationId)
+                                    trajectoryEngine.takeCheckpointsToLoad().takeIf { it.isNotEmpty() }?.let { loadCheckpointDetails(conversationId, it) }
+                                    // a sent /compact that ended without one (stopped, failed): not compacting any more
+                                    _compacting.value?.takeIf { it.conversationId == conversationId }?.let { c ->
+                                        if (trajectoryEngine.isRunning) c.sawRunning = true
+                                        // (or idle with the sent message already there: it ran while this chat was not open)
+                                        else if (c.sawRunning || (trajectoryEngine.fullyIdle && _optimisticSend.value?.conversationId != conversationId)) _compacting.value = null
+                                    }
 
 
                                     withContext(Dispatchers.Main) {
@@ -1862,7 +1928,8 @@ class AgyChatBackend(
             val (modelEnum, thinkingBudget, policy) = promptSettings()
             val res = agyHubClient.sendUserPrompt(
                 cascadeId = conv.id,
-                text = entry.text,
+                text = if (entry.commandItems.isEmpty()) entry.text else entry.plainText,
+                leadingItems = entry.commandItems,
                 modelEnum = modelEnum,
                 thinkingBudget = thinkingBudget,
                 autoExecutionPolicy = policy,
@@ -2192,6 +2259,19 @@ class AgyChatBackend(
 
         val hubUrl = AuthPreferences.currentHubUrl
         val userPrompt = promptText ?: currentHistory.lastOrNull { it.role == MessageRole.USER }?.content ?: ""
+        // a leading Antigravity command (`/compact`, `/goal …`) goes as its scope item and the rest as text: the hub runs
+        // a command only that way (as plain text it is just a prompt)
+        val leading = ai.antigem.data.remote.SlashCommandsCache.leadingCommands(userPrompt)
+        val commandItems = leading?.first.orEmpty().map { info ->
+            exa.language_server_pb.TextOrScopeItem(
+                item = exa.language_server_pb.ContextScopeItem(slash_command = exa.language_server_pb.SlashCommandScopeItem(info = info))
+            )
+        }
+        val promptBody = leading?.second ?: userPrompt
+        // a compaction that starts now (a queued one starts later, after the current work)
+        if (!queued && leading?.first?.any { it.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true) } == true) {
+            _compacting.value = Compacting(conv.id)
+        }
         val deliveryStrategy = if (queued) exa.language_server_pb.MessageDeliveryStrategy.MESSAGE_DELIVERY_STRATEGY_WHEN_IDLE
             else exa.language_server_pb.MessageDeliveryStrategy.MESSAGE_DELIVERY_STRATEGY_NEXT_INVOCATION
         val modelEnum = ai.antigem.data.remote.AgyHubClient.resolveModelEnum(_selectedModelId.value)
@@ -2291,7 +2371,8 @@ class AgyChatBackend(
 
                 var sendRes = agyHubClient.sendUserPrompt(
                     cascadeId = conv.id,
-                    text = userPrompt,
+                    text = promptBody,
+                    leadingItems = commandItems,
                     modelEnum = modelEnum,
                     thinkingBudget = thinkingBudget,
                     autoExecutionPolicy = currentAutoExecPolicy,
@@ -2320,7 +2401,8 @@ class AgyChatBackend(
                             knownDaemonCascadeIds.add(conv.id)
                             sendRes = agyHubClient.sendUserPrompt(
                                 cascadeId = conv.id,
-                                text = userPrompt,
+                                text = promptBody,
+                                leadingItems = commandItems,
                                 modelEnum = modelEnum,
                                 thinkingBudget = thinkingBudget,
                                 autoExecutionPolicy = currentAutoExecPolicy,
@@ -2334,6 +2416,7 @@ class AgyChatBackend(
                     }
                 }
 
+                if (sendRes.isFailure && _compacting.value?.conversationId == conv.id) _compacting.value = null
                 if (sendRes.isSuccess) {
                     isPromptInFlight = false
                 } else if (queued) {
@@ -2501,6 +2584,7 @@ class AgyChatBackend(
         _bridgeStatusMessage.value = null
         trajectoryEngine.cancelRunning()
         clearOptimisticSend()
+        if (conv != null && _compacting.value?.conversationId == conv.id) _compacting.value = null
 
         if (conv != null) {
             backendScope.launch {

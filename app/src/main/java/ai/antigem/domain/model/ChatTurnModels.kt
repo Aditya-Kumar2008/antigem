@@ -86,6 +86,22 @@ sealed interface TurnBlock {
         override val key: String get() = "notice_$stepIndex"
     }
 
+    /**
+     * Antigravity compacted the chat here (a checkpoint step, from `/compact` or on its own): [summary] replaced the
+     * [stepCount] steps before it. [number] counts from 1; [fallback] when the model's summary failed and a shorter one
+     * was kept.
+     */
+    data class Checkpoint(
+        override val stepIndex: Int,
+        val number: Int,
+        val stepCount: Int,
+        val summary: String,
+        val fallback: Boolean,
+        val createdAt: Long? = null
+    ) : TurnBlock {
+        override val key: String get() = "checkpoint_$stepIndex"
+    }
+
     data class ErrorNotice(
         override val stepIndex: Int,
         val title: String = "Error",

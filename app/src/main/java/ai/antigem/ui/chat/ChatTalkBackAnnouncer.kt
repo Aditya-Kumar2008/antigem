@@ -11,7 +11,8 @@ import kotlinx.coroutines.delay
 
 /**
  * TalkBack only: speaks what happens in the open chat that a screen-reader user can't see coming: the reply finished,
- * the agent waits for an approval or asks a question, the chat failed to load. Nothing is drawn.
+ * the agent waits for an approval or asks a question, the conversation is being compacted, the chat failed to load.
+ * Nothing is drawn.
  *
  * Compose it only while TalkBack is on ([ai.antigem.ui.components.rememberTalkBackOn]), so for everyone else none of
  * this exists. Only changes are spoken, not what a chat already shows when it opens ([chatKey] starts over), and only
@@ -23,12 +24,13 @@ fun ChatTalkBackAnnouncer(
     running: Boolean,
     needsApproval: Boolean,
     hasQuestion: Boolean,
-    error: String?
+    error: String?,
+    compacting: Boolean = false
 ) {
     val view = LocalView.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // what was last spoken about (or already there when the chat opened)
-    val last = remember(chatKey) { Seen(running, needsApproval, hasQuestion, error) }
+    val last = remember(chatKey) { Seen(running, needsApproval, hasQuestion, error, compacting) }
 
     fun say(text: String) {
         if (text.isNotBlank() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -54,10 +56,14 @@ fun ChatTalkBackAnnouncer(
         if (hasQuestion && !last.hasQuestion) say(L.chat.chatTalkBackAnnouncer.theAgentIsAskingAQuestion)
         last.hasQuestion = hasQuestion
     }
+    LaunchedEffect(chatKey, compacting) {
+        if (compacting && !last.compacting) say(L.chat.chatTalkBackAnnouncer.compactingTheConversation)
+        last.compacting = compacting
+    }
     LaunchedEffect(chatKey, error) {
         if (!error.isNullOrBlank() && error != last.error) say(error)
         last.error = error
     }
 }
 
-private class Seen(var running: Boolean, var needsApproval: Boolean, var hasQuestion: Boolean, var error: String?)
+private class Seen(var running: Boolean, var needsApproval: Boolean, var hasQuestion: Boolean, var error: String?, var compacting: Boolean)

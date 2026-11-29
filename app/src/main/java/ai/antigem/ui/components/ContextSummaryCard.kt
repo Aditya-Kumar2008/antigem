@@ -39,9 +39,14 @@ import ai.antigem.i18n.L
 @Composable
 fun ActiveContextSummaryCard(
     summaryText: String,
-    onEditSummary: (String) -> Unit,
-    onDeleteSummary: () -> Unit,
-    modifier: Modifier = Modifier
+    /** Null: the summary is the agent's own (Antigravity's checkpoint) and can't be edited or removed here. */
+    onEditSummary: ((String) -> Unit)?,
+    onDeleteSummary: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    /** A line about the summary ("#2 · 5 steps summarized") in place of the tap hint while collapsed. */
+    caption: String? = null,
+    /** The summary is Markdown (Antigravity's checkpoints): drawn formatted when expanded. */
+    markdown: Boolean = false
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
@@ -108,14 +113,14 @@ fun ActiveContextSummaryCard(
                         }
                     }
                     Text(
-                        text = if (isExpanded) L.components.contextSummaryCard.tapToCollapse else L.components.contextSummaryCard.olderTurnsCompressedTapToView,
+                        text = if (isExpanded) L.components.contextSummaryCard.tapToCollapse else caption?.takeIf { it.isNotBlank() } ?: L.components.contextSummaryCard.olderTurnsCompressedTapToView,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 // Edit Button
-                IconButton(
+                if (onEditSummary != null) IconButton(
                     onClick = { showEditDialog = true },
                     modifier = Modifier.size(28.dp)
                 ) {
@@ -128,7 +133,7 @@ fun ActiveContextSummaryCard(
                 }
 
                 // Delete Button
-                IconButton(
+                if (onDeleteSummary != null) IconButton(
                     onClick = onDeleteSummary,
                     modifier = Modifier.size(28.dp)
                 ) {
@@ -163,18 +168,22 @@ fun ActiveContextSummaryCard(
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = summaryText,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
-                    )
+                    if (markdown) {
+                        MarkdownContent(content = summaryText)
+                    } else {
+                        Text(
+                            text = summaryText,
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (showEditDialog) {
+    if (showEditDialog && onEditSummary != null) {
         EditSummaryDialog(
             initialText = summaryText,
             onSave = {

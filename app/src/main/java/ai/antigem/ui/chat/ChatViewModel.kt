@@ -614,9 +614,19 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         rememberCopies(chatId, refs)
         // a normal chat (a Jarvis chat carries its own guide instead): the app's global context goes in front
         val normal = intercepted === expanded
+        // ...unless the message starts with the agent's own command: then it goes after the command, or waits
+        val placement = if (normal) hiddenPlacement(typed) else HiddenPlacement.FRONT
         val send: (String?) -> Unit = { memory ->
-            val prompt = if (normal) withGlobalContext(chatId, expanded) else intercepted
-            dispatch(if (memory != null) PromptExpansion.hidden(memory) + prompt else prompt)
+            val prompt = when {
+                !normal -> intercepted
+                placement == HiddenPlacement.HOLD -> expanded
+                else -> withGlobalContext(chatId, expanded, after = placement == HiddenPlacement.AFTER)
+            }
+            dispatch(when {
+                memory == null -> prompt
+                placement == HiddenPlacement.AFTER -> prompt + "\n\n" + PromptExpansion.hidden(memory)
+                else -> PromptExpansion.hidden(memory) + prompt
+            })
         }
         // Settings → Agents → Agent memory: a chat's first message also carries the memory text from the bridge (it
         // waits for it briefly); messages typed meanwhile go after it, in order
@@ -625,6 +635,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val hasEarlier = messages.value.any { m -> m.role == MessageRole.USER }
         // (not an Antigravity cloud chat: it runs in Google's cloud and cannot read the memory files)
         if (!normal || conv == null || conv.cloudProjectId != null || !ai.antigem.data.memory.AgentMemory.wants(conv.agent, chatId, hasEarlier)) {
+            send(null)
+            return
+        }
+        // a command that goes alone: the memory text waits for the next message too
+        if (placement == HiddenPlacement.HOLD) {
+            resendMemoryLater(chatId)
             send(null)
             return
         }
@@ -682,10 +698,60 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 ?.id?.let { ai.antigem.data.files.AttachedFiles.rememberCopies(app, it, refs) }
         }
     }
-    /** Settings → Agents → Global context, hidden in front of the message; a new chat is remembered once it has its id. */
-    private fun withGlobalContext(chatId: String?, text: String): String {
+    /**
+     * Where the app's hidden context (Global context, Agent memory) goes on a message. A message that starts with the
+     * agent's own slash command must reach it with the command first: Antigravity runs a command only from the
+     * message's first item, Claude Code only from text that starts with "/" (and reads all text after it as the
+     * command's argument), and Codex and OpenCode run theirs without the text. So the context goes after the command
+     * (an Antigravity command with text after it, which the agent then answers) or waits for the next message ([HOLD]:
+     * not marked sent, so it goes along then).
+     */
+    private enum class HiddenPlacement { FRONT, AFTER, HOLD }
+    private val LEADING_COMMAND = Regex("^/([A-Za-z0-9][A-Za-z0-9_.:-]*)(?=\\s|$)")
+
+    private fun hiddenPlacement(typed: String): HiddenPlacement {
+        val text = typed.trimStart()
+        if (!text.startsWith("/")) return HiddenPlacement.FRONT
+        val name = LEADING_COMMAND.find(text)?.groupValues?.get(1) ?: return HiddenPlacement.FRONT
+        fun hold(list: List<ai.antigem.data.remote.SlashCommandItem>, commandsOnly: Boolean) =
+            if (list.any { it.name.equals(name, ignoreCase = true) && (!commandsOnly || it.type == "command") }) HiddenPlacement.HOLD else HiddenPlacement.FRONT
+        return when {
+            isClaudeActive -> hold(claudeBackend.slashCommands.value, commandsOnly = false)
+            // (their skills are attached by the app and the text goes along: the context can stay in front)
+            isCodexActive -> hold(codexBackend.slashCommands.value, commandsOnly = true)
+            isOpenCodeActive -> hold(openCodeBackend.slashCommands.value, commandsOnly = true)
+            else -> {
+                val (commands, rest) = ai.antigem.data.remote.SlashCommandsCache.leadingCommands(text) ?: return HiddenPlacement.FRONT
+                when {
+                    // the summary replaces the history, and the context is sent again after it anyway
+                    commands.any { it.name.equals(ai.antigem.data.remote.SlashCommandsCache.COMPACT, ignoreCase = true) } -> HiddenPlacement.HOLD
+                    // any text after a bare command would be a message for the agent to answer
+                    rest.isBlank() -> HiddenPlacement.HOLD
+                    else -> HiddenPlacement.AFTER
+                }
+            }
+        }
+    }
+
+    /** A held-back message: the Agent memory text goes with the chat's next message (a new chat once it has its id). */
+    private fun resendMemoryLater(chatId: String?) {
+        if (!chatId.isNullOrBlank()) {
+            ai.antigem.data.memory.AgentMemory.forget(chatId)
+            return
+        }
+        viewModelScope.launch {
+            withTimeoutOrNull(120_000) { currentConversation.first { !it?.id.isNullOrBlank() } }
+                ?.id?.let { ai.antigem.data.memory.AgentMemory.forget(it) }
+        }
+    }
+
+    /**
+     * Settings → Agents → Global context, hidden in front of the message ([after]: behind it); a new chat is
+     * remembered once it has its id.
+     */
+    private fun withGlobalContext(chatId: String?, text: String, after: Boolean = false): String {
         val hasEarlier = messages.value.any { m -> m.role == MessageRole.USER }
-        val (prompt, fingerprint) = ai.antigem.data.context.GlobalContext.wrap(chatId, hasEarlier, text)
+        val (prompt, fingerprint) = ai.antigem.data.context.GlobalContext.wrap(chatId, hasEarlier, text, after)
         if (fingerprint != null && chatId.isNullOrBlank()) {
             viewModelScope.launch {
                 kotlinx.coroutines.withTimeoutOrNull(120_000) { currentConversation.first { !it?.id.isNullOrBlank() } }

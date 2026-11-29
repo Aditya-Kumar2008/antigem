@@ -144,7 +144,10 @@ class AgyChatService {
         // media already in daemon form (a queued message sent again with "Send now")
         rawMedia: List<Media> = emptyList(),
         // a cloud chat (Remote Agents) ignores requested_model after its start; it switches models by plan_model
-        cloud: Boolean = false
+        cloud: Boolean = false,
+        // Antigravity slash commands (`/compact`, `/goal` …) as scope items: the hub runs a command only when its item
+        // comes first, before any text (plain "/compact" text is just a prompt)
+        leadingItems: List<TextOrScopeItem> = emptyList()
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val resolvedModelStr = resolveModelEnum(modelEnum)
         val modelProto = toModelProto(resolvedModelStr)
@@ -176,7 +179,8 @@ class AgyChatService {
 
         val req = SendUserCascadeMessageRequest(
             cascade_id = cascadeId,
-            items = listOf(TextOrScopeItem(text = promptText)),
+            // a bare command goes alone: any text after it is a message the agent answers once the command ran
+            items = leadingItems + (if (promptText.isNotEmpty() || leadingItems.isEmpty()) listOf(TextOrScopeItem(text = promptText)) else emptyList()),
             media = mediaItems + rawMedia,
             cascade_config = CascadeConfig(
                 planner_config = CascadePlannerConfig(
@@ -210,6 +214,32 @@ class AgyChatService {
         )
 
         AgyLanguageService.SendUserCascadeMessage().executeSafely(req).map { }
+    }
+
+    /**
+     * Antigravity's "/" commands for a chat: its system commands (`/goal`, `/compact` …) and skills, as the agy CLI
+     * lists them. [cascadeId]: the chat when the hub already has it (blank for a new chat; the model is enough then).
+     */
+    suspend fun getSlashCommands(
+        cascadeId: String,
+        workspaceUri: String,
+        modelEnum: String
+    ): Result<List<exa.language_server_pb.SlashCommandDefinition>> = withContext(Dispatchers.IO) {
+        val modelProto = toModelProto(resolveModelEnum(modelEnum))
+        val uri = workspaceUri.takeIf { it.isNotBlank() }?.let { if (it.startsWith("file://")) it else "file://$it" }
+        val req = exa.language_server_pb.GetSlashCommandsRequest(
+            cascade_id = cascadeId,
+            // without a chat the hub needs the model ("plan model not specified" otherwise)
+            cascade_config = CascadeConfig(
+                planner_config = CascadePlannerConfig(requested_model = modelProto?.let { ModelOrAlias(model = it) })
+            ),
+            workspace_uris = listOfNotNull(uri),
+            // the agent the app's messages run as, so the list matches what a sent command reaches
+            custom_agent_spec = CustomAgentSpec(
+                builtin_agent = BuiltinAgentConfig(default_agent = DefaultAgentConfig(is_google = false, is_interactive = true))
+            )
+        )
+        AgyLanguageService.GetSlashCommands().executeSafely(req).map { it.commands }
     }
 
     /**
