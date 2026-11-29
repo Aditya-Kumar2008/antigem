@@ -3380,9 +3380,6 @@ fun ChatScreen(
                     onRemoveAttachment = { viewModel.removeAttachment(it) },
                     onAddAttachment = { viewModel.addAttachment(it) },
                     onAttachClick = { showAttachmentSelector = true },
-                    onTranscribeAudioFile = { file, onDone, onError ->
-                        viewModel.transcribeAudioFile(file, onDone, onError)
-                    },
                     isTranscribingAudio = isTranscribingAudio,
                     speechManager = if (isClaudeChat) viewModel.claudeVoice else if (isCodexChat) viewModel.codexVoice else viewModel.speechManager,
                     // Claude and Codex cannot take audio: a voice note becomes text

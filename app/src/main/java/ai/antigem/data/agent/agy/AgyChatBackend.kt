@@ -470,12 +470,9 @@ class AgyChatBackend(
                             ?: authResult.verification_required?.verification_url?.takeIf { it.isNotBlank() }
                         // Google sign-in worked but agy refused the account (e.g. "not eligible: must be 18 or
                         // older", often with no link): say why instead of polling on until "not signed in".
-                        val reason = listOfNotNull(
-                            authResult.ui_message,
-                            authResult.ineligible?.reason,
-                            authResult.general_error?.reason,
-                            authResult.tos_violation?.message
-                        ).firstOrNull { it.isNotBlank() }
+                        // (agy 1.5.20 dropped the reason / message fields of ineligible, general_error and
+                        // tos_violation: ui_message is where it says why)
+                        val reason = authResult.ui_message.takeIf { it.isNotBlank() }
                         if (verificationUrl != null || reason != null) {
                             loginPollJob?.cancel()
                             _isAuthBusy.value = false
@@ -1977,42 +1974,6 @@ class AgyChatBackend(
     }
 
     val isTranscribingAudio = MutableStateFlow(false)
-
-    fun transcribeAudioFile(
-        file: java.io.File,
-        onDone: (String) -> Unit,
-        onError: (String) -> Unit
-    ) {
-        if (!file.exists() || file.length() == 0L) {
-            onError("Audio file empty or not found")
-            return
-        }
-        backendScope.launch {
-            isTranscribingAudio.value = true
-            try {
-                val bytes = file.readBytes()
-                val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                val hub = AuthPreferences.currentHubUrl
-                val res = agyHubClient.getTranscription(audioBase64 = b64, hubUrl = hub)
-                if (res.isSuccess) {
-                    val text = res.getOrThrow().trim()
-                    if (text.isNotBlank()) {
-                        onDone(text)
-                    } else {
-                        onError(L.agent.agyChatBackend.noSpeechRecognizedInRecording)
-                    }
-                } else {
-                    val msg = res.exceptionOrNull()?.message ?: L.agent.agyChatBackend.transcriptionFailed
-                    onError(msg)
-                }
-            } catch (e: Exception) {
-                Log.e("ChatViewModel", "transcribeAudioFile error: ${e.message}", e)
-                onError(e.message ?: "Transcription error")
-            } finally {
-                isTranscribingAudio.value = false
-            }
-        }
-    }
 
     fun retryMessage(messageId: String) {
         if (_isStreaming.value) return

@@ -20,8 +20,8 @@ import java.io.IOException
 
 /**
  * Single shared typed entrypoint for Antigravity LanguageServerService gRPC APIs.
- * Connects to the active Hub URL using the shared OkHttpClient connection pool, over gRPC (HTTP/2) or the hub's
- * WebSocket as [ai.antigem.data.remote.core.hubws.HubTransport] decides (gRPC unless the hub has dropped it).
+ * Connects to the active Hub URL using the shared OkHttpClient connection pool, over gRPC (HTTP/2) or, when the user
+ * turned it on, the hub's WebSocket ([ai.antigem.data.remote.core.hubws.HubTransport]).
  */
 val AgyLanguageService: LanguageServerServiceClient by lazy {
     val hubUrl = AuthPreferences.currentHubUrl.ifBlank { AuthPreferences.DEFAULT_HUB_URL }

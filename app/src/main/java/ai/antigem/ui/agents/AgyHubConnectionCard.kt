@@ -39,15 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Settings → Antigravity → Account & CLI: the WebSocket connection to the hub (off by default). Off = AUTO (gRPC, and
- * the WebSocket by itself once a hub stops answering gRPC); on = the WebSocket always. A change is saved only when the
- * app restarts for it (like the Network Inspector switch), so every connection starts on the chosen one.
+ * Settings → Antigravity → Account & CLI: the WebSocket connection to the hub (off by default = gRPC). Nothing switches
+ * by itself: if a future agy drops gRPC, the user turns this on. A change is saved only when the app restarts for it
+ * (like the Network Inspector switch), so every connection starts on the chosen one.
  */
 @Composable
 fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val status by HubTransport.status.collectAsState()
-    val on = status.mode == HubTransport.Mode.WEBSOCKET
+    val mode by HubTransport.mode.collectAsState()
+    val on = mode == HubTransport.Mode.WEBSOCKET
     /** The switch's new position waiting for the restart dialog, or null. */
     var pending by remember { mutableStateOf<Boolean?>(null) }
 
@@ -72,7 +72,7 @@ fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
                 Button(
                     onClick = {
                         pending = null
-                        HubTransport.setMode(if (target) HubTransport.Mode.WEBSOCKET else HubTransport.Mode.AUTO)
+                        HubTransport.setMode(if (target) HubTransport.Mode.WEBSOCKET else HubTransport.Mode.HTTP2)
                         // the whole app starts again on the chosen connection (the local server keeps running)
                         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
                         if (launch != null) {
@@ -107,18 +107,7 @@ fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(6.dp))
             Text(L.agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub, fontSize = 12.5.sp, color = subtle())
             Spacer(Modifier.height(6.dp))
-            Text(L.agents.agyHubConnectionCard.turnThisOnToUseThe, fontSize = 12.5.sp, color = subtle())
-            Spacer(Modifier.height(6.dp))
-            Text(
-                when {
-                    status.active != HubTransport.Transport.WEBSOCKET -> L.agents.agyHubConnectionCard.nowUsingGrpc
-                    on -> L.agents.agyHubConnectionCard.nowUsingWebsocket
-                    else -> L.agents.agyHubConnectionCard.nowUsingWebsocketBecauseThisHub
-                },
-                fontSize = 12.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-            )
+            Text(L.agents.agyHubConnectionCard.ifAntigravityStopsConnectingAfterAn, fontSize = 12.5.sp, color = subtle())
         }
     }
 }

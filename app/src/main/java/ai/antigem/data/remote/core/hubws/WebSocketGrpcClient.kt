@@ -61,10 +61,9 @@ internal fun Timeout.copyTo(other: Timeout) {
 private fun error(socket: HubWebSocket, statusCode: Int, code: String?, message: String?): GrpcException =
     GrpcException(HubWebSocket.statusOf(statusCode, code), message ?: "HTTP $statusCode", null, socket.url)
 
-/** An IOException from the dial (UpgradeFailedException) as the GrpcException the callers expect. */
+/** A failed dial (UpgradeFailedException and other IOExceptions) as the GrpcException the callers expect. */
 private fun asGrpc(socket: HubWebSocket, e: Throwable): IOException = when (e) {
     is GrpcException -> e
-    is HubWebSocket.UpgradeFailedException -> e // kept as is: HubTransport tells "this hub has no WebSocket" from it
     is IOException -> GrpcException(GrpcStatus.UNAVAILABLE, e.message, null, socket.url)
     else -> GrpcException(GrpcStatus.UNKNOWN, e.message ?: e.javaClass.simpleName, null, socket.url)
 }

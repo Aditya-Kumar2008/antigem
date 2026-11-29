@@ -52,7 +52,6 @@ import exa.language_server_pb.NotifyUserConfig
 import exa.language_server_pb.PermissionInteraction
 import exa.language_server_pb.PermissionScope
 import exa.language_server_pb.ProjectEnvironmentConfig
-import exa.language_server_pb.ResolveOutstandingStepsRequest
 import exa.language_server_pb.RunCommandToolConfig
 import exa.language_server_pb.SendUserCascadeMessageRequest
 import exa.language_server_pb.StartCascadeRequest
@@ -372,12 +371,6 @@ class AgyChatService {
             return@withContext result
         }
 
-        // Recovery Strategy: ResolveOutstandingSteps if allow is true
-        if (allow) {
-            val resolveRes = resolveOutstandingSteps(cascadeId, hubUrl)
-            if (resolveRes.isSuccess) return@withContext resolveRes
-        }
-
         result
     }
 
@@ -423,18 +416,6 @@ class AgyChatService {
         )
 
         AgyLanguageService.HandleCascadeUserInteraction().executeSafely(req).map { }
-    }
-
-    /**
-     * Resolves all outstanding or blocking steps in a cascade via typed AgyLanguageService
-     */
-    suspend fun resolveOutstandingSteps(
-        cascadeId: String,
-        hubUrl: String = AuthPreferences.currentHubUrl
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        AgyLanguageService.ResolveOutstandingSteps().executeSafely(
-            ResolveOutstandingStepsRequest(cascade_id = cascadeId)
-        ).map { }
     }
 }
 

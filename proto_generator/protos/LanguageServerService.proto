@@ -3,7 +3,7 @@ syntax = "proto3";
 package exa.language_server_pb;
 
 // ========================================================================
-// Service: LanguageServerService (373 Methods)
+// Service: LanguageServerService (370 Methods)
 // Package: exa.language_server_pb
 // Default Upstream Host: http://127.0.0.1 (Local Hub / LSP)
 // Target Route: /exa.language_server_pb.LanguageServerService/<Method>
@@ -13,11 +13,11 @@ service LanguageServerService {
   rpc ProvideCompletionFeedback (ProvideCompletionFeedbackRequest) returns (ProvideCompletionFeedbackResponse);
   rpc Heartbeat (HeartbeatRequest) returns (HeartbeatResponse);
   rpc GetRemoteControlInfo (GetRemoteControlInfoRequest) returns (GetRemoteControlInfoResponse);
+  rpc SubscribeToRemoteControlLocations (SubscribeToRemoteControlLocationsRequest) returns (stream SubscribeToRemoteControlLocationsResponse);
   rpc GetStatus (GetStatusRequest) returns (GetStatusResponse);
   rpc GetCommandModelConfigs (GetCommandModelConfigsRequest) returns (GetCommandModelConfigsResponse);
   rpc GetCascadeModelConfigs (GetCascadeModelConfigsRequest) returns (GetCascadeModelConfigsResponse);
   rpc GetStandaloneDir (GetStandaloneDirRequest) returns (GetStandaloneDirResponse);
-  rpc RecordEvent (RecordEventRequest) returns (RecordEventResponse);
   rpc RecordSidecarEvent (RecordSidecarEventRequest) returns (RecordSidecarEventResponse);
   rpc GetSidecars (GetSidecarsRequest) returns (GetSidecarsResponse);
   rpc SubscribeToSidecars (SubscribeToSidecarsRequest) returns (stream SubscribeToSidecarsResponse);
@@ -26,22 +26,55 @@ service LanguageServerService {
   rpc ListSidecarLogFiles (ListSidecarLogFilesRequest) returns (ListSidecarLogFilesResponse);
   rpc ManageSidecar (ManageSidecarRequest) returns (ManageSidecarResponse);
   rpc ResolveSidecarConfig (ResolveSidecarConfigRequest) returns (ResolveSidecarConfigResponse);
+  rpc ListConversationSidecars (ListConversationSidecarsRequest) returns (ListConversationSidecarsResponse);
+  rpc ManageConversationSidecar (ManageConversationSidecarRequest) returns (ManageConversationSidecarResponse);
+  rpc GetConversationSidecarLogs (GetConversationSidecarLogsRequest) returns (GetConversationSidecarLogsResponse);
   rpc ListTriggerOptions (ListTriggerOptionsRequest) returns (ListTriggerOptionsResponse);
   rpc ListTriggers (ListTriggersRequest) returns (ListTriggersResponse);
   rpc CreateTrigger (CreateTriggerRequest) returns (CreateTriggerResponse);
   rpc UpdateTrigger (UpdateTriggerRequest) returns (UpdateTriggerResponse);
   rpc DeleteTrigger (DeleteTriggerRequest) returns (DeleteTriggerResponse);
   rpc RunTrigger (RunTriggerRequest) returns (RunTriggerResponse);
+  rpc ListAgentTriggers (ListAgentTriggersRequest) returns (ListAgentTriggersResponse);
+  rpc SetAgentTriggerPaused (SetAgentTriggerPausedRequest) returns (SetAgentTriggerPausedResponse);
+  rpc RenewTriggerCredentials (RenewTriggerCredentialsRequest) returns (RenewTriggerCredentialsResponse);
   rpc ListEnvironments (ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   rpc DeleteAllUserData (DeleteAllUserDataRequest) returns (DeleteAllUserDataResponse);
   rpc GetUserDataDeletionStatus (GetUserDataDeletionStatusRequest) returns (GetUserDataDeletionStatusResponse);
+  rpc ListRemoteAgents (ListRemoteAgentsRequest) returns (ListRemoteAgentsResponse);
+  rpc CreateRemoteAgent (CreateRemoteAgentRequest) returns (CreateRemoteAgentResponse);
+  rpc ListAgentRemoteSessions (ListAgentRemoteSessionsRequest) returns (ListAgentRemoteSessionsResponse);
+  rpc CreateAgentRemoteSession (CreateAgentRemoteSessionRequest) returns (CreateAgentRemoteSessionResponse);
+  rpc UpdateAgentRemoteSession (UpdateAgentRemoteSessionRequest) returns (UpdateAgentRemoteSessionResponse);
+  rpc UpdateAgentRemoteSessionViewerState (UpdateAgentRemoteSessionViewerStateRequest) returns (UpdateAgentRemoteSessionViewerStateResponse);
+  rpc ListAgentRemoteSessionMessages (ListAgentRemoteSessionMessagesRequest) returns (ListAgentRemoteSessionMessagesResponse);
+  rpc SearchAgentRemoteSessionMessages (SearchAgentRemoteSessionMessagesRequest) returns (SearchAgentRemoteSessionMessagesResponse);
+  rpc AppendAgentRemoteSessionMessage (AppendAgentRemoteSessionMessageRequest) returns (AppendAgentRemoteSessionMessageResponse);
+  rpc SetAgentRemoteSessionMessageReaction (SetAgentRemoteSessionMessageReactionRequest) returns (SetAgentRemoteSessionMessageReactionResponse);
+  rpc WatchAgentRemoteSession (WatchAgentRemoteSessionRequest) returns (stream WatchAgentRemoteSessionResponse);
+  rpc ReadAgentFile (ReadAgentFileRequest) returns (ReadAgentFileResponse);
+  rpc GetAgent (GetAgentRequest) returns (GetAgentResponse);
+  rpc GetAgentConfig (GetAgentConfigRequest) returns (GetAgentConfigResponse);
+  rpc UpdateAgent (UpdateAgentRequest) returns (UpdateAgentResponse);
+  rpc UpdateAgentConfig (UpdateAgentConfigRequest) returns (UpdateAgentConfigResponse);
+  rpc DisableAgent (DisableAgentRequest) returns (DisableAgentResponse);
+  rpc EnableAgent (EnableAgentRequest) returns (EnableAgentResponse);
+  rpc DeleteAgent (DeleteAgentRequest) returns (DeleteAgentResponse);
+  rpc GetOperation (GetOperationRequest) returns (GetOperationResponse);
+  rpc SyncAgentEnvironment (SyncAgentEnvironmentRequest) returns (SyncAgentEnvironmentResponse);
+  rpc ListAgentWorkspacePermissions (ListAgentWorkspacePermissionsRequest) returns (ListAgentWorkspacePermissionsResponse);
+  rpc SetAgentWorkspacePermissions (SetAgentWorkspacePermissionsRequest) returns (SetAgentWorkspacePermissionsResponse);
+  rpc ListAvailableModels (ListAvailableModelsRequest) returns (ListAvailableModelsResponse);
+  rpc ListAgentCoordinationMessages (ListAgentCoordinationMessagesRequest) returns (ListAgentCoordinationMessagesResponse);
+  rpc ListAgentConversations (ListAgentConversationsRequest) returns (ListAgentConversationsResponse);
+  rpc ListAgentSidecars (ListAgentSidecarsRequest) returns (ListAgentSidecarsResponse);
+  rpc ListAgentBlueprints (ListAgentBlueprintsRequest) returns (ListAgentBlueprintsResponse);
+  rpc ListRemoteAgentIdentities (ListRemoteAgentIdentitiesRequest) returns (ListRemoteAgentIdentitiesResponse);
+  rpc ListAgentFiles (ListAgentFilesRequest) returns (ListAgentFilesResponse);
+  rpc UploadRemoteSkill (UploadRemoteSkillRequest) returns (UploadRemoteSkillResponse);
+  rpc DeleteRemoteSkill (DeleteRemoteSkillRequest) returns (DeleteRemoteSkillResponse);
   rpc RegisterGdmUser (RegisterGdmUserRequest) returns (RegisterGdmUserResponse);
-  rpc MigrateApiKey (MigrateApiKeyRequest) returns (MigrateApiKeyResponse);
-  rpc WellSupportedLanguages (WellSupportedLanguagesRequest) returns (WellSupportedLanguagesResponse);
-  rpc RecordSearchDocOpen (RecordSearchDocOpenRequest) returns (RecordSearchDocOpenResponse);
-  rpc RecordSearchResultsView (RecordSearchResultsViewRequest) returns (RecordSearchResultsViewResponse);
   rpc HandleStreamingCommand (HandleStreamingCommandRequest) returns (stream HandleStreamingCommandResponse);
-  rpc GetMcpServerTemplates (GetMcpServerTemplatesRequest) returns (GetMcpServerTemplatesResponse);
   rpc AddTrackedWorkspace (AddTrackedWorkspaceRequest) returns (AddTrackedWorkspaceResponse);
   rpc RemoveTrackedWorkspace (RemoveTrackedWorkspaceRequest) returns (RemoveTrackedWorkspaceResponse);
   rpc SmartFocusConversation (SmartFocusConversationRequest) returns (SmartFocusConversationResponse);
@@ -55,15 +88,10 @@ service LanguageServerService {
   rpc DeleteFileOrDirectory (DeleteFileOrDirectoryRequest) returns (DeleteFileOrDirectoryResponse);
   rpc CreateDirectory (CreateDirectoryRequest) returns (CreateDirectoryResponse);
   rpc WatchDirectory (WatchDirectoryRequest) returns (stream WatchDirectoryResponse);
-  rpc GetKnowledgeItems (GetKnowledgeItemsRequest) returns (GetKnowledgeItemsResponse);
   rpc SetBrowserOpenConversation (SetBrowserOpenConversationRequest) returns (SetBrowserOpenConversationResponse);
-  rpc GetBrowserOpenConversation (GetBrowserOpenConversationRequest) returns (GetBrowserOpenConversationResponse);
   rpc RefreshContextForIdeAction (RefreshContextForIdeActionRequest) returns (RefreshContextForIdeActionResponse);
   rpc GetMatchingContextScopeItems (GetMatchingContextScopeItemsRequest) returns (GetMatchingContextScopeItemsResponse);
   rpc RecordChatFeedback (RecordChatFeedbackRequest) returns (RecordChatFeedbackResponse);
-  rpc RecordChatPanelSession (RecordChatPanelSessionRequest) returns (RecordChatPanelSessionResponse);
-  rpc ShouldEnableUnleash (ShouldEnableUnleashRequest) returns (ShouldEnableUnleashResponse);
-  rpc GetWorkspaceEditState (GetWorkspaceEditStateRequest) returns (GetWorkspaceEditStateResponse);
   rpc GetRepoInfos (GetRepoInfosRequest) returns (GetRepoInfosResponse);
   rpc ListGobRepos (ListGobReposRequest) returns (ListGobReposResponse);
   rpc GetWorkspaceInfos (GetWorkspaceInfosRequest) returns (GetWorkspaceInfosResponse);
@@ -87,8 +115,6 @@ service LanguageServerService {
   rpc SetWorkingDirectories (SetWorkingDirectoriesRequest) returns (SetWorkingDirectoriesResponse);
   rpc GetWorkingDirectories (GetWorkingDirectoriesRequest) returns (GetWorkingDirectoriesResponse);
   rpc GetJJWorktrees (GetJJWorktreesRequest) returns (GetJJWorktreesResponse);
-  rpc GetRevisionArtifact (GetRevisionArtifactRequest) returns (GetRevisionArtifactResponse);
-  rpc GetVersionControlState (GetVersionControlStateRequest) returns (GetVersionControlStateResponse);
   rpc WatchVersionControlState (WatchVersionControlStateRequest) returns (stream WatchVersionControlStateResponse);
   rpc GetVersionControlFileContent (GetVersionControlFileContentRequest) returns (GetVersionControlFileContentResponse);
   rpc GetCommitDetails (GetCommitDetailsRequest) returns (GetCommitDetailsResponse);
@@ -127,28 +153,18 @@ service LanguageServerService {
   rpc GetDebugDiagnostics (GetDebugDiagnosticsRequest) returns (GetDebugDiagnosticsResponse);
   rpc DumpFlightRecorder (DumpFlightRecorderRequest) returns (DumpFlightRecorderResponse);
   rpc DumpPprof (DumpPprofRequest) returns (DumpPprofResponse);
-  rpc GetUserAnalyticsSummary (GetUserAnalyticsSummaryRequest) returns (GetUserAnalyticsSummaryResponse);
   rpc GetUserStatus (GetUserStatusRequest) returns (GetUserStatusResponse);
   rpc GetProfileData (GetProfileDataRequest) returns (GetProfileDataResponse);
   rpc GetChangelog (GetChangelogRequest) returns (GetChangelogResponse);
-  rpc SetupUniversitySandbox (SetupUniversitySandboxRequest) returns (SetupUniversitySandboxResponse);
   rpc Exit (ExitRequest) returns (ExitResponse);
   rpc Restart (RestartRequest) returns (RestartResponse);
-  rpc ResetOnboarding (ResetOnboardingRequest) returns (ResetOnboardingResponse);
-  rpc SkipOnboarding (SkipOnboardingRequest) returns (SkipOnboardingResponse);
-  rpc GetTermsOfService (GetTermsOfServiceRequest) returns (GetTermsOfServiceResponse);
-  rpc AcceptTermsOfService (AcceptTermsOfServiceRequest) returns (AcceptTermsOfServiceResponse);
   rpc ListLicenses (ListLicensesRequest) returns (ListLicensesResponse);
   rpc SelectLicense (SelectLicenseRequest) returns (SelectLicenseResponse);
   rpc SelfAssignLicense (SelfAssignLicenseRequest) returns (SelfAssignLicenseResponse);
   rpc SearchGcpProjects (SearchGcpProjectsRequest) returns (SearchGcpProjectsResponse);
   rpc GetUserTrajectoryDebug (GetUserTrajectoryDebugRequest) returns (GetUserTrajectoryDebugResponse);
-  rpc GetUserTrajectoryDescriptions (GetUserTrajectoryDescriptionsRequest) returns (GetUserTrajectoryDescriptionsResponse);
-  rpc StreamUserTrajectoryReactiveUpdates (StreamReactiveUpdatesRequest) returns (stream StreamReactiveUpdatesResponse);
   rpc GetCascadeMemories (GetCascadeMemoriesRequest) returns (GetCascadeMemoriesResponse);
   rpc DeleteCascadeMemory (DeleteCascadeMemoryRequest) returns (DeleteCascadeMemoryResponse);
-  rpc UpdateCascadeMemory (UpdateCascadeMemoryRequest) returns (UpdateCascadeMemoryResponse);
-  rpc GetUserMemories (GetUserMemoriesRequest) returns (GetUserMemoriesResponse);
   rpc UpdateConversationAnnotations (UpdateConversationAnnotationsRequest) returns (UpdateConversationAnnotationsResponse);
   rpc StartCascade (StartCascadeRequest) returns (StartCascadeResponse);
   rpc LoadSharedTrajectory (LoadSharedTrajectoryRequest) returns (LoadSharedTrajectoryResponse);
@@ -157,7 +173,6 @@ service LanguageServerService {
   rpc GetContribVariants (GetContribVariantsRequest) returns (GetContribVariantsResponse);
   rpc EndBattleMode (EndBattleModeRequest) returns (EndBattleModeResponse);
   rpc EliminateBattleModeArm (EliminateBattleModeArmRequest) returns (EliminateBattleModeArmResponse);
-  rpc SetOrVerifyStaticConfig (SetOrVerifyStaticConfigRequest) returns (SetOrVerifyStaticConfigResponse);
   rpc ForkConversation (ForkConversationRequest) returns (ForkConversationResponse);
   rpc CancelCascadeInvocation (CancelCascadeInvocationRequest) returns (CancelCascadeInvocationResponse);
   rpc ForceStopCascadeTree (ForceStopCascadeTreeRequest) returns (ForceStopCascadeTreeResponse);
@@ -173,7 +188,6 @@ service LanguageServerService {
   rpc DeleteQueuedUserInputStep (DeleteQueuedUserInputStepRequest) returns (DeleteQueuedUserInputStepResponse);
   rpc RevertToCascadeStep (RevertToCascadeStepRequest) returns (RevertToCascadeStepResponse);
   rpc GetRevertPreview (GetRevertPreviewRequest) returns (GetRevertPreviewResponse);
-  rpc RecordUserStepSnapshot (RecordUserStepSnapshotRequest) returns (RecordUserStepSnapshotResponse);
   rpc GetAllCascadeTrajectories (GetAllCascadeTrajectoriesRequest) returns (GetAllCascadeTrajectoriesResponse);
   rpc HandleCascadeUserInteraction (HandleCascadeUserInteractionRequest) returns (HandleCascadeUserInteractionResponse);
   rpc AcknowledgeCascadeCodeEdit (AcknowledgeCascadeCodeEditRequest) returns (AcknowledgeCascadeCodeEditResponse);
@@ -189,13 +203,9 @@ service LanguageServerService {
   rpc GetTrajectoryFileDiffs (GetTrajectoryFileDiffsRequest) returns (GetTrajectoryFileDiffsResponse);
   rpc GetCodeActionDiff (GetCodeActionDiffRequest) returns (GetCodeActionDiffResponse);
   rpc InitializeCascadePanelState (InitializeCascadePanelStateRequest) returns (InitializeCascadePanelStateResponse);
-  rpc StreamCascadePanelReactiveUpdates (StreamReactiveUpdatesRequest) returns (stream StreamReactiveUpdatesResponse);
   rpc StreamCascadeReactiveUpdates (StreamReactiveUpdatesRequest) returns (stream StreamReactiveUpdatesResponse);
-  rpc StreamCascadeSummariesReactiveUpdates (StreamReactiveUpdatesRequest) returns (stream StreamReactiveUpdatesResponse);
   rpc StreamAgentStateUpdates (StreamAgentStateUpdatesRequest) returns (stream StreamAgentStateUpdatesResponse);
   rpc RequestAgentStatePageUpdate (AgentStatePageUpdateRequest) returns (AgentStatePageUpdateResponse);
-  rpc ForceBackgroundResearchRefresh (ForceBackgroundResearchRefreshRequest) returns (ForceBackgroundResearchRefreshResponse);
-  rpc ResolveOutstandingSteps (ResolveOutstandingStepsRequest) returns (ResolveOutstandingStepsResponse);
   rpc RefreshMcpServers (RefreshMcpServersRequest) returns (RefreshMcpServersResponse);
   rpc ToggleMcpServer (ToggleMcpServerRequest) returns (ToggleMcpServerResponse);
   rpc GetMcpServerStates (GetMcpServerStatesRequest) returns (GetMcpServerStatesResponse);
@@ -213,10 +223,6 @@ service LanguageServerService {
   rpc GetModelResponse (GetModelResponseRequest) returns (GetModelResponseResponse);
   rpc SaveMediaAsArtifact (SaveMediaAsArtifactRequest) returns (SaveMediaAsArtifactResponse);
   rpc DeleteMediaArtifact (DeleteMediaArtifactRequest) returns (DeleteMediaArtifactResponse);
-  rpc GetWebDocsOptions (GetWebDocsOptionsRequest) returns (GetWebDocsOptionsResponse);
-  rpc UpdateDevExperiments (UpdateDevExperimentsRequest) returns (UpdateDevExperimentsResponse);
-  rpc SetBaseExperiments (SetBaseExperimentsRequest) returns (SetBaseExperimentsResponse);
-  rpc GetUnleashData (GetUnleashDataRequest) returns (GetUnleashDataResponse);
   rpc GetMendelFlags (GetMendelFlagsRequest) returns (GetMendelFlagsResponse);
   rpc SetMendelFlagOverrides (SetMendelFlagOverridesRequest) returns (SetMendelFlagOverridesResponse);
   rpc GetModelStatuses (GetModelStatusesRequest) returns (GetModelStatusesResponse);
@@ -226,9 +232,7 @@ service LanguageServerService {
   rpc GetAllRules (GetAllRulesRequest) returns (GetAllRulesResponse);
   rpc GetAllSkills (GetAllSkillsRequest) returns (GetAllSkillsResponse);
   rpc GetCustomizationStates (GetCustomizationStatesRequest) returns (GetCustomizationStatesResponse);
-  rpc GetSkillMarketplaceLink (GetSkillMarketplaceLinkRequest) returns (GetSkillMarketplaceLinkResponse);
   rpc GenerateSkillInstallationCL (GenerateSkillInstallationCLRequest) returns (GenerateSkillInstallationCLResponse);
-  rpc SearchMarketplaceCustomizations (SearchMarketplaceCustomizationsRequest) returns (SearchMarketplaceCustomizationsResponse);
   rpc ScanSkillsConfigFile (ScanSkillsConfigFileRequest) returns (ScanSkillsConfigFileResponse);
   rpc ListMcpResources (ListMcpResourcesRequest) returns (ListMcpResourcesResponse);
   rpc ListMcpPrompts (ListMcpPromptsRequest) returns (ListMcpPromptsResponse);
@@ -236,23 +240,19 @@ service LanguageServerService {
   rpc GetMcpAppResource (GetMcpAppResourceRequest) returns (GetMcpAppResourceResponse);
   rpc LaunchMcpApp (LaunchMcpAppRequest) returns (LaunchMcpAppResponse);
   rpc CallMcpAppTool (CallMcpAppToolRequest) returns (CallMcpAppToolResponse);
-  rpc UpdateEnterpriseExperimentsFromUrl (UpdateEnterpriseExperimentsFromUrlRequest) returns (UpdateEnterpriseExperimentsFromUrlResponse);
-  rpc ImportFromCursor (ImportFromCursorRequest) returns (ImportFromCursorResponse);
   rpc CreateCustomizationFile (CreateCustomizationFileRequest) returns (CreateCustomizationFileResponse);
   rpc ListCustomizationPathsByFile (ListCustomizationPathsByFileRequest) returns (ListCustomizationPathsByFileResponse);
   rpc UpdateCustomizationPathsFile (UpdateCustomizationPathsFileRequest) returns (UpdateCustomizationPathsFileResponse);
-  rpc GetTeamOrganizationalControls (GetTeamOrganizationalControlsRequest) returns (GetTeamOrganizationalControlsResponse);
   rpc RecordUserGrep (RecordUserGrepRequest) returns (RecordUserGrepResponse);
   rpc CreateTrajectoryShare (CreateTrajectoryShareRequest) returns (CreateTrajectoryShareResponse);
   rpc GetCascadeTrajectory (GetCascadeTrajectoryRequest) returns (GetCascadeTrajectoryResponse);
   rpc GetArtifactSnapshots (GetArtifactSnapshotsRequest) returns (GetArtifactSnapshotsResponse);
-  rpc GetUserTrajectory (GetUserTrajectoryRequest) returns (GetUserTrajectoryResponse);
   rpc GetCascadeTrajectorySteps (GetCascadeTrajectoryStepsRequest) returns (GetCascadeTrajectoryStepsResponse);
   rpc GetTrajectoryTurns (GetTrajectoryTurnsRequest) returns (GetTrajectoryTurnsResponse);
   rpc GetChapterTitles (GetChapterTitlesRequest) returns (GetChapterTitlesResponse);
+  rpc GetFeedPost (GetFeedPostRequest) returns (GetFeedPostResponse);
   rpc GetCascadeTrajectoryGeneratorMetadata (GetCascadeTrajectoryGeneratorMetadataRequest) returns (GetCascadeTrajectoryGeneratorMetadataResponse);
   rpc GetCascadeTrajectoryExecutorMetadatas (GetCascadeTrajectoryExecutorMetadatasRequest) returns (GetCascadeTrajectoryExecutorMetadatasResponse);
-  rpc GetPatchAndCodeChange (GetPatchAndCodeChangeRequest) returns (GetPatchAndCodeChangeResponse);
   rpc ConvertTrajectoryToMarkdown (ConvertTrajectoryToMarkdownRequest) returns (ConvertTrajectoryToMarkdownResponse);
   rpc LoadTrajectory (LoadTrajectoryRequest) returns (LoadTrajectoryResponse);
   rpc ImportProjectFromUrl (ImportProjectFromUrlRequest) returns (ImportProjectFromUrlResponse);
@@ -269,6 +269,8 @@ service LanguageServerService {
   rpc StartPluginAuthSignIn (StartPluginAuthSignInRequest) returns (StartPluginAuthSignInResponse);
   rpc SetDefaultPluginAuthAccount (SetDefaultPluginAuthAccountRequest) returns (SetDefaultPluginAuthAccountResponse);
   rpc SetPluginAuthAccountLabel (SetPluginAuthAccountLabelRequest) returns (SetPluginAuthAccountLabelResponse);
+  rpc ListPluginPermissionGrants (ListPluginPermissionGrantsRequest) returns (ListPluginPermissionGrantsResponse);
+  rpc RevokePluginPermissionGrant (RevokePluginPermissionGrantRequest) returns (RevokePluginPermissionGrantResponse);
   rpc GetBuildWithGooglePlugins (GetBuildWithGooglePluginsRequest) returns (GetBuildWithGooglePluginsResponse);
   rpc DownloadBuildWithGooglePlugin (DownloadBuildWithGooglePluginRequest) returns (DownloadBuildWithGooglePluginResponse);
   rpc DeletePlugin (DeletePluginRequest) returns (DeletePluginResponse);
@@ -279,17 +281,14 @@ service LanguageServerService {
   rpc GetMarketplaceFeatured (GetMarketplaceFeaturedRequest) returns (GetMarketplaceFeaturedResponse);
   rpc GetOnboardingPersonas (GetOnboardingPersonasRequest) returns (GetOnboardingPersonasResponse);
   rpc InstallCustomization (InstallCustomizationRequest) returns (InstallCustomizationResponse);
+  rpc IncludeBundleMember (IncludeBundleMemberRequest) returns (IncludeBundleMemberResponse);
   rpc UpdateCustomization (UpdateCustomizationRequest) returns (UpdateCustomizationResponse);
   rpc GetAgentScripts (GetAgentScriptsRequest) returns (GetAgentScriptsResponse);
   rpc ListProfiles (ListProfilesRequest) returns (ListProfilesResponse);
   rpc SaveAgentScriptCommandSpec (SaveAgentScriptCommandSpecRequest) returns (SaveAgentScriptCommandSpecResponse);
-  rpc RecordLints (RecordLintsRequest) returns (RecordLintsResponse);
-  rpc ReplayGroundTruthTrajectory (ReplayGroundTruthTrajectoryRequest) returns (ReplayGroundTruthTrajectoryResponse);
-  rpc LoadReplayConversation (LoadReplayConversationRequest) returns (LoadReplayConversationResponse);
   rpc RecordInteractiveCascadeFeedback (RecordInteractiveCascadeFeedbackRequest) returns (RecordInteractiveCascadeFeedbackResponse);
   rpc GetCascadeNuxes (GetCascadeNuxesRequest) returns (GetCascadeNuxesResponse);
   rpc RegisterInteraction (RegisterInteractionRequest) returns (RegisterInteractionResponse);
-  rpc GetTranscription (GetTranscriptionRequest) returns (GetTranscriptionResponse);
   rpc StreamAudioTranscription (StartAudioTranscriptionRequest) returns (stream StreamAudioTranscriptionResponse);
   rpc SendAudioChunk (SendAudioChunkRequest) returns (SendAudioChunkResponse);
   rpc EndAudioSession (EndAudioSessionRequest) returns (EndAudioSessionResponse);
@@ -298,7 +297,6 @@ service LanguageServerService {
   rpc EndNarration (EndNarrationRequest) returns (EndNarrationResponse);
   rpc GetInputCompletion (GetInputCompletionRequest) returns (GetInputCompletionResponse);
   rpc SendInputCompletionFeedback (SendInputCompletionFeedbackRequest) returns (SendInputCompletionFeedbackResponse);
-  rpc GetStaticExperimentStatus (GetStaticExperimentStatusRequest) returns (GetStaticExperimentStatusResponse);
   rpc RecordAnalyticsEvent (RecordAnalyticsEventRequest) returns (RecordAnalyticsEventResponse);
   rpc RecordError (RecordErrorRequest) returns (RecordErrorResponse);
   rpc RecordObservabilityData (RecordObservabilityDataRequest) returns (RecordObservabilityDataResponse);
@@ -306,13 +304,8 @@ service LanguageServerService {
   rpc BrowserValidateCascadeOrCancelOverlay (BrowserValidateCascadeOrCancelOverlayRequest) returns (BrowserValidateCascadeOrCancelOverlayResponse);
   rpc OpenUrl (OpenUrlRequest) returns (OpenUrlResponse);
   rpc FocusUserPage (FocusUserPageRequest) returns (FocusUserPageResponse);
-  rpc AddToBrowserWhitelist (AddToBrowserWhitelistRequest) returns (AddToBrowserWhitelistResponse);
   rpc CaptureConsoleLogs (CaptureConsoleLogsRequest) returns (CaptureConsoleLogsResponse);
-  rpc StartScreenRecording (StartScreenRecordingRequest) returns (StartScreenRecordingResponse);
-  rpc SaveScreenRecording (SaveScreenRecordingRequest) returns (SaveScreenRecordingResponse);
-  rpc GetBrowserWhitelistFilePath (GetBrowserWhitelistFilePathRequest) returns (GetBrowserWhitelistFilePathResponse);
   rpc HandleScreenRecording (HandleScreenRecordingRequest) returns (HandleScreenRecordingResponse);
-  rpc GetAllBrowserWhitelistedUrls (GetAllBrowserWhitelistedUrlsRequest) returns (GetAllBrowserWhitelistedUrlsResponse);
   rpc CaptureScreenshot (CaptureScreenshotRequest) returns (CaptureScreenshotResponse);
   rpc SmartOpenBrowser (SmartOpenBrowserRequest) returns (SmartOpenBrowserResponse);
   rpc SimulateSegFault (SimulateSegFaultRequest) returns (SimulateSegFaultResponse);
@@ -341,6 +334,7 @@ service LanguageServerService {
   rpc GetLoadCodeAssist (GetLoadCodeAssistRequest) returns (GetLoadCodeAssistResponse);
   rpc GetAvailableModels (GetAvailableModelsRequest) returns (GetAvailableModelsResponse);
   rpc RetrieveUserQuotaSummary (RetrieveUserQuotaSummaryRequest) returns (RetrieveUserQuotaSummaryResponse);
+  rpc ClaimBankedQuotaReset (ClaimBankedQuotaResetRequest) returns (ClaimBankedQuotaResetResponse);
   rpc CreateProject (CreateProjectRequest) returns (CreateProjectResponse);
   rpc CreateMagicProject (CreateMagicProjectRequest) returns (CreateMagicProjectResponse);
   rpc GetPermissionSettings (GetPermissionSettingsRequest) returns (GetPermissionSettingsResponse);
@@ -349,7 +343,10 @@ service LanguageServerService {
   rpc DeleteProject (DeleteProjectRequest) returns (DeleteProjectResponse);
   rpc GenerateEnvironmentName (GenerateEnvironmentNameRequest) returns (GenerateEnvironmentNameResponse);
   rpc AddEnvironmentToProject (AddEnvironmentToProjectRequest) returns (AddEnvironmentToProjectResponse);
+  rpc GetProjectTrustStatus (GetProjectTrustStatusRequest) returns (GetProjectTrustStatusResponse);
+  rpc SetWorkspaceTrust (SetWorkspaceTrustRequest) returns (SetWorkspaceTrustResponse);
   rpc ResolveFolder (ResolveFolderRequest) returns (ResolveFolderResponse);
+  rpc CloneGitHubRepo (CloneGitHubRepoRequest) returns (CloneGitHubRepoResponse);
   rpc ProjectUpdatesStream (ProjectUpdatesStreamRequest) returns (stream ProjectUpdatesStreamResponse);
   rpc ReadProject (ReadProjectRequest) returns (ReadProjectResponse);
   rpc ReadProjects (ReadProjectsRequest) returns (ReadProjectsResponse);
@@ -360,7 +357,6 @@ service LanguageServerService {
   rpc DisconnectRemotePlugin (DisconnectRemotePluginRequest) returns (DisconnectRemotePluginResponse);
   rpc GetDefaultProjectDir (GetDefaultProjectDirRequest) returns (GetDefaultProjectDirResponse);
   rpc GetAuthStatus (GetAuthStatusRequest) returns (GetAuthStatusResponse);
-  rpc LoginWithBrowser (LoginWithBrowserRequest) returns (LoginWithBrowserResponse);
   rpc Login (LoginRequest) returns (LoginResponse);
   rpc GetLoginSession (GetLoginSessionRequest) returns (GetLoginSessionResponse);
   rpc CancelLogin (CancelLoginRequest) returns (CancelLoginResponse);
@@ -368,6 +364,7 @@ service LanguageServerService {
   rpc SubmitLoginAuthCode (SubmitLoginAuthCodeRequest) returns (SubmitLoginAuthCodeResponse);
   rpc AuthLogout (AuthLogoutRequest) returns (AuthLogoutResponse);
   rpc HasAuthToken (HasAuthTokenRequest) returns (HasAuthTokenResponse);
+  rpc GetHubOAuthAccessToken (GetHubOAuthAccessTokenRequest) returns (GetHubOAuthAccessTokenResponse);
   rpc ValidateProject (ValidateProjectRequest) returns (ValidateProjectResponse);
   rpc GetGrantedScopes (GetGrantedScopesRequest) returns (GetGrantedScopesResponse);
   rpc CreateScratchProjectFolder (CreateScratchProjectFolderRequest) returns (CreateScratchProjectFolderResponse);
@@ -410,13 +407,12 @@ enum AcknowledgementType {
   ACKNOWLEDGEMENT_TYPE_CLEARED = 4;
 }
 
-// origin: .genai.ManageTaskCallStep.Action
+// origin: .genai.ManageSubagentsCall.Action
 enum Action {
   ACTION_UNSPECIFIED = 0;
   ACTION_LIST = 1;
-  ACTION_STATUS = 2;
-  ACTION_SEND_INPUT = 3;
-  ACTION_KILL = 4;
+  ACTION_KILL = 2;
+  ACTION_KILL_ALL = 3;
 }
 
 // origin: .exa.codeium_common_pb.AgentBrowserTools
@@ -469,6 +465,66 @@ enum AgentPermissionPreset {
   AGENT_PERMISSION_PRESET_AUTO = 6;
 }
 
+// origin: .exa.language_server_pb.AgentRemoteSessionAuthor
+enum AgentRemoteSessionAuthor {
+  AGENT_REMOTE_SESSION_AUTHOR_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_AUTHOR_USER = 1;
+  AGENT_REMOTE_SESSION_AUTHOR_AGENT = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCardKind
+enum AgentRemoteSessionCardKind {
+  AGENT_REMOTE_SESSION_CARD_KIND_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_CARD_KIND_QUESTION = 1;
+  AGENT_REMOTE_SESSION_CARD_KIND_APPROVAL = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionDeliveryState
+enum AgentRemoteSessionDeliveryState {
+  AGENT_REMOTE_SESSION_DELIVERY_STATE_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_DELIVERY_STATE_NOT_DELIVERED = 1;
+  AGENT_REMOTE_SESSION_DELIVERY_STATE_DELIVERED = 2;
+  AGENT_REMOTE_SESSION_DELIVERY_STATE_PENDING = 3;
+  AGENT_REMOTE_SESSION_DELIVERY_STATE_FAILED = 4;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionMessagesView
+enum AgentRemoteSessionMessagesView {
+  AGENT_REMOTE_SESSION_MESSAGES_VIEW_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_MESSAGES_VIEW_BASIC = 1;
+  AGENT_REMOTE_SESSION_MESSAGES_VIEW_FULL = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionSubscriptionPreference
+enum AgentRemoteSessionSubscriptionPreference {
+  AGENT_REMOTE_SESSION_SUBSCRIPTION_PREFERENCE_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_SUBSCRIPTION_PREFERENCE_DEFAULT = 1;
+  AGENT_REMOTE_SESSION_SUBSCRIPTION_PREFERENCE_SUBSCRIBED = 2;
+  AGENT_REMOTE_SESSION_SUBSCRIPTION_PREFERENCE_MUTED = 3;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionTopicFilter
+enum AgentRemoteSessionTopicFilter {
+  AGENT_REMOTE_SESSION_TOPIC_FILTER_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_TOPIC_FILTER_ALL = 1;
+  AGENT_REMOTE_SESSION_TOPIC_FILTER_OPEN = 2;
+  AGENT_REMOTE_SESSION_TOPIC_FILTER_CLOSED = 3;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionTopicSort
+enum AgentRemoteSessionTopicSort {
+  AGENT_REMOTE_SESSION_TOPIC_SORT_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_TOPIC_SORT_RECENT_ACTIVITY = 1;
+  AGENT_REMOTE_SESSION_TOPIC_SORT_NEWEST = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionVisibility
+enum AgentRemoteSessionVisibility {
+  AGENT_REMOTE_SESSION_VISIBILITY_UNSPECIFIED = 0;
+  AGENT_REMOTE_SESSION_VISIBILITY_PRIVATE = 1;
+  AGENT_REMOTE_SESSION_VISIBILITY_CONTROLLERS = 2;
+}
+
 // origin: .exa.codeium_common_pb.AgentSettingPolicy
 enum AgentSettingPolicy {
   AGENT_SETTING_POLICY_UNSPECIFIED = 0;
@@ -477,12 +533,29 @@ enum AgentSettingPolicy {
   AGENT_SETTING_POLICY_DENY = 3;
 }
 
+// origin: .exa.language_server_pb.AgentSidecarEnvironmentState
+enum AgentSidecarEnvironmentState {
+  AGENT_SIDECAR_ENVIRONMENT_STATE_UNSPECIFIED = 0;
+  AGENT_SIDECAR_ENVIRONMENT_STATE_ACTIVE = 1;
+  AGENT_SIDECAR_ENVIRONMENT_STATE_STARTING = 2;
+  AGENT_SIDECAR_ENVIRONMENT_STATE_SLEEPING = 3;
+}
+
 // origin: .exa.cortex_pb.AgentSurface
 enum AgentSurface {
   AGENT_SURFACE_UNSPECIFIED = 0;
   AGENT_SURFACE_BASELINE = 1;
   AGENT_SURFACE_CLI = 2;
   AGENT_SURFACE_HUB = 3;
+}
+
+// origin: .exa.language_server_pb.AgentWorkspacePermission
+enum AgentWorkspacePermission {
+  AGENT_WORKSPACE_PERMISSION_UNSPECIFIED = 0;
+  AGENT_WORKSPACE_PERMISSION_GMAIL_READONLY = 1;
+  AGENT_WORKSPACE_PERMISSION_DRIVE_READONLY = 2;
+  AGENT_WORKSPACE_PERMISSION_CALENDAR_EVENTS_READONLY = 3;
+  AGENT_WORKSPACE_PERMISSION_WORKSPACE_CHAT_READONLY = 4;
 }
 
 // origin: .exa.codeium_common_pb.AnnotationsConfig
@@ -522,6 +595,14 @@ enum ArtifactType {
   ARTIFACT_TYPE_WALKTHROUGH = 2;
   ARTIFACT_TYPE_TASK = 3;
   ARTIFACT_TYPE_OTHER = 4;
+}
+
+// origin: .jetbox_state_pb.ArtifactWidth
+enum ArtifactWidth {
+  ARTIFACT_WIDTH_UNSPECIFIED = 0;
+  ARTIFACT_WIDTH_DEFAULT = 1;
+  ARTIFACT_WIDTH_WIDE = 2;
+  ARTIFACT_WIDTH_FILL = 3;
 }
 
 // origin: .exa.language_server_pb.AuthResult.AuthMode
@@ -575,6 +656,7 @@ enum BackendType {
   BACKEND_TYPE_LOCAL = 1;
   BACKEND_TYPE_REMOTE_AICODE = 2;
   BACKEND_TYPE_REMOTE_ENTERPRISE = 3;
+  BACKEND_TYPE_REMOTE_CONTROL = 4;
 }
 
 // origin: .exa.cortex_pb.BattleEndType
@@ -748,6 +830,7 @@ enum CascadeNUXTrigger {
   CASCADE_NUX_TRIGGER_PERMISSIONS_V2_ENABLED = 16;
   CASCADE_NUX_TRIGGER_REMOTE_AGENTS_ELIGIBLE = 17;
   CASCADE_NUX_TRIGGER_REMOTE_CONTROL_PAGE_AVAILABLE = 18;
+  CASCADE_NUX_TRIGGER_SIDEBAR_INBOX_MODE_DEFAULT = 19;
 }
 
 // origin: .exa.codeium_common_pb.CascadeRunExtensionCode
@@ -862,6 +945,7 @@ enum CheckpointStrategy {
   CHECKPOINT_STRATEGY_UNSPECIFIED = 0;
   CHECKPOINT_STRATEGY_SAME_MODEL = 1;
   CHECKPOINT_STRATEGY_SINGLE_PROMPT = 2;
+  CHECKPOINT_STRATEGY_CHECKPOINT_MODEL = 3;
 }
 
 // origin: .exa.cortex_pb.CitcCloneStrategy
@@ -869,6 +953,14 @@ enum CitcCloneStrategy {
   CITC_CLONE_STRATEGY_UNSPECIFIED = 0;
   CITC_CLONE_STRATEGY_RPC = 1;
   CITC_CLONE_STRATEGY_VCS_FULL = 2;
+}
+
+// origin: .exa.codeium_common_pb.CliAgentMode
+enum CliAgentMode {
+  CLI_AGENT_MODE_UNSPECIFIED = 0;
+  CLI_AGENT_MODE_DEFAULT = 1;
+  CLI_AGENT_MODE_ACCEPT_EDITS = 2;
+  CLI_AGENT_MODE_PLAN = 3;
 }
 
 // origin: .exa.browser_pb.ClickType
@@ -914,6 +1006,27 @@ enum CloudSQLUpdateSchemaResult {
   CLOUD_SQL_UPDATE_SCHEMA_RESULT_UNSPECIFIED = 0;
   CLOUD_SQL_UPDATE_SCHEMA_RESULT_SUCCESS = 1;
   CLOUD_SQL_UPDATE_SCHEMA_RESULT_ERROR = 2;
+}
+
+// origin: .google.rpc.Code
+enum Code {
+  OK = 0;
+  CANCELLED = 1;
+  CODE_UNKNOWN = 2;
+  INVALID_ARGUMENT = 3;
+  DEADLINE_EXCEEDED = 4;
+  NOT_FOUND = 5;
+  ALREADY_EXISTS = 6;
+  PERMISSION_DENIED = 7;
+  RESOURCE_EXHAUSTED = 8;
+  FAILED_PRECONDITION = 9;
+  ABORTED = 10;
+  OUT_OF_RANGE = 11;
+  UNIMPLEMENTED = 12;
+  INTERNAL = 13;
+  UNAVAILABLE = 14;
+  DATA_LOSS = 15;
+  UNAUTHENTICATED = 16;
 }
 
 // origin: .exa.cortex_pb.CodeAcknowledgementScope
@@ -988,6 +1101,14 @@ enum CogSquashMode {
   COG_SQUASH_MODE_PRUNE_AND_ABANDON_CHANGE = 2;
 }
 
+// origin: .exa.cortex_pb.PolicyGuardianCoverage.Combine
+enum Combine {
+  COMBINE_UNSPECIFIED = 0;
+  COMBINE_ADDITIVE = 1;
+  COMBINE_STRICT = 2;
+  COMBINE_ANNOTATE = 3;
+}
+
 // origin: .exa.cortex_pb.CommandOutputPriority
 enum CommandOutputPriority {
   COMMAND_OUTPUT_PRIORITY_UNSPECIFIED = 0;
@@ -1028,9 +1149,17 @@ enum CompletionType {
 // origin: .exa.remote_agent_proxy_pb.EnvironmentInfo.ConnectionState
 enum ConnectionState {
   CONNECTION_STATE_UNSPECIFIED = 0;
-  STARTING = 1;
+  CONNECTIONSTATE_STARTING = 1;
   CONNECTIONSTATE_CONNECTED = 2;
   DISCONNECTED = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteControlLocation.ConnectionType
+enum ConnectionType {
+  CONNECTION_TYPE_UNSPECIFIED = 0;
+  CONNECTION_TYPE_PROXY = 1;
+  CONNECTION_TYPE_WEBRTC_DIRECT = 2;
+  CONNECTION_TYPE_WEBRTC_RELAY = 3;
 }
 
 // origin: .exa.opensearch_clients_pb.ConnectorType
@@ -1043,6 +1172,20 @@ enum ConnectorType {
   CONNECTOR_TYPE_CODEIUM = 5;
   CONNECTOR_TYPE_EMAIL = 6;
   CONNECTOR_TYPE_GITHUB_OAUTH = 7;
+}
+
+// origin: .exa.cortex_pb.SourceMetadata.ContentKind
+enum ContentKind {
+  CONTENT_KIND_UNSPECIFIED = 0;
+  CONTENT_KIND_CONVERSATION = 1;
+  CONTENT_KIND_NOTICE = 2;
+}
+
+// origin: .genai.DocumentContent.PageProcessingOptions.ContentLayer
+enum ContentLayer {
+  CONTENTLAYER_CONTENT_LAYER_UNSPECIFIED = 0;
+  PAGE_IMAGE = 1;
+  PAGE_TEXT = 2;
 }
 
 // origin: .exa.plugin_context_pb.ContextFailureKind
@@ -1098,6 +1241,13 @@ enum ContextType {
   CONTEXT_TYPE_TASK_ONLY = 2;
 }
 
+// origin: .jetbox_state_pb.ContrastLevel
+enum ContrastLevel {
+  CONTRAST_LEVEL_UNSPECIFIED = 0;
+  CONTRAST_LEVEL_DEFAULT = 1;
+  CONTRAST_LEVEL_STRONG = 2;
+}
+
 // origin: .exa.config_pb.ConversationGroupSortMode
 enum ConversationGroupSortMode {
   CONVERSATION_GROUP_SORT_MODE_UNSPECIFIED = 0;
@@ -1105,6 +1255,24 @@ enum ConversationGroupSortMode {
   CONVERSATION_GROUP_SORT_MODE_LAST_UPDATED = 2;
   CONVERSATION_GROUP_SORT_MODE_DATE_CREATED = 3;
   CONVERSATION_GROUP_SORT_MODE_LAST_USER_PROMPT = 4;
+}
+
+// origin: .exa.remote_agent_proxy_pb.ConversationSidecarAction
+enum ConversationSidecarAction {
+  CONVERSATION_SIDECAR_ACTION_UNSPECIFIED = 0;
+  CONVERSATION_SIDECAR_ACTION_START = 1;
+  CONVERSATION_SIDECAR_ACTION_RESTART = 2;
+  CONVERSATION_SIDECAR_ACTION_RUN_NOW = 3;
+  CONVERSATION_SIDECAR_ACTION_ENABLE = 4;
+  CONVERSATION_SIDECAR_ACTION_DISABLE = 5;
+}
+
+// origin: .exa.remote_agent_proxy_pb.ConversationSidecarCallbackMode
+enum ConversationSidecarCallbackMode {
+  CONVERSATION_SIDECAR_CALLBACK_MODE_UNSPECIFIED = 0;
+  CONVERSATION_SIDECAR_CALLBACK_MODE_BROWSER_HOST = 1;
+  CONVERSATION_SIDECAR_CALLBACK_MODE_IN_VM_CORP_PROXY = 2;
+  CONVERSATION_SIDECAR_CALLBACK_MODE_IN_VM_SCOPED_TOKEN = 3;
 }
 
 // origin: .jetbox_state_pb.ConversationWidth
@@ -1402,12 +1570,31 @@ enum CustomizationFileType {
   CUSTOMIZATION_FILE_TYPE_FLOWS = 12;
 }
 
+// origin: .exa.cortex_pb.CustomizationInheritanceMode
+enum CustomizationInheritanceMode {
+  CUSTOMIZATION_INHERITANCE_MODE_UNSPECIFIED = 0;
+  CUSTOMIZATION_INHERITANCE_MODE_ALL = 1;
+  CUSTOMIZATION_INHERITANCE_MODE_NONE = 2;
+  CUSTOMIZATION_INHERITANCE_MODE_REPO_AND_ORG = 3;
+}
+
 // origin: .exa.language_server_pb.CustomizationPathsOperation
 enum CustomizationPathsOperation {
   CUSTOMIZATION_PATHS_OPERATION_UNSPECIFIED = 0;
   CUSTOMIZATION_PATHS_OPERATION_ADD = 1;
   CUSTOMIZATION_PATHS_OPERATION_REMOVE = 2;
   CUSTOMIZATION_PATHS_OPERATION_SET = 3;
+}
+
+// origin: .exa.cortex_pb.CustomizationScope
+enum CustomizationScope {
+  CUSTOMIZATION_SCOPE_UNSPECIFIED = 0;
+  CUSTOMIZATION_SCOPE_USER_GLOBAL = 1;
+  CUSTOMIZATION_SCOPE_USER_PERSONAL = 2;
+  CUSTOMIZATION_SCOPE_WORKSPACE = 3;
+  CUSTOMIZATION_SCOPE_REPO_SHARED = 4;
+  CUSTOMIZATION_SCOPE_ORG_RECOMMENDED = 5;
+  CUSTOMIZATION_SCOPE_ORG_REQUIRED = 6;
 }
 
 // origin: .exa.codeium_common_pb.DeploymentBuildStatus
@@ -1485,6 +1672,14 @@ enum DocumentType {
   DOCUMENT_TYPE_CCI = 9;
 }
 
+// origin: .genai.DocumentContent.SpreadsheetProcessingOptions.ContentLayer
+enum DocumentcontentSpreadsheetprocessingoptions_ContentLayer {
+  DOCUMENTCONTENTSPREADSHEETPROCESSINGOPTIONS_CONTENTLAYER_CONTENT_LAYER_UNSPECIFIED = 0;
+  VISUAL = 1;
+  DATA = 2;
+  FORMULAS = 3;
+}
+
 // origin: .exa.cortex_pb.EditNotebookOperation
 enum EditNotebookOperation {
   EDIT_NOTEBOOK_OPERATION_UNSPECIFIED = 0;
@@ -1507,11 +1702,16 @@ enum EndBattleModeErrorType {
   END_BATTLE_MODE_ERROR_TYPE_ALREADY_ENDED = 7;
 }
 
+// origin: .exa.language_server_pb.WatchVersionControlStateResponse.EnvironmentState
+enum EnvironmentState {
+  ENVIRONMENT_STATE_UNSPECIFIED = 0;
+  ENVIRONMENT_STATE_STOPPED = 1;
+}
+
 // origin: .exa.language_server_pb.StartCascadeRequest.CloudOptions.EnvironmentType
 enum EnvironmentType {
   ENVIRONMENT_TYPE_UNSPECIFIED = 0;
   ENVIRONMENT_TYPE_CAPSULE = 1;
-  ENVIRONMENT_TYPE_ACE = 2;
 }
 
 // origin: .exa.cortex_pb.EphemeralMessagePersistenceLevel
@@ -1521,21 +1721,12 @@ enum EphemeralMessagePersistenceLevel {
   EPHEMERAL_MESSAGE_PERSISTENCE_LEVEL_LATEST_ONLY = 2;
 }
 
-// origin: .exa.codeium_common_pb.EventType
-enum EventType {
-  EVENT_TYPE_UNSPECIFIED = 0;
-  EVENT_TYPE_ENABLE_CODEIUM = 1;
-  EVENT_TYPE_DISABLE_CODEIUM = 2;
-  EVENT_TYPE_SHOW_PREVIOUS_COMPLETION = 3;
-  EVENT_TYPE_SHOW_NEXT_COMPLETION = 4;
-  EVENT_TYPE_COPILOT_STATUS = 5;
-  EVENT_TYPE_COMPLETION_SUPPRESSED = 6;
-  EVENT_TYPE_MEMORY_STATS = 8;
-  EVENT_TYPE_LOCAL_CONTEXT_RELEVANCE_CHECK = 9;
-  EVENT_TYPE_ACTIVE_EDITOR_CHANGED = 10;
-  EVENT_TYPE_SHOW_PREVIOUS_CORTEX_STEP = 11;
-  EVENT_TYPE_SHOW_NEXT_CORTEX_STEP = 12;
-  EVENT_TYPE_INDEXER_STATS = 13;
+// origin: .exa.language_server_pb.WatchAgentRemoteSessionResponse.EventKind
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_READY = 1;
+  EVENT_KIND_CHANGED = 2;
+  EVENT_KIND_UNHEALTHY = 3;
 }
 
 // origin: .exa.cortex_pb.CortexStepExecuteNotebook.ExecutionStatus
@@ -1753,6 +1944,14 @@ enum FailMode {
   CLOSED = 2;
 }
 
+// origin: .exa.language_server_pb.FeedPostActionKind
+enum FeedPostActionKind {
+  FEED_POST_ACTION_KIND_UNSPECIFIED = 0;
+  FEED_POST_ACTION_KIND_SEND = 1;
+  FEED_POST_ACTION_KIND_OPEN = 2;
+  FEED_POST_ACTION_KIND_DONE = 3;
+}
+
 // origin: .exa.cortex_pb.ClickFeedbackConfig.FeedbackType
 enum FeedbackType {
   FEEDBACKTYPE_FEEDBACK_TYPE_UNSPECIFIED = 0;
@@ -1841,6 +2040,19 @@ enum ForkType {
   FORK_TYPE_FIG = 3;
 }
 
+// origin: .google.internal.cloud.code.v1internal.G1ReferralInteractionType
+enum G1ReferralInteractionType {
+  G1_REFERRAL_INTERACTION_TYPE_UNSPECIFIED = 0;
+  G1_REFERRAL_INTERACTION_TYPE_IMPRESSION = 1;
+  G1_REFERRAL_INTERACTION_TYPE_ACCEPTED = 2;
+}
+
+// origin: .google.internal.cloud.code.v1internal.G1ReferralSurface
+enum G1ReferralSurface {
+  G1_REFERRAL_SURFACE_UNSPECIFIED = 0;
+  G1_REFERRAL_SURFACE_SETTINGS_INVITE_BUTTON = 1;
+}
+
 // origin: .genai.DocumentContent.MimeType
 enum GenaiDocumentcontent_MimeType {
   GENAIDOCUMENTCONTENT_MIMETYPE_TYPE_UNSPECIFIED = 0;
@@ -1858,6 +2070,12 @@ enum GenaiDocumentcontent_MimeType {
   TYPE_ODS = 12;
 }
 
+// origin: .genai.DocumentContent.Processing
+enum GenaiDocumentcontent_Processing {
+  GENAIDOCUMENTCONTENT_PROCESSING_PROCESSING_UNSPECIFIED = 0;
+  GENAIDOCUMENTCONTENT_PROCESSING_STATIC = 1;
+}
+
 // origin: .genai.ImageContent.MimeType
 enum GenaiImagecontent_MimeType {
   GENAIIMAGECONTENT_MIMETYPE_TYPE_UNSPECIFIED = 0;
@@ -1873,13 +2091,32 @@ enum GenaiImagecontent_MimeType {
   TYPE_VIDEO_JPEG2000 = 11;
 }
 
+// origin: .genai.ManagedSubagent.Status
+enum GenaiManagedsubagent_Status {
+  GENAIMANAGEDSUBAGENT_STATUS_STATUS_UNSPECIFIED = 0;
+  STATUS_IN_PROGRESS = 1;
+  STATUS_IDLE = 2;
+  STATUS_REQUIRES_ACTION = 3;
+  GENAIMANAGEDSUBAGENT_STATUS_STATUS_FAILED = 4;
+  GENAIMANAGEDSUBAGENT_STATUS_STATUS_CANCELLED = 5;
+}
+
+// origin: .genai.ManageTaskCallStep.Action
+enum GenaiManagetaskcallstep_Action {
+  GENAIMANAGETASKCALLSTEP_ACTION_ACTION_UNSPECIFIED = 0;
+  GENAIMANAGETASKCALLSTEP_ACTION_ACTION_LIST = 1;
+  ACTION_STATUS = 2;
+  ACTION_SEND_INPUT = 3;
+  GENAIMANAGETASKCALLSTEP_ACTION_ACTION_KILL = 4;
+}
+
 // origin: .genai.ManageTaskResultStep.Status
 enum GenaiManagetaskresultstep_Status {
   GENAIMANAGETASKRESULTSTEP_STATUS_STATUS_UNSPECIFIED = 0;
   STATUS_RUNNING = 1;
   STATUS_COMPLETED = 2;
-  STATUS_FAILED = 3;
-  STATUS_CANCELLED = 4;
+  GENAIMANAGETASKRESULTSTEP_STATUS_STATUS_FAILED = 3;
+  GENAIMANAGETASKRESULTSTEP_STATUS_STATUS_CANCELLED = 4;
 }
 
 // origin: .genai.SkillLookupCallStep.Operation
@@ -1904,6 +2141,13 @@ enum GenaiVideocontent_MimeType {
   TYPE_3GPP = 9;
   TYPE_YT_BEYOND = 10;
   TYPE_JPEG2000 = 11;
+}
+
+// origin: .genai.VideoContent.Processing
+enum GenaiVideocontent_Processing {
+  GENAIVIDEOCONTENT_PROCESSING_PROCESSING_UNSPECIFIED = 0;
+  GENAIVIDEOCONTENT_PROCESSING_STATIC = 1;
+  AGENTIC = 2;
 }
 
 // origin: .genai.MediaResolution
@@ -2026,14 +2270,11 @@ enum IneligibleTierReasonCodes {
   UNSUPPORTED_CLIENT = 12;
 }
 
-// origin: .exa.code_edit.code_edit_pb.IntentType
-enum IntentType {
-  INTENT_TYPE_UNSPECIFIED = 0;
-  INTENT_TYPE_COMMIT_GOAL = 1;
-  INTENT_TYPE_DIFF_SEARCH = 2;
-  INTENT_TYPE_CLEAN_COMMIT = 3;
-  INTENT_TYPE_CCI_SIGNATURE_SEARCH = 4;
-  INTENT_TYPE_CCI_RAW_SOURCE_SEARCH = 5;
+// origin: .exa.cortex_pb.InteractionMode
+enum InteractionMode {
+  INTERACTION_MODE_UNSPECIFIED = 0;
+  INTERACTION_MODE_INTERACTIVE = 1;
+  INTERACTION_MODE_NON_INTERACTIVE = 2;
 }
 
 // origin: .exa.cortex_pb.InteractiveCascadeEditImportance
@@ -2146,6 +2387,38 @@ enum Language {
   LANGUAGE_PROLOG = 89;
   LANGUAGE_MARKDOWN_INLINE = 90;
   LANGUAGE_APEX = 91;
+  LANGUAGE_RMARKDOWN = 92;
+}
+
+// origin: .exa.language_server_pb.AgentCoordinationMention.State
+enum LanguageServerAgentcoordinationmention_State {
+  LANGUAGESERVERAGENTCOORDINATIONMENTION_STATE_STATE_UNSPECIFIED = 0;
+  LANGUAGESERVERAGENTCOORDINATIONMENTION_STATE_PENDING = 1;
+  ACKED = 2;
+  NACKED = 3;
+  LANGUAGESERVERAGENTCOORDINATIONMENTION_STATE_FAILED = 4;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionLiveness.State
+enum LanguageServerAgentremotesessionliveness_State {
+  LANGUAGESERVERAGENTREMOTESESSIONLIVENESS_STATE_STATE_UNSPECIFIED = 0;
+  RUNNING = 1;
+  IDLE = 2;
+  STALLED = 3;
+  LANGUAGESERVERAGENTREMOTESESSIONLIVENESS_STATE_FAILED = 4;
+  QUEUED = 5;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentEnvironment.State
+enum LanguageServerRemoteagentenvironment_State {
+  LANGUAGESERVERREMOTEAGENTENVIRONMENT_STATE_STATE_UNSPECIFIED = 0;
+  LANGUAGESERVERREMOTEAGENTENVIRONMENT_STATE_PENDING = 1;
+  LANGUAGESERVERREMOTEAGENTENVIRONMENT_STATE_STARTING = 2;
+  ACTIVE = 3;
+  DEGRADED = 4;
+  STOPPING = 5;
+  STOPPED = 6;
+  LANGUAGESERVERREMOTEAGENTENVIRONMENT_STATE_FAILED = 7;
 }
 
 // origin: .exa.language_server_pb.ClientTrajectoryVerbosity
@@ -2172,6 +2445,15 @@ enum LintDiffType {
   LINT_DIFF_TYPE_UNCHANGED = 3;
 }
 
+// origin: .exa.cortex_pb.LoadedCustomizations.LoadedCustomization.Status
+enum LoadedcustomizationsLoadedcustomization_Status {
+  LOADEDCUSTOMIZATIONSLOADEDCUSTOMIZATION_STATUS_STATUS_UNSPECIFIED = 0;
+  STATUS_ENABLED = 1;
+  STATUS_DISABLED = 2;
+  STATUS_TRUNCATED = 3;
+  STATUS_ERROR = 4;
+}
+
 // origin: .exa.language_server_pb.LoginSessionMode
 enum LoginSessionMode {
   LOGIN_SESSION_MODE_UNSPECIFIED = 0;
@@ -2195,6 +2477,7 @@ enum MarketplaceSort {
   MARKETPLACE_SORT_UNSPECIFIED = 0;
   MARKETPLACE_SORT_MOST_INSTALLED = 1;
   MARKETPLACE_SORT_NAME = 2;
+  MARKETPLACE_SORT_NEWEST = 3;
 }
 
 // origin: .exa.language_server_pb.MatchSource
@@ -2318,8 +2601,16 @@ enum Modality {
   TEXT = 1;
   IMAGE = 2;
   VIDEO = 3;
-  AUDIO = 4;
+  MODALITY_AUDIO = 4;
   DOCUMENT = 5;
+}
+
+// origin: .exa.cortex_pb.PolicyGuardianCoverage.Mode
+enum Mode {
+  MODE_UNSPECIFIED = 0;
+  MODE_OFF = 1;
+  MODE_SHADOW = 2;
+  MODE_ENFORCE = 3;
 }
 
 // origin: .exa.codeium_common_pb.Model
@@ -4029,6 +4320,14 @@ enum ModelAlias {
   MODEL_ALIAS_RECOMMENDED = 8;
 }
 
+// origin: .google.internal.cloud.code.v1internal.ModelAvailabilityState
+enum ModelAvailabilityState {
+  MODEL_AVAILABILITY_STATE_UNSPECIFIED = 0;
+  MODEL_AVAILABILITY_STATE_OPERATIONAL = 1;
+  MODEL_AVAILABILITY_STATE_HIGH_TRAFFIC = 2;
+  MODEL_AVAILABILITY_STATE_CONGESTED = 3;
+}
+
 // origin: .exa.cortex_pb.ModelNativeToolType
 enum ModelNativeToolType {
   MODEL_NATIVE_TOOL_TYPE_UNSPECIFIED = 0;
@@ -4037,6 +4336,7 @@ enum ModelNativeToolType {
   MODEL_NATIVE_TOOL_TYPE_GOOGLE_IMAGE_SEARCH = 3;
   MODEL_NATIVE_TOOL_TYPE_GOOGLE_BROWSE = 4;
   MODEL_NATIVE_TOOL_TYPE_GOOGLE_CODE_EXECUTION = 5;
+  MODEL_NATIVE_TOOL_TYPE_GOOGLE_VIDEO_UNDERSTANDING = 6;
 }
 
 // origin: .exa.codeium_common_pb.ModelPricingType
@@ -4154,6 +4454,17 @@ enum PermissionScope {
   PERMISSION_SCOPE_PROJECT = 5;
 }
 
+// origin: .exa.cortex_pb.PermissionInteractionSpec.TriggerSource.Type
+enum PermissioninteractionspecTriggersource_Type {
+  PERMISSIONINTERACTIONSPECTRIGGERSOURCE_TYPE_TYPE_UNSPECIFIED = 0;
+  TYPE_EFFECTIVE_GRANT = 1;
+  TYPE_DEFAULT_GRANT = 2;
+  TYPE_CROSS_PROJECT_ISOLATION = 3;
+  TYPE_SECURE_MODE = 4;
+  TYPE_DEFAULT_FALLBACK = 5;
+  TYPE_FORCE_ASK_HOOK = 6;
+}
+
 // origin: .exa.cortex_pb.PermissionInteractionSpec.PersistSuggestionType
 enum PersistSuggestionType {
   PERSIST_SUGGESTION_TYPE_UNSPECIFIED = 0;
@@ -4182,6 +4493,14 @@ enum PluginAuthSignInMode {
   PLUGIN_AUTH_SIGN_IN_MODE_PASTE = 2;
 }
 
+// origin: .exa.language_server_pb.PluginPermissionGrantScope
+enum PluginPermissionGrantScope {
+  PLUGIN_PERMISSION_GRANT_SCOPE_UNSPECIFIED = 0;
+  PLUGIN_PERMISSION_GRANT_SCOPE_GLOBAL = 1;
+  PLUGIN_PERMISSION_GRANT_SCOPE_PROJECT = 2;
+  PLUGIN_PERMISSION_GRANT_SCOPE_DEFAULT = 3;
+}
+
 // origin: .jetbox_state_pb.PostOnboardingStepType
 enum PostOnboardingStepType {
   POST_ONBOARDING_STEP_TYPE_UNSPECIFIED = 0;
@@ -4201,11 +4520,10 @@ enum ProbeStatus {
   PROBE_STATUS_ERROR = 5;
 }
 
-// origin: .genai.VideoContent.Processing
+// origin: .genai.AudioContent.Processing
 enum Processing {
   PROCESSING_UNSPECIFIED = 0;
-  STATIC = 1;
-  AGENTIC = 2;
+  PROCESSING_STATIC = 1;
 }
 
 // origin: .jetbox_state_pb.ProductSkin
@@ -4267,6 +4585,12 @@ enum Protocol {
   PROTOCOL_CLIENT = 2;
 }
 
+// origin: .exa.language_server_pb.RemoteAgentEnvironment.Provider
+enum Provider {
+  PROVIDER_UNSPECIFIED = 0;
+  CAPSULE = 1;
+}
+
 // origin: .exa.codeium_common_pb.ProviderSource
 enum ProviderSource {
   PROVIDER_SOURCE_UNSPECIFIED = 0;
@@ -4279,6 +4603,23 @@ enum ProviderSource {
   PROVIDER_SOURCE_COMMAND_TERMINAL = 10;
   PROVIDER_SOURCE_TAB_JUMP = 11;
   PROVIDER_SOURCE_CASCADE = 12;
+}
+
+// origin: .google.internal.cloud.code.v1internal.QuotaSummaryBankedResetIneligibleReason
+enum QuotaSummaryBankedResetIneligibleReason {
+  QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_UNSPECIFIED = 0;
+  QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_USAGE_BELOW_THRESHOLD = 1;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionLiveness.FailureInfo.Reason
+enum Reason {
+  REASON_UNSPECIFIED = 0;
+  MODEL_QUOTA_EXHAUSTED = 1;
+  MODEL_RATE_LIMITED = 2;
+  MODEL_UNAVAILABLE = 3;
+  TURN_BUDGET_EXCEEDED = 4;
+  TURN_TIMEOUT = 5;
+  MODEL_NOT_FOUND = 6;
 }
 
 // origin: .exa.cortex_pb.RecordingGenerationStatus
@@ -4302,21 +4643,42 @@ enum RefreshCustomizationType {
   REFRESH_CUSTOMIZATION_TYPE_FLOW = 8;
 }
 
-// origin: .exa.code_edit.code_edit_pb.RelevanceReason
-enum RelevanceReason {
-  RELEVANCE_REASON_UNSPECIFIED = 0;
-  RELEVANCE_REASON_SAME_COMMIT_OLD = 1;
-  RELEVANCE_REASON_SAME_COMMIT_NEW = 2;
-  RELEVANCE_REASON_REF_IN_DELETION = 3;
-  RELEVANCE_REASON_REF_IN_INSERTION = 4;
-  RELEVANCE_REASON_NOT_RELEVANT = 99;
-}
-
 // origin: .exa.codeium_common_pb.RememberLastModelSelection
 enum RememberLastModelSelection {
   REMEMBER_LAST_MODEL_SELECTION_UNSPECIFIED = 0;
   REMEMBER_LAST_MODEL_SELECTION_ENABLED = 1;
   REMEMBER_LAST_MODEL_SELECTION_DISABLED = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentBrainStyle
+enum RemoteAgentBrainStyle {
+  REMOTE_AGENT_BRAIN_STYLE_UNSPECIFIED = 0;
+  REMOTE_AGENT_BRAIN_STYLE_ONESWARM = 1;
+  REMOTE_AGENT_BRAIN_STYLE_DISPATCHER = 2;
+  REMOTE_AGENT_BRAIN_STYLE_OTTO = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentConnectorMode
+enum RemoteAgentConnectorMode {
+  REMOTE_AGENT_CONNECTOR_MODE_UNSPECIFIED = 0;
+  REMOTE_AGENT_CONNECTOR_MODE_READ_WRITE = 1;
+  REMOTE_AGENT_CONNECTOR_MODE_READ_ONLY = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentMemoryMode
+enum RemoteAgentMemoryMode {
+  REMOTE_AGENT_MEMORY_MODE_UNSPECIFIED = 0;
+  REMOTE_AGENT_MEMORY_MODE_OFF = 1;
+  REMOTE_AGENT_MEMORY_MODE_ON = 2;
+  REMOTE_AGENT_MEMORY_MODE_PER_KEY = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentPeerCoordinationPolicy
+enum RemoteAgentPeerCoordinationPolicy {
+  REMOTE_AGENT_PEER_COORDINATION_POLICY_UNSPECIFIED = 0;
+  REMOTE_AGENT_PEER_COORDINATION_POLICY_OFF = 1;
+  REMOTE_AGENT_PEER_COORDINATION_POLICY_READ_ONLY = 2;
+  REMOTE_AGENT_PEER_COORDINATION_POLICY_READ_WRITE = 3;
 }
 
 // origin: .exa.remote_agent_proxy_pb.PluginConnection.State
@@ -4332,6 +4694,47 @@ enum RemoteAgentProxy_ModelTier {
   REMOTEAGENTPROXY_MODELTIER_MODEL_TIER_FLASH_LITE = 1;
   REMOTEAGENTPROXY_MODELTIER_MODEL_TIER_FLASH = 2;
   REMOTEAGENTPROXY_MODELTIER_MODEL_TIER_PRO = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentRole
+enum RemoteAgentRole {
+  REMOTE_AGENT_ROLE_UNSPECIFIED = 0;
+  REMOTE_AGENT_ROLE_TEAM = 1;
+  REMOTE_AGENT_ROLE_ADMIN = 2;
+  REMOTE_AGENT_ROLE_CONTROLLER = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentScope
+enum RemoteAgentScope {
+  REMOTE_AGENT_SCOPE_UNSPECIFIED = 0;
+  REMOTE_AGENT_SCOPE_PERSONAL = 1;
+  REMOTE_AGENT_SCOPE_SHARED = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentSessionKey
+enum RemoteAgentSessionKey {
+  REMOTE_AGENT_SESSION_KEY_UNSPECIFIED = 0;
+  REMOTE_AGENT_SESSION_KEY_THREAD = 1;
+  REMOTE_AGENT_SESSION_KEY_INCIDENT = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentStatus
+enum RemoteAgentStatus {
+  REMOTE_AGENT_STATUS_UNSPECIFIED = 0;
+  REMOTE_AGENT_STATUS_PROVISIONING = 1;
+  REMOTE_AGENT_STATUS_ACTIVE = 2;
+  REMOTE_AGENT_STATUS_STOPPED = 3;
+  REMOTE_AGENT_STATUS_FAILED = 4;
+  REMOTE_AGENT_STATUS_UPDATING = 5;
+  REMOTE_AGENT_STATUS_DISABLED = 6;
+}
+
+// origin: .exa.language_server_pb.RemoteIdentityType
+enum RemoteIdentityType {
+  REMOTE_IDENTITY_TYPE_UNSPECIFIED = 0;
+  REMOTE_IDENTITY_TYPE_SELF = 1;
+  REMOTE_IDENTITY_TYPE_CORP_AGENT = 2;
+  REMOTE_IDENTITY_TYPE_GROUP_AGENT = 3;
 }
 
 // origin: .exa.cortex_pb.RenderLocation
@@ -4458,6 +4861,14 @@ enum SensitivityLevel {
   SENSITIVITY_LEVEL_STANDARD = 1;
   SENSITIVITY_LEVEL_REDACTED = 2;
   SENSITIVITY_LEVEL_RESTRICTED = 3;
+}
+
+// origin: .exa.cortex_pb.PolicyGuardianConfig.SensitivityTrackingMode
+enum SensitivityTrackingMode {
+  SENSITIVITY_TRACKING_UNSPECIFIED = 0;
+  SENSITIVITY_TRACKING_OFF = 1;
+  SENSITIVITY_TRACKING_LOG = 2;
+  SENSITIVITY_TRACKING_ENFORCE = 3;
 }
 
 // origin: .exa.cortex_pb.SetUpCloudSqlErrorCode
@@ -4587,6 +4998,20 @@ enum SidecarUIEntrypoint {
   SIDECAR_UI_ENTRYPOINT_SIDEBAR = 3;
 }
 
+// origin: .exa.cortex_pb.SidecarUITitleBarStyle
+enum SidecarUITitleBarStyle {
+  SIDECAR_UI_TITLE_BAR_STYLE_UNSPECIFIED = 0;
+  SIDECAR_UI_TITLE_BAR_STYLE_HIDDEN = 1;
+}
+
+// origin: .exa.cortex_pb.PolicyGuardianConfig.SkillScanMode
+enum SkillScanMode {
+  SKILL_SCAN_MODE_UNSPECIFIED = 0;
+  SKILL_SCAN_MODE_WARN = 1;
+  SKILL_SCAN_MODE_AUDIT = 2;
+  SKILL_SCAN_MODE_BLOCK = 3;
+}
+
 // origin: .exa.codeium_common_pb.SlashCommandType
 enum SlashCommandType {
   SLASH_COMMAND_TYPE_UNSPECIFIED = 0;
@@ -4609,13 +5034,13 @@ enum StateEnum {
   STATE_IN_PROGRESS = 2;
 }
 
-// origin: .exa.cortex_pb.LoadedCustomizations.LoadedCustomization.Status
+// origin: .exa.language_server_pb.RemoteControlLocation.Status
 enum StatusEnum {
   STATUSENUM_STATUS_UNSPECIFIED = 0;
-  STATUS_ENABLED = 1;
-  STATUS_DISABLED = 2;
-  STATUS_TRUNCATED = 3;
-  STATUS_ERROR = 4;
+  STATUS_CONNECTED = 1;
+  STATUS_CONNECTING = 2;
+  STATUS_DISCONNECTED = 3;
+  STATUS_NOT_RESPONDING = 4;
 }
 
 // origin: .exa.codeium_common_pb.StatusLevel
@@ -4855,6 +5280,32 @@ enum TriggerCategory {
   TRIGGER_CATEGORY_EVENT = 2;
 }
 
+// origin: .exa.remote_agent_proxy_pb.TriggerConversationMode
+enum TriggerConversationMode {
+  TRIGGER_CONVERSATION_MODE_UNSPECIFIED = 0;
+  TRIGGER_CONVERSATION_MODE_PER_ENTITY = 1;
+  TRIGGER_CONVERSATION_MODE_STATIC_SESSION = 2;
+  TRIGGER_CONVERSATION_MODE_NEW_PER_EVENT = 3;
+}
+
+// origin: .exa.remote_agent_proxy_pb.TriggerDeliveryPath
+enum TriggerDeliveryPath {
+  TRIGGER_DELIVERY_PATH_UNSPECIFIED = 0;
+  TRIGGER_DELIVERY_PATH_RAP_DIRECT = 1;
+  TRIGGER_DELIVERY_PATH_RAP_CRON = 2;
+  TRIGGER_DELIVERY_PATH_CAPSULE_WATCHER = 3;
+  TRIGGER_DELIVERY_PATH_AGENCY = 4;
+}
+
+// origin: .exa.remote_agent_proxy_pb.TriggerInFlightPolicy
+enum TriggerInFlightPolicy {
+  TRIGGER_IN_FLIGHT_POLICY_UNSPECIFIED = 0;
+  TRIGGER_IN_FLIGHT_POLICY_STEER = 1;
+  TRIGGER_IN_FLIGHT_POLICY_QUEUE = 2;
+  TRIGGER_IN_FLIGHT_POLICY_CANCEL_TURN = 3;
+  TRIGGER_IN_FLIGHT_POLICY_SKIP = 4;
+}
+
 // origin: .exa.remote_agent_proxy_pb.TriggerState
 enum TriggerState {
   TRIGGER_STATE_UNSPECIFIED = 0;
@@ -4865,6 +5316,13 @@ enum TriggerState {
   TRIGGER_STATE_ERROR = 5;
 }
 
+// origin: .exa.remote_agent_proxy_pb.TriggerWatchMode
+enum TriggerWatchMode {
+  TRIGGER_WATCH_MODE_UNSPECIFIED = 0;
+  TRIGGER_WATCH_MODE_PERSISTENT = 1;
+  TRIGGER_WATCH_MODE_ONE_SHOT = 2;
+}
+
 // origin: .exa.cortex_pb.TruncationReason
 enum TruncationReason {
   TRUNCATION_REASON_UNSPECIFIED = 0;
@@ -4872,15 +5330,13 @@ enum TruncationReason {
   TRUNCATION_REASON_MAX_TOKEN_LIMIT = 2;
 }
 
-// origin: .exa.cortex_pb.PermissionInteractionSpec.TriggerSource.Type
+// origin: .exa.language_server_pb.AgentFileEntry.Type
 enum Type {
   TYPE_UNSPECIFIED = 0;
-  TYPE_EFFECTIVE_GRANT = 1;
-  TYPE_DEFAULT_GRANT = 2;
-  TYPE_CROSS_PROJECT_ISOLATION = 3;
-  TYPE_SECURE_MODE = 4;
-  TYPE_DEFAULT_FALLBACK = 5;
-  TYPE_FORCE_ASK_HOOK = 6;
+  TYPE_FILE = 1;
+  TYPE_DIRECTORY = 2;
+  TYPE_SYMLINK = 3;
+  TYPE_OTHER = 4;
 }
 
 // origin: .exa.diff_action_pb.UnifiedDiffLineType
@@ -4961,11 +5417,28 @@ enum VideoContentLayer {
   VIDEO_CONTENT_LAYER_TRANSCRIPT = 3;
 }
 
+// origin: .genai.VideoContent.StaticMediaProcessing.ContentLayer
+enum VideocontentStaticmediaprocessing_ContentLayer {
+  VIDEOCONTENTSTATICMEDIAPROCESSING_CONTENTLAYER_CONTENT_LAYER_UNSPECIFIED = 0;
+  FRAMES = 1;
+  VIDEOCONTENTSTATICMEDIAPROCESSING_CONTENTLAYER_AUDIO = 2;
+  TRANSCRIPT = 3;
+}
+
 // origin: .google.internal.cloud.code.v1internal.BuildWithGooglePlugin.Visibility
 enum Visibility {
   VISIBILITY_UNSPECIFIED = 0;
   PUBLIC = 1;
   GOOGLE_INTERNAL = 2;
+}
+
+// origin: .exa.language_server_pb.WatchAgentRemoteSessionTopic
+enum WatchAgentRemoteSessionTopic {
+  WATCH_AGENT_REMOTE_SESSION_TOPIC_UNSPECIFIED = 0;
+  WATCH_AGENT_REMOTE_SESSION_TOPIC_SESSIONS = 1;
+  WATCH_AGENT_REMOTE_SESSION_TOPIC_SESSION_MESSAGES = 2;
+  WATCH_AGENT_REMOTE_SESSION_TOPIC_COORDINATION = 3;
+  WATCH_AGENT_REMOTE_SESSION_TOPIC_CONVERSATIONS = 4;
 }
 
 // origin: .exa.browser_pb.WindowState
@@ -5016,16 +5489,6 @@ message AIComment {
   SideEnum side = 2;
   int32 line_number = 3;
   string comment = 4;
-}
-
-// origin: .exa.language_server_pb.AcceptTermsOfServiceRequest
-message AcceptTermsOfServiceRequest {
-  Metadata metadata = 1;
-  string version = 2;
-}
-
-// origin: .exa.language_server_pb.AcceptTermsOfServiceResponse
-message AcceptTermsOfServiceResponse {
 }
 
 // origin: .exa.cortex_pb.AccumulatedItem
@@ -5184,16 +5647,6 @@ message AddEnvironmentToProjectRequest {
 message AddEnvironmentToProjectResponse {
 }
 
-// origin: .exa.language_server_pb.AddToBrowserWhitelistRequest
-message AddToBrowserWhitelistRequest {
-  string hostname = 1;
-  repeated string hostnames = 2;
-}
-
-// origin: .exa.language_server_pb.AddToBrowserWhitelistResponse
-message AddToBrowserWhitelistResponse {
-}
-
 // origin: .exa.language_server_pb.AddTrackedWorkspaceRequest
 message AddTrackedWorkspaceRequest {
   string workspace = 1;
@@ -5246,12 +5699,70 @@ message AgentConfigResolution {
   ContribVariantMetadata contrib_variant_metadata = 3;
 }
 
+// origin: .exa.language_server_pb.AgentConnectorTrigger
+message AgentConnectorTrigger {
+  string trigger_id = 1;
+  string surface = 2;
+  bool admin_paused = 3;
+}
+
 // origin: .exa.language_server_pb.FetchAdminControlsResponse.AgentControls
 message AgentControls {
   bool sandbox_mode_enabled = 1;
   FileAccessPolicy outside_workspace_file_access_policy = 2;
   TerminalCommandAutoExecutionPolicy terminal_command_auto_execution_policy = 3;
   bool permission_preset_locked = 4;
+  AgentPermissionPreset max_permission_preset = 5;
+}
+
+// origin: .exa.language_server_pb.AgentConversation
+message AgentConversation {
+  string conversation_id = 1;
+  repeated string session_keys = 2;
+  int64 create_time_micros = 3;
+  int64 update_time_micros = 4;
+  repeated AgentConversationSession sessions = 6;
+  string parent_conversation_id = 7;
+  string root_conversation_id = 8;
+  string subagent_role = 9;
+  string subagent_type = 10;
+}
+
+// origin: .exa.language_server_pb.AgentConversationSession
+message AgentConversationSession {
+  string session_key = 1;
+  string source_uri = 2;
+}
+
+// origin: .exa.language_server_pb.AgentCoordinationMention
+message AgentCoordinationMention {
+  string session_key = 1;
+  LanguageServerAgentcoordinationmention_State state = 2;
+  string reason = 3;
+  string acked_by = 4;
+  Timestamp update_time = 5;
+}
+
+// origin: .exa.language_server_pb.AgentCoordinationMessage
+message AgentCoordinationMessage {
+  string message_id = 1;
+  string session_key = 2;
+  string envelope = 3;
+  string reply_to = 4;
+  string thread_id = 5;
+  string body = 6;
+  Timestamp create_time = 7;
+  repeated AgentCoordinationMention mentions = 8;
+  AgentCoordinationThreadSummary thread = 9;
+  string corr = 10;
+  string sender_agent_id = 11;
+}
+
+// origin: .exa.language_server_pb.AgentCoordinationThreadSummary
+message AgentCoordinationThreadSummary {
+  int64 reply_count = 1;
+  Timestamp last_reply_time = 2;
+  repeated string replier_session_keys = 3;
 }
 
 // origin: .exa.cortex_pb.AgentCustomization
@@ -5268,6 +5779,15 @@ message AgentDiscoveryConfig {
   repeated string builtin_agent_names = 2;
   repeated AgentScriptItem agents = 3;
   repeated CustomizationPath agents_paths = 4;
+}
+
+// origin: .exa.language_server_pb.AgentFileEntry
+message AgentFileEntry {
+  string name = 1;
+  string path = 2;
+  Type type = 3;
+  int64 size_bytes = 4;
+  Timestamp update_time = 5;
 }
 
 // origin: .exa.language_server_pb.AgentInstance
@@ -5367,6 +5887,130 @@ message AgentRef {
   string conversation_id = 1;
   string title = 2;
   string subtitle = 3;
+  string log_uri = 4;
+  repeated string workspace_uris = 5;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSession
+message AgentRemoteSession {
+  string session_id = 1;
+  string agent_id = 2;
+  string session_key = 3;
+  string title = 4;
+  Timestamp create_time = 5;
+  Timestamp last_message_time = 6;
+  bool direct = 7;
+  AgentRemoteSessionVisibility visibility = 8;
+  Timestamp close_time = 9;
+  int64 message_count = 10;
+  string last_message_preview = 11;
+  AgentRemoteSessionAuthor last_message_author = 12;
+  repeated string linked_refs = 13;
+  AgentRemoteSessionViewerState viewer_state = 14;
+  bool closed = 15;
+  bool flat = 16;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCard
+message AgentRemoteSessionCard {
+  string id = 1;
+  AgentRemoteSessionCardKind kind = 2;
+  string title = 3;
+  string context = 4;
+  repeated AgentRemoteSessionCardDetail details = 5;
+  repeated AgentRemoteSessionCardOption options = 6;
+  AgentRemoteSessionConnectorRequest connector_request = 7;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCardAnswer
+message AgentRemoteSessionCardAnswer {
+  string card_id = 1;
+  string option_id = 2;
+  Dismissed dismissed = 3;
+  Freeform freeform = 4;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCardDetail
+message AgentRemoteSessionCardDetail {
+  string label = 1;
+  string value = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCardOption
+message AgentRemoteSessionCardOption {
+  string id = 1;
+  string label = 2;
+  string description = 3;
+  bool recommended = 4;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionConnectorRequest
+message AgentRemoteSessionConnectorRequest {
+  string surface = 1;
+  repeated string event_sources = 2;
+  string approve_option_id = 3;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionLiveness
+message AgentRemoteSessionLiveness {
+  LanguageServerAgentremotesessionliveness_State state = 1;
+  Timestamp last_activity_time = 2;
+  string conversation_id = 3;
+  string error_message = 4;
+  string error_details = 5;
+  FailureInfo failure_info = 6;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionMessage
+message AgentRemoteSessionMessage {
+  string message_id = 1;
+  AgentRemoteSessionAuthor author = 2;
+  string author_conversation_id = 3;
+  string body = 4;
+  Timestamp create_time = 5;
+  string author_username = 6;
+  string reply_to_message_id = 7;
+  string thread_id = 8;
+  int32 reply_count = 9;
+  bool quiet = 10;
+  AgentRemoteSessionCard card = 11;
+  repeated string suggestions = 12;
+  AgentRemoteSessionCardAnswer card_answer = 13;
+  repeated AgentRemoteSessionMessageReaction reactions = 14;
+  AgentRemoteSessionDeliveryState delivery_state = 15;
+  string delivery_error = 16;
+  string author_display_name = 17;
+  string author_avatar_uri = 18;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionMessageDeliveryUpdate
+message AgentRemoteSessionMessageDeliveryUpdate {
+  string message_id = 1;
+  AgentRemoteSessionDeliveryState delivery_state = 2;
+  string delivery_error = 3;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionMessageReaction
+message AgentRemoteSessionMessageReaction {
+  string emoji = 1;
+  int32 count = 2;
+  bool caller_reacted = 3;
+  bool agent_reacted = 4;
+  repeated string reactor_usernames = 5;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionMessageReactionUpdate
+message AgentRemoteSessionMessageReactionUpdate {
+  string message_id = 1;
+  repeated AgentRemoteSessionMessageReaction reactions = 2;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionViewerState
+message AgentRemoteSessionViewerState {
+  bool starred = 1;
+  AgentRemoteSessionSubscriptionPreference subscription_preference = 2;
+  Timestamp last_read_time = 3;
+  bool unread = 4;
 }
 
 // origin: .exa.cortex_pb.AgentScriptCommandSpec
@@ -5457,6 +6101,22 @@ message AgentTeamTask {
   string task_file_uri = 3;
 }
 
+// origin: .genai.AgentToolCallStep
+message AgentToolCallStep {
+  InvokeSubagentCall invoke_subagent = 1;
+  SendMessageCall send_message = 2;
+  ManageSubagentsCall manage_subagents = 3;
+  DefineSubagentCall define_subagent = 4;
+}
+
+// origin: .genai.AgentToolResultStep
+message AgentToolResultStep {
+  InvokeSubagentResult invoke_subagent = 1;
+  SendMessageResult send_message = 2;
+  ManageSubagentsResult manage_subagents = 3;
+  DefineSubagentResult define_subagent = 4;
+}
+
 // origin: .exa.cortex_pb.AgenticModeConfig
 message AgenticModeConfig {
   map<string, int32> inject_artifact_reminder_threshold_map = 1;
@@ -5539,6 +6199,7 @@ message AntigravityBrowserToolConfig {
   bool enable_browser_subagent_auto_invoke = 31;
   string browser_subagent_webview_model = 32;
   BrowserRecordingConfig recording_config = 33;
+  bool enable_eval_browser_use = 34;
 }
 
 // origin: .exa.codeium_common_pb.AntigravityDeployment
@@ -5570,6 +6231,29 @@ message Any {
   bytes value = 2;
 }
 
+// origin: .exa.language_server_pb.AppendAgentRemoteSessionMessageRequest
+message AppendAgentRemoteSessionMessageRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  string body = 4;
+  string request_id = 5;
+  string reply_to_message_id = 6;
+  string thread_id = 7;
+  bool quiet = 8;
+  AgentRemoteSessionCardAnswer card_answer = 9;
+  string retry_message_id = 10;
+  bool cancel_running_turn = 11;
+}
+
+// origin: .exa.language_server_pb.AppendAgentRemoteSessionMessageResponse
+message AppendAgentRemoteSessionMessageResponse {
+  AgentRemoteSessionMessage message = 1;
+  AgentRemoteSessionDeliveryState delivery_state = 2;
+  string delivery_error = 3;
+  string conversation_id = 4;
+}
+
 // origin: .exa.language_server_pb.ApplyUpdateRequest
 message ApplyUpdateRequest {
 }
@@ -5599,6 +6283,13 @@ message ApprovalInteractionSpec {
 message ArchiveSource {
   string url = 1;
   string sha256 = 2;
+}
+
+// origin: .exa.cortex_pb.PolicyGuardianCoverage.Area
+message Area {
+  Mode guardian = 1;
+  Mode proctor = 2;
+  Combine combine = 3;
 }
 
 // origin: .exa.cortex_pb.CortexStepExecuteNotebook.Args
@@ -5741,6 +6432,9 @@ message AudioContent {
   int32 channels = 7;
   int32 sample_rate = 8;
   string mime_type_string = 11;
+  string name = 16;
+  Processing processing_type = 17;
+  MediaProcessing processing_config = 18;
 }
 
 // origin: .exa.language_server_pb.AudioStreamComplete
@@ -5750,6 +6444,12 @@ message AudioStreamComplete {
 // origin: .exa.language_server_pb.AudioStreamReady
 message AudioStreamReady {
   string session_id = 1;
+}
+
+// origin: .exa.language_server_pb.AudioTranscriptionContext
+message AudioTranscriptionContext {
+  string target = 1;
+  string text = 2;
 }
 
 // origin: .exa.language_server_pb.AuthLogoutRequest
@@ -6085,6 +6785,7 @@ message BuildWithGooglePlugin {
   map<string, string> version_shas = 4;
   CloudCode_Google3Source google3 = 5;
   Visibility visibility = 6;
+  string catalog_id = 7;
 }
 
 // origin: .exa.cortex_pb.BuiltinAgentConfig
@@ -6301,6 +7002,7 @@ message CascadeExecutorConfig {
   bool disable_message_wake_after_execution_error = 25;
   bool cortex_snapshot_recording = 26;
   bool skip_error_step_on_thinking_only = 27;
+  int32 background_task_idle_nudge_seconds = 28;
 }
 
 // origin: .exa.cortex_pb.CascadeMcpInteraction
@@ -6320,6 +7022,7 @@ message CascadeModelConfigData {
   repeated ClientModelConfig battle_mode_model_configs = 4;
   repeated ClientModelSort battle_mode_model_sorts = 5;
   string error_message = 6;
+  map<string, ModelVariantList> grouped_models = 7;
 }
 
 // origin: .exa.codeium_common_pb.CascadeNUXConfig
@@ -6398,6 +7101,7 @@ message CascadePlannerConfig {
   int32 customization_token_budget = 58;
   int32 rules_token_budget = 59;
   PlanExecuteConfig plan_execute_config = 60;
+  string response_language = 61;
 }
 
 // origin: .exa.cascade_plugins_pb.CascadePluginCommand
@@ -6572,6 +7276,7 @@ message CascadeTrajectorySummary {
   uint32 background_task_count = 29;
   bool has_running_subagents = 30;
   repeated string code_review_ids = 31;
+  uint32 open_card_count = 32;
 }
 
 // origin: .exa.cortex_pb.CascadeUserInteraction
@@ -6598,6 +7303,14 @@ message CascadeUserInteraction {
   ApprovalInteraction approval_interaction = 23;
   bool timed_out = 24;
   RemoteControlDetails remote_control_details = 25;
+}
+
+// origin: .exa.language_server_pb.CatalogPluginMcpServer
+message CatalogPluginMcpServer {
+  string plugin = 1;
+  string server_name = 2;
+  string remote_plugin_id = 3;
+  bool kept_on_server = 4;
 }
 
 // origin: .exa.codeium_common_pb.CciWithSubrange
@@ -6688,12 +7401,6 @@ message CharacterDiffChange {
   DiffChangeType type = 2;
 }
 
-// origin: .exa.chat_pb.ChatExperimentStatus
-message ChatExperimentStatus {
-  ExperimentKey experiment_key = 1;
-  bool enabled = 2;
-}
-
 // origin: .exa.chat_pb.ChatMessagePrompt
 message ChatMessagePrompt {
   string message_id = 1;
@@ -6720,6 +7427,7 @@ message ChatMessagePrompt {
   Struct prompt_struct = 25;
   repeated int32 merged_step_idxs = 26;
   bool telemetry_redacted = 27;
+  repeated Genai_Step steps = 28;
 }
 
 // origin: .exa.cortex_pb.ChatModelMetadata
@@ -6762,31 +7470,6 @@ message ChatStartMetadata {
   ContextWindowMetadata context_window_metadata = 10;
 }
 
-// origin: .exa.codeium_common_pb.ChatStats
-message ChatStats {
-  uint64 chats_sent = 1;
-  uint64 chats_received = 2;
-  uint64 chats_accepted = 3;
-  uint64 chats_inserted_at_cursor = 4;
-  uint64 chats_applied = 5;
-  uint64 chat_loc_used = 6;
-  uint64 chat_code_blocks_used = 7;
-  uint64 function_explain_count = 8;
-  uint64 function_docstring_count = 9;
-  uint64 function_refactor_count = 10;
-  uint64 code_block_explain_count = 11;
-  uint64 code_block_refactor_count = 12;
-  uint64 problem_explain_count = 13;
-  uint64 function_unit_tests_count = 14;
-  uint32 active_developer_days = 15;
-}
-
-// origin: .exa.codeium_common_pb.ChatStatsByModelEntry
-message ChatStatsByModelEntry {
-  Model model_id = 1;
-  ChatStats chat_stats = 2;
-}
-
 // origin: .exa.codeium_common_pb.ChatToolCall
 message ChatToolCall {
   string id = 1;
@@ -6822,6 +7505,7 @@ message ChatToolDefinition {
 
 // origin: .exa.language_server_pb.CheckDevToolsActivePortRequest
 message CheckDevToolsActivePortRequest {
+  string cascade_id = 1;
 }
 
 // origin: .exa.language_server_pb.CheckDevToolsActivePortResponse
@@ -6896,6 +7580,7 @@ message CheckpointConfig {
   bool use_model_reported_token_count = 35;
   string context_window = 36;
   int32 max_user_request_media_tokens = 37;
+  StepCompactionConfig step_compaction_config = 38;
 }
 
 // origin: .exa.codeium_common_pb.Citation
@@ -6907,6 +7592,12 @@ message Citation {
   string license = 5;
 }
 
+// origin: .exa.cortex_pb.CitationConfig
+message CitationConfig {
+  bool enabled = 1;
+  repeated string path_prefixes = 2;
+}
+
 // origin: .exa.language_server_pb.StartCascadeRequest.CitcWorkspaceDetails
 message CitcWorkspaceDetails {
   string username = 1;
@@ -6914,9 +7605,25 @@ message CitcWorkspaceDetails {
   int64 citc_id = 3;
 }
 
+// origin: .exa.language_server_pb.ClaimBankedQuotaResetRequest
+message ClaimBankedQuotaResetRequest {
+  string reset_id = 1;
+  string request_id = 2;
+}
+
+// origin: .exa.language_server_pb.ClaimBankedQuotaResetResponse
+message ClaimBankedQuotaResetResponse {
+  CloudCode_ClaimBankedQuotaResetResponse response = 1;
+}
+
 // origin: .exa.project_pb.SecurityPluginSettings.Cli
 message Cli {
   bool enabled = 1;
+}
+
+// origin: .exa.codeium_common_pb.CliSettings
+message CliSettings {
+  CliAgentMode agent_mode = 1;
 }
 
 // origin: .exa.cortex_pb.ClickBrowserPixelToolConfig
@@ -6960,6 +7667,7 @@ message ClientModelConfig {
   string model_url = 20;
   string model_id = 21;
   repeated ContextWindowOption context_window_options = 22;
+  IconDetails icon_details = 23;
 }
 
 // origin: .exa.codeium_common_pb.ClientModelGroup
@@ -6972,6 +7680,17 @@ message ClientModelGroup {
 message ClientModelSort {
   string name = 1;
   repeated ClientModelGroup groups = 2;
+}
+
+// origin: .exa.language_server_pb.CloneGitHubRepoRequest
+message CloneGitHubRepoRequest {
+  string repo_slug = 1;
+  string parent_dir_uri = 2;
+}
+
+// origin: .exa.language_server_pb.CloneGitHubRepoResponse
+message CloneGitHubRepoResponse {
+  string folder_uri = 1;
 }
 
 // origin: .exa.cortex_pb.CloneStrategy
@@ -6990,6 +7709,11 @@ message CloseTerminalRequest {
 message CloseTerminalResponse {
 }
 
+// origin: .google.internal.cloud.code.v1internal.ClaimBankedQuotaResetResponse
+message CloudCode_ClaimBankedQuotaResetResponse {
+  CloudCode_RetrieveUserQuotaSummaryResponse quota_summary = 1;
+}
+
 // origin: .google.internal.cloud.code.v1internal.ExperimentValue
 message CloudCode_ExperimentValue {
   bool bool_value = 1;
@@ -7001,6 +7725,13 @@ message CloudCode_ExperimentValue {
 // origin: .google.internal.cloud.code.v1internal.Google3Source
 message CloudCode_Google3Source {
   string depot_path = 1;
+}
+
+// origin: .google.internal.cloud.code.v1internal.ModelVariantList
+message CloudCode_ModelVariantList {
+  string display_name = 1;
+  repeated CloudCode_SupportedThinkingLevel supported_thinking_levels = 2;
+  string default_thinking_suffix = 3;
 }
 
 // origin: .google.internal.cloud.code.v1internal.QuotaInfo
@@ -7019,6 +7750,14 @@ message CloudCode_RetrieveUserQuotaSummaryResponse {
   repeated QuotaSummaryBucket buckets = 1;
   repeated QuotaSummaryGroup groups = 2;
   string description = 3;
+  map<string, QuotaSummaryModelAvailability> model_availabilities = 4;
+  repeated QuotaSummaryBankedReset banked_resets = 5;
+}
+
+// origin: .google.internal.cloud.code.v1internal.SupportedThinkingLevel
+message CloudCode_SupportedThinkingLevel {
+  string thinking_suffix = 1;
+  string thinking_display_name = 2;
 }
 
 // origin: .google.internal.cloud.code.v1internal.UserSettings
@@ -7026,6 +7765,8 @@ message CloudCode_UserSettings {
   bool telemetry_enabled = 1;
   bool user_data_collection_force_disabled = 2;
   bool marketing_emails_enabled = 3;
+  bool consumer_terms_accepted = 4;
+  bool gcp_terms_accepted = 5;
 }
 
 // origin: .exa.language_server_pb.StartCascadeRequest.CloudOptions
@@ -7033,7 +7774,6 @@ message CloudOptions {
   EnvironmentType environment_type = 1;
   string capsule_id = 2;
   string execution_identity = 3;
-  bool force_third_party_routing = 4;
 }
 
 // origin: .exa.cortex_pb.CodeAcknowledgementConverterConfig
@@ -7057,18 +7797,6 @@ message CodeAcknowledgementRequestInfo {
   string post_code_actions_state = 4;
 }
 
-// origin: .exa.code_edit.code_edit_pb.CodeChangeWithContext
-message CodeChangeWithContext {
-  GitRepoInfo repository = 1;
-  repeated FileChange file_changes = 2;
-  string intent = 3;
-  GitCommit git_commit = 4;
-  IndexStats index_stats = 5;
-  repeated CodeContextItem unrelated_ccis = 6;
-  repeated Intent synthetic_intents = 8;
-  repeated FileChange test_file_changes = 9;
-}
-
 // origin: .exa.codeium_common_pb.CodeContextItem
 message CodeContextItem {
   string absolute_path_migrate_me_to_uri = 1;
@@ -7085,15 +7813,6 @@ message CodeContextItem {
   GitRepoInfo repo_info = 14;
   bytes file_content_hash = 15;
   string absolute_uri = 16;
-}
-
-// origin: .exa.code_edit.code_edit_pb.CodeContextItemChange
-message CodeContextItemChange {
-  CodeContextItem start_cci = 1;
-  CodeContextItem end_cci = 2;
-  repeated RelevantCodeContext relevant_code_contexts = 3;
-  map<string, string> description_by_type = 4;
-  repeated IntentRelevance intent_relevance = 5;
 }
 
 // origin: .exa.context_module_pb.CodeContextProviderMetadata
@@ -7134,6 +7853,7 @@ message CodeExecutionCallContent {
 // origin: .genai.CodeExecutionCallStep
 message CodeExecutionCallStep {
   CodeExecutionCallStepArguments arguments = 1;
+  string working_directory = 2;
 }
 
 // origin: .genai.CodeExecutionCallStep.CodeExecutionCallStepArguments
@@ -7355,13 +8075,17 @@ message CommitMessageData {
   string repo_root = 1;
   string commit_message_summary = 2;
   string commit_message_description = 3;
-  repeated string changed_files_migrate_me_to_uri = 4;
   repeated string changed_file_uris = 5;
 }
 
 // origin: .exa.jetski_cortex_pb.CompactionInfo
 message CompactionInfo {
   repeated int32 compacted_at_step_indices = 1;
+}
+
+// origin: .genai.CompactionStep
+message CompactionStep {
+  bytes signature = 1;
 }
 
 // origin: .exa.language_server_pb.CompleteMcpOAuthRequest
@@ -7378,18 +8102,6 @@ message CompleteMcpOAuthResponse {
 message CompletedInteraction {
   RequestedInteraction request = 1;
   CascadeUserInteraction response = 2;
-}
-
-// origin: .exa.codeium_common_pb.CompletionByDateEntry
-message CompletionByDateEntry {
-  Timestamp timestamp = 1;
-  CompletionStatistics completion_statistics = 2;
-}
-
-// origin: .exa.codeium_common_pb.CompletionByLanguageEntry
-message CompletionByLanguageEntry {
-  Language language = 1;
-  CompletionStatistics completion_statistics = 2;
 }
 
 // origin: .exa.codeium_common_pb.CompletionConfiguration
@@ -7413,17 +8125,6 @@ message CompletionConfiguration {
   bool disable_parallel_tool_calls = 17;
   bool disable_safety_filtering = 18;
   int32 thinking_level = 19;
-}
-
-// origin: .exa.codeium_common_pb.CompletionStatistics
-message CompletionStatistics {
-  uint32 num_acceptances = 1;
-  uint32 num_rejections = 2;
-  uint32 num_lines_accepted = 3;
-  uint32 num_bytes_accepted = 4;
-  uint32 num_users = 5;
-  uint32 active_developer_days = 6;
-  uint32 active_developer_hours = 7;
 }
 
 // origin: .exa.codeium_common_pb.CompletionsRequest
@@ -7468,6 +8169,18 @@ message ConfigOverrides {
   RemoteAgentProxy_ModelTier model_tier = 2;
   bool autonomous = 3;
   AgentPermissionPreset permission_preset = 4;
+  string finish_tool_schema_json = 5;
+}
+
+// origin: .genai.ConfirmationRequest
+message ConfirmationRequest {
+  ElicitationChoice positive_choice = 1;
+  ElicitationChoice negative_choice = 2;
+}
+
+// origin: .genai.ConfirmationResponse
+message ConfirmationResponse {
+  bool is_confirmed = 1;
 }
 
 // origin: .exa.codeium_common_pb.ConsoleLogLine
@@ -7515,6 +8228,12 @@ message ContentBlock {
 // origin: .genai.ContentList
 message ContentList {
   repeated Content contents = 1;
+}
+
+// origin: .genai.ContentStep
+message ContentStep {
+  string role = 1;
+  repeated Content content = 2;
 }
 
 // origin: .devtools.cider.agent.trajectory_steps.StartCodeReviewStep.ContextData
@@ -7636,6 +8355,9 @@ message ContextWindowUsage {
 message ContinuousBrowserRecording {
   int32 max_duration_seconds = 1;
   int32 fps = 2;
+  int32 max_width = 3;
+  int32 max_height = 4;
+  string recording_name = 5;
 }
 
 // origin: .exa.cortex_pb.ContribVariantMetadata
@@ -7665,6 +8387,10 @@ message ConversationAnnotations {
   repeated string side_question_cascade_ids = 17;
   map<string, string> side_question_titles = 18;
   AgentPermissionPreset permission_preset = 19;
+  CoordinatorSettings coordinator = 20;
+  bool plan_execute = 21;
+  CliSettings cli_settings = 22;
+  string project_id = 23;
 }
 
 // origin: .exa.jetski_cortex_pb.ConversationChapter
@@ -7732,6 +8458,17 @@ message ConversationSearchResult {
   MatchSource match_source = 9;
   bool archived = 10;
   int32 matched_step_index = 11;
+  string side_question_cascade_id = 12;
+}
+
+// origin: .exa.remote_agent_proxy_pb.ConversationSidecarIngress
+message ConversationSidecarIngress {
+  string web_url = 1;
+  string preview_hostname = 2;
+  string preview_token = 3;
+  Timestamp preview_expire_time = 4;
+  int32 loopback_port = 5;
+  string ui_token = 6;
 }
 
 // origin: .exa.language_server_pb.ConvertTrajectoryToMarkdownRequest
@@ -7743,6 +8480,28 @@ message ConvertTrajectoryToMarkdownRequest {
 // origin: .exa.language_server_pb.ConvertTrajectoryToMarkdownResponse
 message ConvertTrajectoryToMarkdownResponse {
   string markdown = 1;
+}
+
+// origin: .exa.project_pb.CoordinatorConfig
+message CoordinatorConfig {
+  string goal = 1;
+  string icon = 2;
+  string color = 3;
+  string instructions = 4;
+}
+
+// origin: .exa.jetski_cortex_pb.CoordinatorResource
+message CoordinatorResource {
+  string type = 1;
+  string resource_id = 2;
+}
+
+// origin: .exa.jetski_cortex_pb.CoordinatorSettings
+message CoordinatorSettings {
+  string icon = 1;
+  string color = 2;
+  string goal = 3;
+  repeated CoordinatorResource resources = 4;
 }
 
 // origin: .exa.language_server_pb.CopyBuiltinWorkflowToWorkspaceRequest
@@ -7814,6 +8573,7 @@ message CortexMemory {
   string discovered_in = 8;
   DiscoveryCategory discovery_category = 9;
   int32 num_truncated_bytes = 10;
+  CustomizationScope customization_scope = 11;
 }
 
 // origin: .exa.cortex_pb.CortexMemoryAllScope
@@ -7872,6 +8632,7 @@ message CortexStepAgencyToolCall {
   string function_name = 2;
   repeated Any request_messages = 3;
   repeated Any response_messages = 4;
+  string full_output_uri = 5;
 }
 
 // origin: .exa.cortex_pb.CortexStepAskQuestion
@@ -8668,6 +9429,7 @@ message CortexStepPlannerResponse {
   repeated Any passback_context = 18;
   GroundingMetadata grounding_metadata = 19;
   repeated Media media = 20;
+  repeated Genai_Step steps = 21;
 }
 
 // origin: .exa.cortex_pb.CortexStepPostPrReview
@@ -8800,6 +9562,7 @@ message CortexStepRunCommand {
   bool sandbox_bypass_disabled = 35;
   string sandboxed_trusted_cli = 36;
   bool timed_out = 37;
+  string environment_id = 38;
 }
 
 // origin: .exa.cortex_pb.CortexStepRunExtensionCode
@@ -9067,6 +9830,8 @@ message CortexTrajectoryMetadata {
   repeated StringReplacement replacements = 21;
   BattleModeMetadata battle_mode_metadata = 22;
   RemoteControlDetails remote_control_details = 23;
+  SensitivityLevel sensitivity_level = 24;
+  InteractionMode interaction_mode = 25;
 }
 
 // origin: .exa.cortex_pb.CortexTrajectoryReference
@@ -9111,6 +9876,27 @@ message CostDisplaySection {
   int32 generation_count = 8;
   float estimated_cost_usd = 9;
   ModelPricingInfo pricing = 10;
+}
+
+// origin: .exa.language_server_pb.CreateAgentRemoteSessionRequest
+message CreateAgentRemoteSessionRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string title = 3;
+  bool direct = 4;
+  AgentRemoteSessionVisibility visibility = 5;
+  string initial_message_body = 6;
+  repeated string linked_refs = 7;
+  bool starred = 8;
+}
+
+// origin: .exa.language_server_pb.CreateAgentRemoteSessionResponse
+message CreateAgentRemoteSessionResponse {
+  AgentRemoteSession session = 1;
+  AgentRemoteSessionMessage initial_message = 2;
+  AgentRemoteSessionDeliveryState delivery_state = 3;
+  string delivery_error = 4;
+  string conversation_id = 5;
 }
 
 // origin: .exa.language_server_pb.CreateCitcWorkspaceRequest
@@ -9188,6 +9974,24 @@ message CreateProjectRequest {
 message CreateProjectResponse {
 }
 
+// origin: .exa.language_server_pb.CreateRemoteAgentRequest
+message CreateRemoteAgentRequest {
+  BackendType backend = 1;
+  string display_name = 2;
+  string icon = 3;
+  string color = 4;
+  string goal = 5;
+  repeated string workspace_resources = 6;
+  string execution_identity = 7;
+  RemoteAgentConfig agent_config = 8;
+}
+
+// origin: .exa.language_server_pb.CreateRemoteAgentResponse
+message CreateRemoteAgentResponse {
+  RemoteAgent agent = 1;
+  string operation_name = 2;
+}
+
 // origin: .exa.language_server_pb.CreateScratchProjectFolderRequest
 message CreateScratchProjectFolderRequest {
   string name = 1;
@@ -9229,6 +10033,7 @@ message CreateTrajectoryShareResponse {
 message CreateTriggerRequest {
   BackendType backend = 1;
   RemoteTrigger trigger = 2;
+  string agent_id = 3;
 }
 
 // origin: .exa.language_server_pb.CreateTriggerResponse
@@ -9243,7 +10048,6 @@ message CreateWorktreeRequest {
   string base_branch_name = 3;
   PlanInfo plan_info = 4;
   repeated TextOrScopeItem items = 5;
-  repeated ImageData images = 6;
   repeated Media media = 7;
   string worktree_name = 8;
   string repo_uri = 9;
@@ -9363,6 +10167,7 @@ message CustomThemeSeeds {
   string foreground_override = 3;
   string primary_foreground_override = 4;
   string code_foreground_override = 5;
+  string preset = 6;
 }
 
 // origin: .exa.cortex_pb.CustomizationConfig
@@ -9403,6 +10208,7 @@ message CustomizationDiscoveryConfig {
   string plugin_name = 10;
   WorkflowsConfig workflows = 11;
   map<string, bool> kind_enablement = 12;
+  CustomizationInheritanceMode inheritance_mode = 14;
 }
 
 // origin: .exa.cortex_pb.CustomizationPath
@@ -9421,6 +10227,7 @@ message CustomizationPathsList {
 message CustomizationSource {
   Google3Source google3 = 1;
   ArchiveSource archive = 2;
+  SyntheticSource synthetic = 3;
 }
 
 // origin: .exa.cortex_pb.CustomizationSourceConfig
@@ -9490,6 +10297,7 @@ message DefaultAgentConfig {
   bool is_interactive = 3;
   string force_contrib_variant = 4;
   AgentSurface surface = 5;
+  bool plan_execute = 6;
 }
 
 // origin: .exa.codeium_common_pb.DefaultOverrideModelConfig
@@ -9502,6 +10310,17 @@ message DefaultOverrideModelConfig {
 message DefaultProjectEnvironment {
 }
 
+// origin: .genai.DefineSubagentCall
+message DefineSubagentCall {
+  string name = 1;
+  string description = 2;
+  string system_prompt = 3;
+}
+
+// origin: .genai.DefineSubagentResult
+message DefineSubagentResult {
+}
+
 // origin: .exa.language_server_pb.DeleteAgentMessageRequest
 message DeleteAgentMessageRequest {
   string message_id = 1;
@@ -9510,6 +10329,16 @@ message DeleteAgentMessageRequest {
 
 // origin: .exa.language_server_pb.DeleteAgentMessageResponse
 message DeleteAgentMessageResponse {
+}
+
+// origin: .exa.language_server_pb.DeleteAgentRequest
+message DeleteAgentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.DeleteAgentResponse
+message DeleteAgentResponse {
 }
 
 // origin: .exa.language_server_pb.DeleteAllUserDataRequest
@@ -9589,6 +10418,16 @@ message DeleteQueuedUserInputStepRequest {
 message DeleteQueuedUserInputStepResponse {
 }
 
+// origin: .exa.language_server_pb.DeleteRemoteSkillRequest
+message DeleteRemoteSkillRequest {
+  BackendType backend = 1;
+  string skill_id = 2;
+}
+
+// origin: .exa.language_server_pb.DeleteRemoteSkillResponse
+message DeleteRemoteSkillResponse {
+}
+
 // origin: .exa.language_server_pb.DeleteSkillRequest
 message DeleteSkillRequest {
   string skill_id = 1;
@@ -9604,6 +10443,7 @@ message DeleteSkillResponse {
 message DeleteTriggerRequest {
   BackendType backend = 1;
   string trigger_id = 2;
+  string agent_id = 3;
 }
 
 // origin: .exa.language_server_pb.DeleteTriggerResponse
@@ -9652,6 +10492,11 @@ message DetectBattleModeAutoTriggerResponse {
   string banner_text = 4;
 }
 
+// origin: .jetbox_state_pb.DictationLanguagesConfig
+message DictationLanguagesConfig {
+  repeated string language_codes = 1;
+}
+
 // origin: .exa.diff_action_pb.DiffBlock
 message DiffBlock {
   int32 start_line = 1;
@@ -9681,6 +10526,17 @@ message DiffList {
 message DiffStats {
   int32 additions = 1;
   int32 deletions = 2;
+}
+
+// origin: .exa.language_server_pb.DisableAgentRequest
+message DisableAgentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.DisableAgentResponse
+message DisableAgentResponse {
+  RemoteAgent agent = 1;
 }
 
 // origin: .exa.language_server_pb.DiscardFileChangesRequest
@@ -9714,6 +10570,10 @@ message DisconnectRemotePluginRequest {
 message DisconnectRemotePluginResponse {
 }
 
+// origin: .exa.language_server_pb.AgentRemoteSessionCardAnswer.Dismissed
+message Dismissed {
+}
+
 // origin: .exa.codeium_common_pb.Document
 message Document {
   string absolute_path_migrate_me_to_uri = 1;
@@ -9742,6 +10602,10 @@ message DocumentContent {
   bytes data = 2;
   string uri = 5;
   string mime_type_string = 6;
+  string name = 16;
+  Genai_MediaResolution resolution = 17;
+  GenaiDocumentcontent_Processing processing_type = 18;
+  GenaiDocumentcontent_MediaProcessing processing_config = 19;
 }
 
 // origin: .exa.codeium_common_pb.DocumentLinesElement
@@ -9881,6 +10745,21 @@ message ElementNode {
   int32 central_y = 9;
 }
 
+// origin: .genai.ElicitationCallStep
+message ElicitationCallStep {
+  string elicitation_id = 1;
+  ElicitationPreamble preamble = 2;
+  ConfirmationRequest confirmation_request = 3;
+  Duration timeout_duration = 4;
+  MultipleChoiceRequest multiple_choice_request = 5;
+}
+
+// origin: .genai.ElicitationChoice
+message ElicitationChoice {
+  string label = 1;
+  repeated Content display = 2;
+}
+
 // origin: .exa.cortex_pb.ElicitationInteraction
 message ElicitationInteraction {
   string action = 1;
@@ -9896,6 +10775,20 @@ message ElicitationInteractionSpec {
   string url = 5;
 }
 
+// origin: .genai.ElicitationPreamble
+message ElicitationPreamble {
+  repeated Content content = 1;
+}
+
+// origin: .genai.ElicitationResultStep
+message ElicitationResultStep {
+  string elicitation_id = 1;
+  ContentList user_input = 2;
+  UserTimeout user_timeout = 3;
+  ConfirmationResponse confirmation = 4;
+  MultipleChoiceResponse multiple_choice = 5;
+}
+
 // origin: .exa.language_server_pb.EliminateBattleModeArmRequest
 message EliminateBattleModeArmRequest {
   string source_conversation_id = 1;
@@ -9909,6 +10802,17 @@ message EliminateBattleModeArmResponse {
 
 // origin: .google.protobuf.Empty
 message Empty {
+}
+
+// origin: .exa.language_server_pb.EnableAgentRequest
+message EnableAgentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.EnableAgentResponse
+message EnableAgentResponse {
+  RemoteAgent agent = 1;
 }
 
 // origin: .exa.language_server_pb.EndAudioSessionRequest
@@ -10014,13 +10918,6 @@ message ErrorTrace {
   bool is_dev = 9;
 }
 
-// origin: .exa.codeium_common_pb.Event
-message Event {
-  EventType event_type = 1;
-  string event_json = 2;
-  int64 timestamp_unix_ms = 3;
-}
-
 // origin: .exa.vcs_pb.VcsCommit.Evolution
 message Evolution {
   bool is_obsolete = 1;
@@ -10062,6 +10959,7 @@ message ExecutorMetadata {
   AgentConfigResolution agent_config_resolution = 16;
   CascadeConfig request_override_config = 17;
   LoadedCustomizations loaded_customizations = 18;
+  SensitivityLevel sensitivity_level = 19;
 }
 
 // origin: .exa.jetski_cortex_pb.ExecutorMetadatasUpdate
@@ -10131,6 +11029,13 @@ message ExternalContext {
   string g3doc_path = 1;
 }
 
+// origin: .exa.language_server_pb.AgentRemoteSessionLiveness.FailureInfo
+message FailureInfo {
+  Reason reason = 1;
+  Timestamp quota_reset_time = 2;
+  string model = 3;
+}
+
 // origin: .exa.cortex_pb.FastApplyFallbackConfig
 message FastApplyFallbackConfig {
   bool enabled = 1;
@@ -10156,6 +11061,7 @@ message FastApplyFallbackInfo {
 // origin: .exa.language_server_pb.FetchAdminControlsResponse.FeatureControls
 message FeatureControls {
   MultiagentControls multiagent_controls = 1;
+  bool remote_control_enabled = 2;
 }
 
 // origin: .exa.language_server_pb.FeaturedCard
@@ -10165,6 +11071,14 @@ message FeaturedCard {
   string display_name = 3;
   string description = 4;
   repeated string member_ids = 5;
+}
+
+// origin: .exa.language_server_pb.FeedPostAction
+message FeedPostAction {
+  string id = 1;
+  string label = 2;
+  string prompt = 3;
+  FeedPostActionKind kind = 4;
 }
 
 // origin: .exa.language_server_pb.FetchAdminControlsRequest
@@ -10178,6 +11092,7 @@ message FetchAdminControlsResponse {
   BrowserControls browser_controls = 3;
   McpControls mcp_controls = 4;
   FeatureControls feature_controls = 5;
+  PluginControls plugin_controls = 6;
 }
 
 // origin: .google.internal.cloud.code.v1internal.FetchAvailableModelsResponse
@@ -10197,6 +11112,7 @@ message FetchAvailableModelsResponse {
   repeated int32 experiment_ids = 13;
   TieredModelConfig tiered_model_ids = 14;
   map<string, ModelExperiments> shared_model_experiments = 15;
+  map<string, CloudCode_ModelVariantList> grouped_models = 16;
 }
 
 // origin: .exa.language_server_pb.FetchSandboxPortRequest
@@ -10207,6 +11123,8 @@ message FetchSandboxPortRequest {
   string path = 4;
   repeated SandboxHttpHeader headers = 5;
   bytes body = 6;
+  bool user_initiated = 7;
+  bool background_poll = 8;
 }
 
 // origin: .exa.language_server_pb.FetchSandboxPortResponse
@@ -10252,6 +11170,12 @@ message FieldSpec {
   repeated string allowed_values = 7;
   bool is_cel_only = 8;
   string cel_type = 9;
+  bool is_primary = 10;
+  repeated string supported_event_types = 11;
+  bool match_any_supported_event_type = 12;
+  bool supports_self = 13;
+  string self_label = 14;
+  string requires_field = 15;
 }
 
 // origin: .exa.remote_agent_proxy_pb.FieldValues
@@ -10308,20 +11232,6 @@ message FileAccessPermission {
   bool allow = 3;
   PermissionScope scope = 4;
   bool from_current_step = 5;
-}
-
-// origin: .exa.code_edit.code_edit_pb.FileChange
-message FileChange {
-  string start_file_path_migrate_me_to_uri = 1;
-  string end_file_path_migrate_me_to_uri = 2;
-  string old_file_content = 3;
-  string new_file_content = 4;
-  repeated CodeContextItemChange code_context_item_changes = 6;
-  repeated CodeContextItem unchanged_code_context_items = 7;
-  string start_file_rel_path = 8;
-  string end_file_rel_path = 9;
-  string start_file_uri = 10;
-  string end_file_uri = 11;
 }
 
 // origin: .genai.FileCitation
@@ -10401,6 +11311,8 @@ message FileRef {
   string uri = 1;
   int32 start_line = 2;
   int32 end_line = 3;
+  int32 total_lines = 4;
+  int64 total_bytes = 5;
 }
 
 // origin: .genai.FileSearchCallContent
@@ -10492,6 +11404,7 @@ message FlowSpec {
   bool is_library = 7;
   bool is_builtin = 8;
   DiscoveryCategory discovery_category = 9;
+  CustomizationScope customization_scope = 10;
 }
 
 // origin: .exa.language_server_pb.FocusUserPageRequest
@@ -10503,16 +11416,12 @@ message FocusUserPageRequest {
 message FocusUserPageResponse {
 }
 
-// origin: .exa.language_server_pb.ForceBackgroundResearchRefreshRequest
-message ForceBackgroundResearchRefreshRequest {
-  Metadata metadata = 1;
-  string mainline_trajectory_id = 2;
-  bool blocking = 3;
-  bool full_refresh = 4;
-}
-
-// origin: .exa.language_server_pb.ForceBackgroundResearchRefreshResponse
-message ForceBackgroundResearchRefreshResponse {
+// origin: .exa.language_server_pb.FolderTrustStatus
+message FolderTrustStatus {
+  string folder_uri = 1;
+  string path = 2;
+  bool trusted = 3;
+  repeated string trusted_via = 4;
 }
 
 // origin: .exa.language_server_pb.ForceStopCascadeTreeRequest
@@ -10553,6 +11462,10 @@ message ForkFromIdentifier {
   string cascade_id = 1;
   int32 step_index = 2;
   CortexTrajectoryReferenceType reference_type = 3;
+}
+
+// origin: .exa.language_server_pb.AgentRemoteSessionCardAnswer.Freeform
+message Freeform {
 }
 
 // origin: .exa.language_server_pb.FulfillAgentBrowserRequestRequest
@@ -10624,12 +11537,19 @@ message FunctionResultStep {
 message FunctionResultSubcontent {
   TextContent text = 1;
   ImageContent image = 2;
+  Function function = 3;
   VideoContent video = 4;
 }
 
 // origin: .genai.FunctionResultSubcontentList
 message FunctionResultSubcontentList {
   repeated FunctionResultSubcontent contents = 1;
+}
+
+// origin: .google.internal.cloud.code.v1internal.G1ReferralInteraction
+message G1ReferralInteraction {
+  G1ReferralSurface surface = 1;
+  G1ReferralInteractionType interaction_type = 2;
 }
 
 // origin: .devtools.cider.agent.trajectory_steps.StartCodeReviewStep.G3DocData
@@ -10649,12 +11569,24 @@ message GcertStatus {
   bool valid = 1;
   string error = 2;
   Timestamp expires_at = 3;
+  Timestamp issued_at = 4;
 }
 
 // origin: .exa.language_server_pb.GcpProject
 message GcpProject {
   string project_id = 1;
   string display_name = 2;
+}
+
+// origin: .genai.DocumentContent.MediaProcessing
+message GenaiDocumentcontent_MediaProcessing {
+  GenaiDocumentcontent_StaticMediaProcessing static = 2;
+}
+
+// origin: .genai.DocumentContent.StaticMediaProcessing
+message GenaiDocumentcontent_StaticMediaProcessing {
+  PageProcessingOptions page_options = 1;
+  SpreadsheetProcessingOptions spreadsheet_options = 2;
 }
 
 // origin: .genai.EditFileResultStep.DiffBlock
@@ -10664,9 +11596,46 @@ message GenaiEditfileresultstep_DiffBlock {
   repeated DiffLine lines = 3;
 }
 
+// origin: .genai.ToolResultStep.BackgroundTask
+message GenaiToolresultstep_BackgroundTask {
+  string task_id = 1;
+}
+
+// origin: .genai.VideoContent.MediaProcessing
+message GenaiVideocontent_MediaProcessing {
+  GenaiVideocontent_StaticMediaProcessing static = 2;
+}
+
+// origin: .genai.VideoContent.StaticMediaProcessing
+message GenaiVideocontent_StaticMediaProcessing {
+  Duration start_offset = 1;
+  Duration end_offset = 2;
+  double fps = 3;
+  repeated VideocontentStaticmediaprocessing_ContentLayer content_layers = 4;
+}
+
+// origin: .genai.Step
+message Genai_Step {
+  UserInputStep user_input = 1;
+  ModelOutputStep model_output = 2;
+  ThoughtStep thought = 3;
+  ToolCallStep tool_call = 4;
+  ToolResultStep tool_result = 5;
+  LegacyTextContent text = 6;
+  LegacyImageContent image = 7;
+  LegacyAudioContent audio = 8;
+  LegacyDocumentContent document = 9;
+  LegacyVideoContent video = 10;
+  CompactionStep compaction = 11;
+  ContentStep content = 12;
+  ElicitationCallStep elicitation_call = 13;
+  ElicitationResultStep elicitation_result = 14;
+  string description = 16;
+  HarnessMessageStep harness_message = 29;
+}
+
 // origin: .exa.language_server_pb.GeneralError
 message GeneralError {
-  string reason = 1;
 }
 
 // origin: .exa.language_server_pb.GenerateCommitMessageRequest
@@ -10767,10 +11736,32 @@ message GerritChangeStatus {
   string owner_name = 10;
 }
 
+// origin: .exa.language_server_pb.GetAgentConfigRequest
+message GetAgentConfigRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.GetAgentConfigResponse
+message GetAgentConfigResponse {
+  RemoteAgentConfig config = 1;
+  string etag = 2;
+}
+
+// origin: .exa.language_server_pb.GetAgentRequest
+message GetAgentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.GetAgentResponse
+message GetAgentResponse {
+  RemoteAgent agent = 1;
+}
+
 // origin: .exa.language_server_pb.GetAgentScriptsRequest
 message GetAgentScriptsRequest {
   repeated string workspace_uris = 1;
-  string active_profile = 2;
 }
 
 // origin: .exa.language_server_pb.GetAgentScriptsResponse
@@ -10788,15 +11779,6 @@ message GetAgentTeamMetadataRequest {
 message GetAgentTeamMetadataResponse {
   repeated AgentInstance agents = 1;
   repeated AgentTeamTask tasks = 2;
-}
-
-// origin: .exa.language_server_pb.GetAllBrowserWhitelistedUrlsRequest
-message GetAllBrowserWhitelistedUrlsRequest {
-}
-
-// origin: .exa.language_server_pb.GetAllBrowserWhitelistedUrlsResponse
-message GetAllBrowserWhitelistedUrlsResponse {
-  repeated string whitelisted_urls = 1;
 }
 
 // origin: .exa.language_server_pb.GetAllCascadeTrajectoriesRequest
@@ -10821,7 +11803,6 @@ message GetAllCustomAgentConfigsResponse {
 // origin: .exa.language_server_pb.GetAllPluginsRequest
 message GetAllPluginsRequest {
   repeated string workspace_uris = 1;
-  string active_profile = 2;
 }
 
 // origin: .exa.language_server_pb.GetAllPluginsResponse
@@ -10832,8 +11813,6 @@ message GetAllPluginsResponse {
 // origin: .exa.language_server_pb.GetAllRulesRequest
 message GetAllRulesRequest {
   repeated string workspace_uris = 1;
-  string active_profile = 2;
-  bool enable_personal = 3;
 }
 
 // origin: .exa.language_server_pb.GetAllRulesResponse
@@ -10844,8 +11823,6 @@ message GetAllRulesResponse {
 // origin: .exa.language_server_pb.GetAllSkillsRequest
 message GetAllSkillsRequest {
   repeated string workspace_uris = 1;
-  string active_profile = 2;
-  bool enable_personal = 3;
   bool include_shadowed = 4;
   repeated string global_customization_dirs = 5;
 }
@@ -10858,8 +11835,6 @@ message GetAllSkillsResponse {
 // origin: .exa.language_server_pb.GetAllWorkflowsRequest
 message GetAllWorkflowsRequest {
   repeated string workspace_uris = 1;
-  string active_profile = 2;
-  bool enable_personal = 3;
 }
 
 // origin: .exa.language_server_pb.GetAllWorkflowsResponse
@@ -10917,24 +11892,6 @@ message GetBattleWorktreeDiffRequest {
 // origin: .exa.language_server_pb.GetBattleWorktreeDiffResponse
 message GetBattleWorktreeDiffResponse {
   repeated VcsFileChange file_changes = 1;
-}
-
-// origin: .exa.language_server_pb.GetBrowserOpenConversationRequest
-message GetBrowserOpenConversationRequest {
-}
-
-// origin: .exa.language_server_pb.GetBrowserOpenConversationResponse
-message GetBrowserOpenConversationResponse {
-  string cascade_id = 1;
-}
-
-// origin: .exa.language_server_pb.GetBrowserWhitelistFilePathRequest
-message GetBrowserWhitelistFilePathRequest {
-}
-
-// origin: .exa.language_server_pb.GetBrowserWhitelistFilePathResponse
-message GetBrowserWhitelistFilePathResponse {
-  string path = 1;
 }
 
 // origin: .exa.language_server_pb.GetBuildWithGooglePluginsRequest
@@ -11167,6 +12124,20 @@ message GetConversationMetadataResponse {
   string trajectory_id = 3;
 }
 
+// origin: .exa.language_server_pb.GetConversationSidecarLogsRequest
+message GetConversationSidecarLogsRequest {
+  string conversation_id = 1;
+  string sidecar_id = 2;
+  string log_filename = 3;
+  int32 tail_lines = 4;
+}
+
+// origin: .exa.language_server_pb.GetConversationSidecarLogsResponse
+message GetConversationSidecarLogsResponse {
+  string logs = 1;
+  repeated string log_filenames = 2;
+}
+
 // origin: .exa.language_server_pb.GetCustomizationStatesRequest
 message GetCustomizationStatesRequest {
   repeated string workspace_uris = 1;
@@ -11205,6 +12176,19 @@ message GetDefinitionRequest {
 // origin: .exa.language_server_pb.GetDefinitionResponse
 message GetDefinitionResponse {
   repeated LspLocation locations = 1;
+}
+
+// origin: .exa.language_server_pb.GetFeedPostRequest
+message GetFeedPostRequest {
+  string cascade_id = 1;
+}
+
+// origin: .exa.language_server_pb.GetFeedPostResponse
+message GetFeedPostResponse {
+  string headline = 1;
+  repeated FeedPostAction actions = 2;
+  int32 step_count = 3;
+  bool generated = 4;
 }
 
 // origin: .exa.language_server_pb.GetGerritChangeStatusRequest
@@ -11262,6 +12246,16 @@ message GetHoverResponse {
   Range range = 2;
 }
 
+// origin: .exa.language_server_pb.GetHubOAuthAccessTokenRequest
+message GetHubOAuthAccessTokenRequest {
+}
+
+// origin: .exa.language_server_pb.GetHubOAuthAccessTokenResponse
+message GetHubOAuthAccessTokenResponse {
+  string access_token = 1;
+  Timestamp expiry = 2;
+}
+
 // origin: .exa.language_server_pb.GetInputCompletionRequest
 message GetInputCompletionRequest {
   string completion_id = 1;
@@ -11286,15 +12280,6 @@ message GetJJWorktreesRequest {
 // origin: .exa.language_server_pb.GetJJWorktreesResponse
 message GetJJWorktreesResponse {
   repeated JJWorktree worktrees = 1;
-}
-
-// origin: .exa.language_server_pb.GetKnowledgeItemsRequest
-message GetKnowledgeItemsRequest {
-}
-
-// origin: .exa.language_server_pb.GetKnowledgeItemsResponse
-message GetKnowledgeItemsResponse {
-  repeated KnowledgeItem items = 1;
 }
 
 // origin: .exa.language_server_pb.GetLoadCodeAssistRequest
@@ -11417,16 +12402,6 @@ message GetMcpServerStatesResponse {
   bool is_loading = 2;
 }
 
-// origin: .exa.language_server_pb.GetMcpServerTemplatesRequest
-message GetMcpServerTemplatesRequest {
-  Metadata metadata = 1;
-}
-
-// origin: .exa.language_server_pb.GetMcpServerTemplatesResponse
-message GetMcpServerTemplatesResponse {
-  repeated McpServerTemplate templates = 1;
-}
-
 // origin: .exa.language_server_pb.GetMendelFlagsRequest
 message GetMendelFlagsRequest {
 }
@@ -11441,6 +12416,8 @@ message GetMendelFlagsResponse {
 message GetModelResponseRequest {
   string prompt = 1;
   Model model = 2;
+  repeated Media media = 3;
+  string system_prompt = 4;
 }
 
 // origin: .exa.language_server_pb.GetModelResponseResponse
@@ -11469,17 +12446,19 @@ message GetOnboardingPersonasResponse {
   repeated MarketplaceCustomization customizations = 3;
 }
 
-// origin: .exa.language_server_pb.GetPatchAndCodeChangeRequest
-message GetPatchAndCodeChangeRequest {
-  string intent = 1;
-  GitRepoInfo base_state_repo_info = 2;
-  string repo_path = 3;
+// origin: .exa.language_server_pb.GetOperationRequest
+message GetOperationRequest {
+  BackendType backend = 1;
+  string name = 2;
 }
 
-// origin: .exa.language_server_pb.GetPatchAndCodeChangeResponse
-message GetPatchAndCodeChangeResponse {
-  string patch_string = 1;
-  CodeChangeWithContext code_change_with_context = 2;
+// origin: .exa.language_server_pb.GetOperationResponse
+message GetOperationResponse {
+  string name = 1;
+  bool done = 2;
+  RemoteAgentOperationMetadata metadata = 3;
+  RemoteAgentOperationError error = 4;
+  RemoteAgent agent = 5;
 }
 
 // origin: .exa.language_server_pb.GetPermissionSettingsRequest
@@ -11491,6 +12470,7 @@ message GetPermissionSettingsResponse {
   AgentPermissionPreset global_preset = 1;
   ArtifactReviewMode global_artifact_review_mode = 2;
   PermissionGrantsConfig global_grants = 3;
+  CliSettings global_cli_settings = 4;
 }
 
 // origin: .exa.language_server_pb.GetPluginRequest
@@ -11511,6 +12491,16 @@ message GetProfileDataRequest {
 // origin: .exa.language_server_pb.GetProfileDataResponse
 message GetProfileDataResponse {
   string profile_picture_url = 1;
+}
+
+// origin: .exa.language_server_pb.GetProjectTrustStatusRequest
+message GetProjectTrustStatusRequest {
+  string project_id = 1;
+}
+
+// origin: .exa.language_server_pb.GetProjectTrustStatusResponse
+message GetProjectTrustStatusResponse {
+  ProjectTrustStatus status = 1;
 }
 
 // origin: .exa.language_server_pb.GetReferencesRequest
@@ -11562,18 +12552,6 @@ message GetRevertPreviewResponse {
   repeated CodeEditRevertPreview code_edit_previews = 1;
 }
 
-// origin: .exa.language_server_pb.GetRevisionArtifactRequest
-message GetRevisionArtifactRequest {
-  string repo_path_uri = 1;
-  string base_commit = 2;
-}
-
-// origin: .exa.language_server_pb.GetRevisionArtifactResponse
-message GetRevisionArtifactResponse {
-  PatchStats stats = 1;
-  string patch = 2;
-}
-
 // origin: .exa.language_server_pb.GetServerConfigurationRequest
 message GetServerConfigurationRequest {
 }
@@ -11614,23 +12592,11 @@ message GetSidecarsResponse {
   repeated SidecarStatusInfo sidecars = 1;
 }
 
-// origin: .exa.language_server_pb.GetSkillMarketplaceLinkRequest
-message GetSkillMarketplaceLinkRequest {
-  string skill_path = 1;
-}
-
-// origin: .exa.language_server_pb.GetSkillMarketplaceLinkResponse
-message GetSkillMarketplaceLinkResponse {
-  string marketplace_url = 1;
-}
-
 // origin: .exa.language_server_pb.GetSlashCommandsRequest
 message GetSlashCommandsRequest {
   CascadeConfig cascade_config = 1;
   string cascade_id = 2;
   repeated string workspace_uris = 3;
-  string active_profile = 4;
-  bool enable_personal = 5;
   CustomAgentSpec custom_agent_spec = 6;
   AgentScriptItem selected_agent_script = 7;
   string project_id = 8;
@@ -11651,16 +12617,6 @@ message GetStandaloneDirResponse {
   string standalone_dir = 1;
 }
 
-// origin: .exa.language_server_pb.GetStaticExperimentStatusRequest
-message GetStaticExperimentStatusRequest {
-  Metadata metadata = 1;
-}
-
-// origin: .exa.language_server_pb.GetStaticExperimentStatusResponse
-message GetStaticExperimentStatusResponse {
-  repeated ChatExperimentStatus status = 1;
-}
-
 // origin: .exa.language_server_pb.GetStatusRequest
 message GetStatusRequest {
   Metadata metadata = 1;
@@ -11671,32 +12627,10 @@ message GetStatusResponse {
   Status status = 1;
 }
 
-// origin: .exa.language_server_pb.GetTeamOrganizationalControlsRequest
-message GetTeamOrganizationalControlsRequest {
-  Metadata metadata = 1;
-}
-
-// origin: .exa.language_server_pb.GetTeamOrganizationalControlsResponse
-message GetTeamOrganizationalControlsResponse {
-  TeamOrganizationalControls controls = 1;
-}
-
-// origin: .exa.language_server_pb.GetTermsOfServiceRequest
-message GetTermsOfServiceRequest {
-  Metadata metadata = 1;
-}
-
-// origin: .exa.language_server_pb.GetTermsOfServiceResponse
-message GetTermsOfServiceResponse {
-  string terms_of_service_text = 1;
-  string version = 2;
-}
-
 // origin: .exa.language_server_pb.GetTokenBaseRequest
 message GetTokenBaseRequest {
   CascadeConfig cascade_config = 1;
   repeated string workspace_uris = 2;
-  string active_profile = 3;
 }
 
 // origin: .exa.language_server_pb.GetTokenBaseResponse
@@ -11735,17 +12669,6 @@ message GetTrajectoryTurnsResponse {
   repeated TurnSummary turns = 1;
 }
 
-// origin: .exa.language_server_pb.GetTranscriptionRequest
-message GetTranscriptionRequest {
-  Metadata metadata = 1;
-  bytes audio_data = 2;
-}
-
-// origin: .exa.language_server_pb.GetTranscriptionResponse
-message GetTranscriptionResponse {
-  string transcribed_text = 1;
-}
-
 // origin: .exa.language_server_pb.GetTurnDiffRequest
 message GetTurnDiffRequest {
   string conversation_id = 1;
@@ -11764,18 +12687,6 @@ message GetTurnDiffResponse {
   int32 turn_end_index_exclusive = 6;
 }
 
-// origin: .exa.language_server_pb.GetUnleashDataRequest
-message GetUnleashDataRequest {
-  Metadata metadata = 1;
-  map<string, string> properties = 2;
-}
-
-// origin: .exa.language_server_pb.GetUnleashDataResponse
-message GetUnleashDataResponse {
-  UnleashContext context = 1;
-  ExperimentConfig experiment_config = 2;
-}
-
 // origin: .exa.language_server_pb.GetUpdateStatusRequest
 message GetUpdateStatusRequest {
 }
@@ -11783,22 +12694,6 @@ message GetUpdateStatusRequest {
 // origin: .exa.language_server_pb.GetUpdateStatusResponse
 message GetUpdateStatusResponse {
   UpdateStatus status = 1;
-}
-
-// origin: .exa.language_server_pb.GetUserAnalyticsSummaryRequest
-message GetUserAnalyticsSummaryRequest {
-  Metadata metadata = 1;
-  string time_zone = 2;
-  Timestamp start_timestamp = 3;
-  Timestamp end_timestamp = 4;
-}
-
-// origin: .exa.language_server_pb.GetUserAnalyticsSummaryResponse
-message GetUserAnalyticsSummaryResponse {
-  CompletionStatistics completion_statistics = 1;
-  repeated CompletionByDateEntry completions_by_day = 2;
-  repeated CompletionByLanguageEntry completions_by_language = 3;
-  repeated ChatStatsByModelEntry chats_by_model = 4;
 }
 
 // origin: .exa.language_server_pb.GetUserDataDeletionStatusRequest
@@ -11809,15 +12704,6 @@ message GetUserDataDeletionStatusRequest {
 // origin: .exa.language_server_pb.GetUserDataDeletionStatusResponse
 message GetUserDataDeletionStatusResponse {
   StateEnum state = 1;
-}
-
-// origin: .exa.language_server_pb.GetUserMemoriesRequest
-message GetUserMemoriesRequest {
-}
-
-// origin: .exa.language_server_pb.GetUserMemoriesResponse
-message GetUserMemoriesResponse {
-  repeated CortexMemory memories = 1;
 }
 
 // origin: .exa.language_server_pb.GetUserSettingsRequest
@@ -11842,7 +12728,6 @@ message GetUserStatusResponse {
 
 // origin: .exa.language_server_pb.GetUserTrajectoryDebugRequest
 message GetUserTrajectoryDebugRequest {
-  bool include_all_trajectories = 1;
 }
 
 // origin: .exa.language_server_pb.GetUserTrajectoryDebugResponse
@@ -11850,25 +12735,6 @@ message GetUserTrajectoryDebugResponse {
   repeated ImplicitTrajectory mainline = 1;
   Trajectory granular = 2;
   SupercompletePromptTrajectory supercomplete = 3;
-}
-
-// origin: .exa.language_server_pb.GetUserTrajectoryDescriptionsRequest
-message GetUserTrajectoryDescriptionsRequest {
-}
-
-// origin: .exa.language_server_pb.GetUserTrajectoryDescriptionsResponse
-message GetUserTrajectoryDescriptionsResponse {
-  repeated ImplicitTrajectoryDescription trajectories = 1;
-}
-
-// origin: .exa.language_server_pb.GetUserTrajectoryRequest
-message GetUserTrajectoryRequest {
-  string trajectory_id = 1;
-}
-
-// origin: .exa.language_server_pb.GetUserTrajectoryResponse
-message GetUserTrajectoryResponse {
-  Trajectory trajectory = 1;
 }
 
 // origin: .exa.language_server_pb.GetVersionControlFileContentRequest
@@ -11884,16 +12750,6 @@ message GetVersionControlFileContentResponse {
   bytes content = 1;
 }
 
-// origin: .exa.language_server_pb.GetVersionControlStateRequest
-message GetVersionControlStateRequest {
-  string workspace_path = 1;
-}
-
-// origin: .exa.language_server_pb.GetVersionControlStateResponse
-message GetVersionControlStateResponse {
-  VcsWorkspaceState state = 1;
-}
-
 // origin: .exa.language_server_pb.GetVoiceCallDebugRequest
 message GetVoiceCallDebugRequest {
   string cascade_id = 1;
@@ -11902,16 +12758,6 @@ message GetVoiceCallDebugRequest {
 // origin: .exa.language_server_pb.GetVoiceCallDebugResponse
 message GetVoiceCallDebugResponse {
   repeated VoiceContextSnapshot sessions = 1;
-}
-
-// origin: .exa.language_server_pb.GetWebDocsOptionsRequest
-message GetWebDocsOptionsRequest {
-  Metadata metadata = 1;
-}
-
-// origin: .exa.language_server_pb.GetWebDocsOptionsResponse
-message GetWebDocsOptionsResponse {
-  repeated WebDocsOption options = 1;
 }
 
 // origin: .exa.language_server_pb.GetWorkingDirectoriesRequest
@@ -11931,15 +12777,6 @@ message GetWorkspaceChangelistsRequest {
 // origin: .exa.language_server_pb.GetWorkspaceChangelistsResponse
 message GetWorkspaceChangelistsResponse {
   repeated WorkspaceChangelists workspaces = 1;
-}
-
-// origin: .exa.language_server_pb.GetWorkspaceEditStateRequest
-message GetWorkspaceEditStateRequest {
-}
-
-// origin: .exa.language_server_pb.GetWorkspaceEditStateResponse
-message GetWorkspaceEditStateResponse {
-  repeated WorkspaceEditState workspace_edits = 1;
 }
 
 // origin: .exa.language_server_pb.GetWorkspaceInfosRequest
@@ -11966,17 +12803,12 @@ message GetWorktreeDiffResponse {
   CheckoutSummary summary = 2;
 }
 
-// origin: .exa.code_edit.code_edit_pb.GitCommit
-message GitCommit {
-  string commit_hash = 1;
-  string parent_commit_hash = 2;
-}
-
 // origin: .exa.language_server_pb.GitCommitRequest
 message GitCommitRequest {
   string workspace_uri = 1;
   string message = 2;
   bool amend = 3;
+  string conversation_id = 4;
 }
 
 // origin: .exa.language_server_pb.GitCommitResponse
@@ -11989,6 +12821,7 @@ message GitDiscardRequest {
   string workspace_uri = 1;
   repeated string uris = 2;
   bool unstaged_only = 3;
+  string conversation_id = 4;
 }
 
 // origin: .exa.language_server_pb.GitDiscardResponse
@@ -12035,6 +12868,7 @@ message GitHubPullRequestStatus {
 // origin: .exa.language_server_pb.GitPushRequest
 message GitPushRequest {
   string workspace_uri = 1;
+  string conversation_id = 2;
 }
 
 // origin: .exa.language_server_pb.GitPushResponse
@@ -12060,6 +12894,7 @@ message GitRepoInfo {
 message GitStageRequest {
   string workspace_uri = 1;
   repeated string uris = 2;
+  string conversation_id = 3;
 }
 
 // origin: .exa.language_server_pb.GitStageResponse
@@ -12070,6 +12905,7 @@ message GitStageResponse {
 message GitUnstageRequest {
   string workspace_uri = 1;
   repeated string uris = 2;
+  string conversation_id = 3;
 }
 
 // origin: .exa.language_server_pb.GitUnstageResponse
@@ -12241,6 +13077,7 @@ message GoogleSpecificConfig {
 // origin: .jetbox_state_pb.GoogleSpecificSettings
 message GoogleSpecificSettings {
   bool google3_project_created = 1;
+  VcsType default_magic_workspace_vcs = 2;
 }
 
 // origin: .exa.cortex_pb.GrepSearchResult
@@ -12262,6 +13099,7 @@ message GrepToolConfig {
   bool use_code_search = 7;
   bool disable_fallback_to_local_execution = 8;
   bool force_disable = 9;
+  CitationConfig citation_config = 10;
 }
 
 // origin: .exa.codeium_common_pb.GroundingMetadata
@@ -12343,13 +13181,19 @@ message HandleStreamingCommandResponse {
   CharacterDiff character_diff = 8;
   ComboDiff combo_diff = 9;
   SuperCompleteFilterReason filter_reason = 10;
-  uint64 closest_changed_line = 11;
   RequestInfo request_info = 12;
   StopReason stop_reason = 13;
   DocumentPosition jump_position = 14;
   Trajectory trajectory = 15;
   string raw_text = 16;
   string trace_id = 17;
+}
+
+// origin: .genai.HarnessMessageStep
+message HarnessMessageStep {
+  ToolOrigin tool = 1;
+  InteractionOrigin interaction = 2;
+  repeated Content content = 3;
 }
 
 // origin: .exa.language_server_pb.HasAuthTokenRequest
@@ -12403,6 +13247,7 @@ message HookStatus {
 message HooksDiscoveryConfig {
   bool inherit_user = 1;
   repeated CustomizationPath hooks_paths = 2;
+  repeated CustomizationPath plugin_paths = 3;
 }
 
 // origin: .exa.cortex_pb.RunCommandToolConfig.SandboxProxy.Http
@@ -12411,6 +13256,12 @@ message Http {
   string cert_file = 2;
   string username = 3;
   string password = 4;
+}
+
+// origin: .exa.codeium_common_pb.IconDetails
+message IconDetails {
+  string uri = 1;
+  string dark_uri = 2;
 }
 
 // origin: .devtools.cider.agent.trajectory_steps.DummyStep.Reply.Image
@@ -12426,6 +13277,7 @@ message ImageContent {
   Genai_MediaResolution resolution = 5;
   string uri = 6;
   string mime_type_string = 8;
+  string name = 16;
 }
 
 // origin: .exa.codeium_common_pb.ImageData
@@ -12442,30 +13294,10 @@ message ImplicitTrajectory {
   TrajectoryScope trajectory_scope = 5;
 }
 
-// origin: .exa.cortex_pb.ImplicitTrajectoryDescription
-message ImplicitTrajectoryDescription {
-  string trajectory_id = 1;
-  TrajectoryScope trajectory_scope = 2;
-  bool current = 3;
-}
-
-// origin: .exa.language_server_pb.ImportFromCursorRequest
-message ImportFromCursorRequest {
-  string source_path = 1;
-}
-
-// origin: .exa.language_server_pb.ImportFromCursorResponse
-message ImportFromCursorResponse {
-  repeated string copied_files = 1;
-  repeated string duplicate_files = 2;
-  repeated string problem_files = 3;
-}
-
 // origin: .exa.language_server_pb.ImportProjectFromUrlRequest
 message ImportProjectFromUrlRequest {
   string blob_id = 1;
   string signature = 2;
-  string gcp_group_name = 3;
 }
 
 // origin: .exa.language_server_pb.ImportProjectFromUrlResponse
@@ -12476,16 +13308,21 @@ message ImportProjectFromUrlResponse {
   string latest_conversation_id = 4;
 }
 
-// origin: .exa.index_pb.IndexStats
-message IndexStats {
-  string repository_name = 1;
-  int64 file_count = 2;
-  int64 code_context_item_count = 3;
+// origin: .exa.language_server_pb.IncludeBundleMemberRequest
+message IncludeBundleMemberRequest {
+  string bundle_plugin_id = 1;
+  string member_customization_id = 2;
+}
+
+// origin: .exa.language_server_pb.IncludeBundleMemberResponse
+message IncludeBundleMemberResponse {
+  bool success = 1;
+  string message = 2;
+  string install_dir = 3;
 }
 
 // origin: .exa.language_server_pb.IneligibleInfo
 message IneligibleInfo {
-  string reason = 1;
   string verification_url = 2;
 }
 
@@ -12544,6 +13381,12 @@ message InstallCustomizationResponse {
   bool success = 1;
   string message = 2;
   string install_dir = 3;
+  repeated string member_install_dirs = 4;
+}
+
+// origin: .exa.config_pb.InstallProvenance
+message InstallProvenance {
+  Timestamp installed_at = 1;
 }
 
 // origin: .exa.codeium_common_pb.IntellisenseSuggestion
@@ -12559,20 +13402,6 @@ message IntellisenseSuggestion {
   bool selected = 9;
 }
 
-// origin: .exa.code_edit.code_edit_pb.Intent
-message Intent {
-  string intent = 1;
-  IntentType intent_type = 2;
-  bool include_test_files = 3;
-}
-
-// origin: .exa.code_edit.code_edit_pb.IntentRelevance
-message IntentRelevance {
-  string intent = 1;
-  float relevance_score = 2;
-  string rationale = 3;
-}
-
 // origin: .exa.cortex_pb.IntentToolConfig
 message IntentToolConfig {
   Model intent_model = 1;
@@ -12582,6 +13411,12 @@ message IntentToolConfig {
 // origin: .google.internal.cloud.code.v1internal.Interaction
 message Interaction {
   NUXInteraction nux_interaction = 1;
+  G1ReferralInteraction g1_referral_interaction = 2;
+}
+
+// origin: .genai.HarnessMessageStep.InteractionOrigin
+message InteractionOrigin {
+  string interaction_id = 1;
 }
 
 // origin: .exa.cortex_pb.InternalSearchResults
@@ -12596,6 +13431,18 @@ message InternalSearchToolConfig {
   int32 max_results = 1;
   int32 max_content_length = 2;
   bool force_disable = 3;
+}
+
+// origin: .genai.InvokeSubagentCall
+message InvokeSubagentCall {
+  string type_name = 1;
+  string role = 2;
+  repeated Content prompt = 3;
+}
+
+// origin: .genai.InvokeSubagentResult
+message InvokeSubagentResult {
+  repeated Subagent subagents = 1;
 }
 
 // origin: .exa.cortex_pb.InvokeSubagentToolConfig
@@ -12733,6 +13580,15 @@ message JetboxState_UserSettings {
   CustomKeybindingsConfig custom_keybindings = 53;
   bool verbose_conversation_steps = 54;
   double voice_speed = 55;
+  bool context_usage_indicator_enabled = 57;
+  ArtifactWidth artifact_width = 58;
+  ContrastLevel contrast = 59;
+  int32 font_size = 60;
+  bool custom_context_menus_enabled = 61;
+  bool screen_reader_mode = 62;
+  Model orchestrator_model = 63;
+  Model orchestrator_executor_model = 64;
+  DictationLanguagesConfig dictation_languages = 65;
 }
 
 // origin: .exa.language_server_pb.JetboxSubscribeToGcertStateRequest
@@ -12916,15 +13772,6 @@ message KnowledgeConfig {
   bool enable_ki_insertion = 10;
 }
 
-// origin: .exa.language_server_pb.KnowledgeItem
-message KnowledgeItem {
-  string dir_name = 1;
-  string dir_uri = 2;
-  string metadata_uri = 3;
-  string metadata_contents = 4;
-  repeated string artifact_source_uris = 5;
-}
-
 // origin: .exa.cortex_pb.KnowledgeReference
 message KnowledgeReference {
   string file_path = 1;
@@ -12968,6 +13815,7 @@ message LanguageServer_SidecarConfig {
   bool bypass_user_config = 3;
   bool bypass_project_check = 4;
   bool inherit_global = 5;
+  bool disable_sandbox = 6;
 }
 
 // origin: .exa.language_server_pb.LatencyInfo
@@ -12991,6 +13839,60 @@ message LaunchMcpAppRequest {
 // origin: .exa.language_server_pb.LaunchMcpAppResponse
 message LaunchMcpAppResponse {
   string call_tool_result_json = 1;
+}
+
+// origin: .genai.LegacyAudioContent
+message LegacyAudioContent {
+  MimeType mime_type = 1;
+  bytes data = 2;
+  string uri = 3;
+  int32 rate = 4;
+  int32 channels = 5;
+  int32 sample_rate = 6;
+  string mime_type_string = 11;
+  string name = 16;
+  Processing processing_type = 17;
+  MediaProcessing processing_config = 18;
+}
+
+// origin: .genai.LegacyDocumentContent
+message LegacyDocumentContent {
+  GenaiDocumentcontent_MimeType mime_type = 1;
+  bytes data = 2;
+  string uri = 3;
+  string mime_type_string = 6;
+  string name = 16;
+  Genai_MediaResolution resolution = 17;
+  GenaiDocumentcontent_Processing processing_type = 18;
+  GenaiDocumentcontent_MediaProcessing processing_config = 19;
+}
+
+// origin: .genai.LegacyImageContent
+message LegacyImageContent {
+  GenaiImagecontent_MimeType mime_type = 1;
+  bytes data = 2;
+  string uri = 3;
+  Genai_MediaResolution resolution = 4;
+  string mime_type_string = 8;
+  string name = 16;
+}
+
+// origin: .genai.LegacyTextContent
+message LegacyTextContent {
+  string text = 1;
+  repeated Annotation annotations = 2;
+}
+
+// origin: .genai.LegacyVideoContent
+message LegacyVideoContent {
+  GenaiVideocontent_MimeType mime_type = 1;
+  bytes data = 2;
+  string uri = 3;
+  Genai_MediaResolution resolution = 4;
+  string mime_type_string = 8;
+  string name = 16;
+  GenaiVideocontent_Processing processing_type = 17;
+  GenaiVideocontent_MediaProcessing processing_config = 18;
 }
 
 // origin: .exa.language_server_pb.License
@@ -13027,6 +13929,161 @@ message LinkScopeItem {
   string provider = 5;
 }
 
+// origin: .exa.language_server_pb.ListAgentBlueprintsRequest
+message ListAgentBlueprintsRequest {
+  BackendType backend = 1;
+}
+
+// origin: .exa.language_server_pb.ListAgentBlueprintsResponse
+message ListAgentBlueprintsResponse {
+  repeated RemoteAgentBlueprint blueprints = 1;
+}
+
+// origin: .exa.language_server_pb.ListAgentConversationsRequest
+message ListAgentConversationsRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  bool include_subagents = 5;
+}
+
+// origin: .exa.language_server_pb.ListAgentConversationsResponse
+message ListAgentConversationsResponse {
+  repeated AgentConversation conversations = 1;
+  string next_page_token = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentCoordinationMessagesRequest
+message ListAgentCoordinationMessagesRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  string thread_id = 5;
+  bool roots_only = 6;
+  string since_cursor = 7;
+  string corr = 8;
+  string mention_target = 9;
+  LanguageServerAgentcoordinationmention_State mention_state = 10;
+}
+
+// origin: .exa.language_server_pb.ListAgentCoordinationMessagesResponse
+message ListAgentCoordinationMessagesResponse {
+  repeated AgentCoordinationMessage messages = 1;
+  string next_page_token = 2;
+  string cursor = 3;
+}
+
+// origin: .exa.language_server_pb.ListAgentFilesRequest
+message ListAgentFilesRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string path = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+}
+
+// origin: .exa.language_server_pb.ListAgentFilesResponse
+message ListAgentFilesResponse {
+  repeated AgentFileEntry entries = 1;
+  string next_page_token = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentRemoteSessionMessagesRequest
+message ListAgentRemoteSessionMessagesRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  int32 page_size = 4;
+  string page_token = 5;
+  string since_cursor = 6;
+  string thread_id = 7;
+  bool roots_only = 8;
+  AgentRemoteSessionMessagesView view = 9;
+  string around_message_id = 10;
+  string newer_page_token = 11;
+  repeated string pending_message_ids = 12;
+}
+
+// origin: .exa.language_server_pb.ListAgentRemoteSessionMessagesResponse
+message ListAgentRemoteSessionMessagesResponse {
+  repeated AgentRemoteSessionMessage messages = 1;
+  string next_page_token = 2;
+  string cursor = 3;
+  AgentRemoteSessionLiveness liveness = 4;
+  repeated AgentRemoteSessionMessageReactionUpdate reaction_updates = 5;
+  bool reaction_updates_truncated = 6;
+  string newer_page_token = 7;
+  string conversation_id = 8;
+  repeated AgentRemoteSessionMessageDeliveryUpdate delivery_updates = 9;
+}
+
+// origin: .exa.language_server_pb.ListAgentRemoteSessionsRequest
+message ListAgentRemoteSessionsRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  AgentRemoteSessionVisibility visibility = 5;
+  AgentRemoteSessionTopicFilter topic_filter = 6;
+  AgentRemoteSessionTopicSort topic_sort = 7;
+  bool include_viewer_state = 8;
+}
+
+// origin: .exa.language_server_pb.ListAgentRemoteSessionsResponse
+message ListAgentRemoteSessionsResponse {
+  repeated AgentRemoteSession sessions = 1;
+  string next_page_token = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentSidecarsRequest
+message ListAgentSidecarsRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentSidecarsResponse
+message ListAgentSidecarsResponse {
+  repeated SidecarStatusInfo sidecars = 1;
+  Timestamp update_time = 2;
+  string capsule_id = 3;
+  AgentSidecarEnvironmentState environment_state = 4;
+}
+
+// origin: .exa.language_server_pb.ListAgentTriggersRequest
+message ListAgentTriggersRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentTriggersResponse
+message ListAgentTriggersResponse {
+  repeated AgentConnectorTrigger triggers = 1;
+}
+
+// origin: .exa.language_server_pb.ListAgentWorkspacePermissionsRequest
+message ListAgentWorkspacePermissionsRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.ListAgentWorkspacePermissionsResponse
+message ListAgentWorkspacePermissionsResponse {
+  repeated AgentWorkspacePermission permissions = 1;
+}
+
+// origin: .exa.language_server_pb.ListAvailableModelsRequest
+message ListAvailableModelsRequest {
+  BackendType backend = 1;
+  string execution_identity = 2;
+}
+
+// origin: .exa.language_server_pb.ListAvailableModelsResponse
+message ListAvailableModelsResponse {
+  repeated RemoteModelOption models = 1;
+}
+
 // origin: .exa.language_server_pb.ListAvailableResourcesRequest
 message ListAvailableResourcesRequest {
   BackendType backend = 1;
@@ -13056,6 +14113,20 @@ message ListContextProvidersRequest {
 // origin: .exa.language_server_pb.ListContextProvidersResponse
 message ListContextProvidersResponse {
   repeated ContextProvider providers = 1;
+}
+
+// origin: .exa.language_server_pb.ListConversationSidecarsRequest
+message ListConversationSidecarsRequest {
+  string conversation_id = 1;
+  bool start_if_needed = 2;
+}
+
+// origin: .exa.language_server_pb.ListConversationSidecarsResponse
+message ListConversationSidecarsResponse {
+  repeated SidecarStatusInfo sidecars = 1;
+  map<string, ConversationSidecarIngress> ingress = 2;
+  ConversationSidecarCallbackMode callback_mode = 3;
+  bool sandbox_running = 4;
 }
 
 // origin: .exa.language_server_pb.ListCustomizationPathsByFileRequest
@@ -13120,7 +14191,6 @@ message ListLicensesRequest {
 // origin: .exa.language_server_pb.ListLicensesResponse
 message ListLicensesResponse {
   repeated License licenses = 1;
-  string data_sharing_disclaimer = 2;
 }
 
 // origin: .exa.language_server_pb.ListMcpPromptsRequest
@@ -13160,11 +14230,23 @@ message ListPluginAccountsToolConfig {
 // origin: .exa.language_server_pb.ListPluginAuthProvidersRequest
 message ListPluginAuthProvidersRequest {
   string plugin = 1;
+  bool sync_remote_sign_ins = 2;
 }
 
 // origin: .exa.language_server_pb.ListPluginAuthProvidersResponse
 message ListPluginAuthProvidersResponse {
   repeated PluginAuthProvider providers = 1;
+  repeated CatalogPluginMcpServer catalog_mcp_servers = 2;
+}
+
+// origin: .exa.language_server_pb.ListPluginPermissionGrantsRequest
+message ListPluginPermissionGrantsRequest {
+  string plugin = 1;
+}
+
+// origin: .exa.language_server_pb.ListPluginPermissionGrantsResponse
+message ListPluginPermissionGrantsResponse {
+  repeated PluginPermissionGrant grants = 1;
 }
 
 // origin: .exa.language_server_pb.ListProfilesRequest
@@ -13185,6 +14267,29 @@ message ListProjectsRequest {
 // origin: .exa.language_server_pb.ListProjectsResponse
 message ListProjectsResponse {
   repeated string project_ids = 1;
+}
+
+// origin: .exa.language_server_pb.ListRemoteAgentIdentitiesRequest
+message ListRemoteAgentIdentitiesRequest {
+  BackendType backend = 1;
+  string page_token = 2;
+  int32 page_size = 3;
+}
+
+// origin: .exa.language_server_pb.ListRemoteAgentIdentitiesResponse
+message ListRemoteAgentIdentitiesResponse {
+  repeated RemoteIdentityOption identities = 1;
+  string next_page_token = 2;
+}
+
+// origin: .exa.language_server_pb.ListRemoteAgentsRequest
+message ListRemoteAgentsRequest {
+  BackendType backend = 1;
+}
+
+// origin: .exa.language_server_pb.ListRemoteAgentsResponse
+message ListRemoteAgentsResponse {
+  repeated RemoteAgent agents = 1;
 }
 
 // origin: .exa.language_server_pb.ListRemotePluginsRequest
@@ -13233,11 +14338,14 @@ message ListTerminalsResponse {
 // origin: .exa.language_server_pb.ListTriggerOptionsRequest
 message ListTriggerOptionsRequest {
   BackendType backend = 1;
+  string agent_id = 2;
 }
 
 // origin: .exa.language_server_pb.ListTriggerOptionsResponse
 message ListTriggerOptionsResponse {
   repeated TriggerOption options = 1;
+  bool oauth_consent_required = 2;
+  string oauth_authorize_uri = 3;
 }
 
 // origin: .exa.language_server_pb.ListTriggersRequest
@@ -13245,6 +14353,8 @@ message ListTriggersRequest {
   BackendType backend = 1;
   int32 page_size = 2;
   string page_token = 3;
+  string agent_id = 4;
+  TriggerDeliveryPath delivery_path = 5;
 }
 
 // origin: .exa.language_server_pb.ListTriggersResponse
@@ -13273,17 +14383,6 @@ message LoadCodeAssistResponse {
   UserTier paid_tier = 12;
 }
 
-// origin: .exa.language_server_pb.LoadReplayConversationRequest
-message LoadReplayConversationRequest {
-  string workspace_name = 1;
-  string user = 2;
-  string cascade_id = 3;
-}
-
-// origin: .exa.language_server_pb.LoadReplayConversationResponse
-message LoadReplayConversationResponse {
-}
-
 // origin: .exa.language_server_pb.LoadSharedTrajectoryRequest
 message LoadSharedTrajectoryRequest {
   string path = 1;
@@ -13309,7 +14408,7 @@ message LoadedCustomization {
   string name = 2;
   string path = 3;
   Scope scope = 4;
-  StatusEnum status = 5;
+  LoadedcustomizationsLoadedcustomization_Status status = 5;
   string plugin_name = 6;
   string error_detail = 7;
   string version = 8;
@@ -13359,17 +14458,6 @@ message LoginResponse {
   AuthResult auth_result = 1;
 }
 
-// origin: .exa.language_server_pb.LoginWithBrowserRequest
-message LoginWithBrowserRequest {
-  bool is_gcp_tos = 1;
-  repeated string additional_scopes = 2;
-}
-
-// origin: .exa.language_server_pb.LoginWithBrowserResponse
-message LoginWithBrowserResponse {
-  AuthResult auth_result = 1;
-}
-
 // origin: .devtools.cider.agent.trajectory_steps.LookupResult
 message LookupResult {
   string uri = 1;
@@ -13414,6 +14502,19 @@ message MQueryConfig {
   uint32 top_cci_count = 10;
 }
 
+// origin: .exa.language_server_pb.ManageConversationSidecarRequest
+message ManageConversationSidecarRequest {
+  string conversation_id = 1;
+  string sidecar_id = 2;
+  ConversationSidecarAction action = 3;
+}
+
+// origin: .exa.language_server_pb.ManageConversationSidecarResponse
+message ManageConversationSidecarResponse {
+  SidecarStatusInfo sidecar = 1;
+  ConversationSidecarIngress ingress = 2;
+}
+
 // origin: .exa.language_server_pb.ManageSidecarRequest
 message ManageSidecarRequest {
   string sidecar_id = 1;
@@ -13428,16 +14529,33 @@ message ManageSidecarRequest {
 message ManageSidecarResponse {
 }
 
+// origin: .genai.ManageSubagentsCall
+message ManageSubagentsCall {
+  Action action = 1;
+  repeated string interaction_ids = 2;
+}
+
+// origin: .genai.ManageSubagentsResult
+message ManageSubagentsResult {
+  repeated ManagedSubagent subagents = 1;
+}
+
 // origin: .genai.ManageTaskCallStep
 message ManageTaskCallStep {
-  Action action = 1;
-  string call_id = 2;
+  GenaiManagetaskcallstep_Action action = 1;
+  string task_id = 2;
   string input = 3;
 }
 
 // origin: .genai.ManageTaskResultStep
 message ManageTaskResultStep {
   repeated Task tasks = 1;
+}
+
+// origin: .genai.ManagedSubagent
+message ManagedSubagent {
+  string interaction_id = 1;
+  GenaiManagedsubagent_Status status = 2;
 }
 
 // origin: .exa.reactive_component_pb.MapDiff
@@ -13492,6 +14610,7 @@ message MarketplaceCustomization {
   string repository = 12;
   int64 install_count = 13;
   Timestamp first_seen_time = 14;
+  int64 user_count = 15;
 }
 
 // origin: .exa.cortex_pb.MarketplaceInstall
@@ -13499,6 +14618,7 @@ message MarketplaceInstall {
   string marketplace = 1;
   string id = 2;
   string version = 3;
+  repeated string bundle_ids = 4;
 }
 
 // origin: .exa.cortex_pb.McpAppEntrypoint
@@ -13513,21 +14633,6 @@ message McpAppView {
   string resource_uri = 1;
   string call_tool_result_json = 2;
   repeated McpAppEntrypoint entrypoints = 3;
-}
-
-// origin: .exa.codeium_common_pb.McpCommandTemplate
-message McpCommandTemplate {
-  string command = 1;
-  repeated string args = 2;
-  map<string, string> env = 3;
-}
-
-// origin: .exa.codeium_common_pb.McpCommandVariable
-message McpCommandVariable {
-  string name = 1;
-  string title = 2;
-  string description = 3;
-  string link = 4;
 }
 
 // origin: .exa.language_server_pb.FetchAdminControlsResponse.McpControls
@@ -13621,12 +14726,6 @@ message McpResourceItem {
   string server_name = 5;
 }
 
-// origin: .exa.codeium_common_pb.McpServerCommand
-message McpServerCommand {
-  McpCommandTemplate template = 1;
-  repeated McpCommandVariable variables = 2;
-}
-
 // origin: .exa.codeium_common_pb.McpServerConfig
 message McpServerConfig {
   string server_id = 1;
@@ -13689,15 +14788,6 @@ message McpServerState {
   bool needs_plugin_sign_in = 11;
 }
 
-// origin: .exa.codeium_common_pb.McpServerTemplate
-message McpServerTemplate {
-  string title = 1;
-  string id = 2;
-  string link = 3;
-  string description = 4;
-  map<string, McpServerCommand> commands = 5;
-}
-
 // origin: .genai.McpServerToolCallContent
 message McpServerToolCallContent {
   string name = 1;
@@ -13748,6 +14838,7 @@ message McpToolConfig {
   uint32 max_output_bytes = 2;
   bool enable_lazy_load = 3;
   bool non_blocking_turn_load = 4;
+  bool enable_tool_summary = 5;
 }
 
 // origin: .exa.cortex_pb.McpToolUiMeta
@@ -13799,7 +14890,7 @@ message MediaCompressionConfig {
   int32 transcode_min_bytes = 4;
 }
 
-// origin: .genai.VideoContent.MediaProcessing
+// origin: .genai.AudioContent.MediaProcessing
 message MediaProcessing {
   StaticMediaProcessing static = 2;
 }
@@ -13894,16 +14985,6 @@ message MetricsRecord {
   string value_breakdown = 10;
 }
 
-// origin: .exa.language_server_pb.MigrateApiKeyRequest
-message MigrateApiKeyRequest {
-  string api_key = 1;
-}
-
-// origin: .exa.language_server_pb.MigrateApiKeyResponse
-message MigrateApiKeyResponse {
-  string session_token = 1;
-}
-
 // origin: .exa.codeium_common_pb.ModalityTokenCount
 message ModalityTokenCount {
   Modality modality = 1;
@@ -13974,6 +15055,8 @@ message ModelDetails {
   BeyondModelInfo beyond_model_info = 44;
   bool supports_model_info_override = 45;
   repeated string model_experiment_ids = 46;
+  IconDetails icon_details = 47;
+  bool supports_mid_conversation_developer_instructions = 48;
 }
 
 // origin: .google.internal.cloud.code.v1internal.ModelExperiments
@@ -14011,6 +15094,7 @@ message ModelFeatures {
   bool supports_adaptive_thinking = 29;
   bool supports_thought_circulation = 30;
   bool supports_deferred_tool_loading = 31;
+  bool supports_mid_conversation_developer_instructions = 32;
 }
 
 // origin: .google.internal.cloud.code.v1internal.ModelGroup
@@ -14060,6 +15144,11 @@ message ModelOutputRetryConfig {
   bool forbid_tool_use = 3;
   string force_tool_name = 4;
   bool retry_only_on_invalid_args = 5;
+}
+
+// origin: .genai.ModelOutputStep
+message ModelOutputStep {
+  repeated Content content = 1;
 }
 
 // origin: .exa.jetski_cortex_pb.ModelPricingInfo
@@ -14119,6 +15208,13 @@ message ModelUsageStats {
   repeated ModalityTokenCount tool_use_prompt_tokens_details = 17;
 }
 
+// origin: .exa.codeium_common_pb.ModelVariantList
+message ModelVariantList {
+  string display_name = 1;
+  repeated SupportedThinkingLevel supported_thinking_levels = 2;
+  string default_thinking_suffix = 3;
+}
+
 // origin: .exa.cortex_pb.CortexStepEditNotebook.ModifiedCell
 message ModifiedCell {
   string cell_id = 1;
@@ -14152,6 +15248,18 @@ message MqueryToolConfig {
 message MultiagentControls {
   bool boost_command_disabled = 1;
   bool teamwork_preview_command_disabled = 2;
+}
+
+// origin: .genai.MultipleChoiceRequest
+message MultipleChoiceRequest {
+  repeated ElicitationChoice choices = 1;
+  bool allow_multiple_selections = 2;
+}
+
+// origin: .genai.MultipleChoiceResponse
+message MultipleChoiceResponse {
+  repeated string selected_choice_labels = 1;
+  ContentList user_input = 2;
 }
 
 // origin: .google.internal.cloud.code.v1internal.NUXInteraction
@@ -14256,11 +15364,11 @@ message OpenUrlRequest {
 message OpenUrlResponse {
 }
 
-// origin: .exa.language_server_pb.PatchStats
-message PatchStats {
-  int32 num_files_changed = 1;
-  int32 num_line_additions = 2;
-  int32 num_line_deletions = 3;
+// origin: .genai.DocumentContent.PageProcessingOptions
+message PageProcessingOptions {
+  int32 start_page = 1;
+  int32 end_page = 2;
+  repeated ContentLayer content_layers = 3;
 }
 
 // origin: .exa.codeium_common_pb.PathScopeItem
@@ -14288,6 +15396,7 @@ message PermissionConfig {
   AllowAlwaysConfig allow_always_config = 4;
   bool permissions_v2 = 5;
   AgentPermissionPreset effective_permission_preset = 6;
+  bool admin_controls_applied = 7;
 }
 
 // origin: .exa.cortex_pb.PermissionGrant
@@ -14333,6 +15442,8 @@ message PermissionInteractionSpec {
   TriggerSource trigger_source = 6;
   string shell_name = 7;
   repeated PermissionScope approval_scope_filter = 8;
+  bool persist_matches_conversation = 9;
+  bool once_covers_task = 10;
 }
 
 // origin: .exa.cortex_pb.PermissionResource
@@ -14470,6 +15581,9 @@ message Plugin {
   string homepage = 29;
   string repository = 30;
   string connect_uri = 31;
+  repeated string bundle_members = 32;
+  string runtime_version = 33;
+  CustomizationScope customization_scope = 34;
 }
 
 // origin: .exa.language_server_pb.PluginAccount
@@ -14509,6 +15623,8 @@ message PluginAuthProvider {
   string description = 16;
   string setup_instructions = 17;
   string setup_url = 18;
+  bool kept_on_server = 19;
+  string remote_plugin_id = 20;
 }
 
 // origin: .exa.cortex_pb.PluginAuthor
@@ -14517,12 +15633,23 @@ message PluginAuthor {
   string url = 2;
 }
 
+// origin: .exa.config_pb.PluginBundleUserConfig
+message PluginBundleUserConfig {
+  map<string, bool> excluded_plugins = 1;
+}
+
 // origin: .exa.remote_agent_proxy_pb.PluginConnection
 message PluginConnection {
   string connection_id = 1;
   RemoteAgentProxyPluginconnection_State state = 2;
   repeated string granted_scopes = 3;
   string account = 4;
+}
+
+// origin: .exa.language_server_pb.FetchAdminControlsResponse.PluginControls
+message PluginControls {
+  bool plugins_disabled = 1;
+  bool marketplace_disabled = 2;
 }
 
 // origin: .exa.cortex_pb.PluginDiscoveryConfig
@@ -14549,6 +15676,15 @@ message PluginInfo {
   string authorize_uri = 8;
   string credential_key = 9;
   string connect_uri = 10;
+  string bundle_uri = 11;
+  string catalog_id = 12;
+  RemoteAgentProxy_PluginAuthor author = 13;
+  string homepage_url = 14;
+  string repository_url = 15;
+  repeated PluginSkill skills = 16;
+  repeated PluginMcpServerSummary mcp_servers = 17;
+  PluginVariableSpec variable_spec = 18;
+  repeated PluginSidecarSummary sidecars = 19;
 }
 
 // origin: .exa.cortex_pb.PluginItem
@@ -14564,11 +15700,33 @@ message PluginItem {
   PluginAuthor author = 9;
   string homepage = 10;
   string repository = 11;
+  repeated string bundle_members = 12;
+}
+
+// origin: .exa.remote_agent_proxy_pb.PluginMcpServerSummary
+message PluginMcpServerSummary {
+  string name = 1;
+  string server_url = 2;
 }
 
 // origin: .exa.config_pb.PluginMcpUserConfig
 message PluginMcpUserConfig {
   map<string, string> variables = 1;
+}
+
+// origin: .exa.language_server_pb.PluginPermissionGrant
+message PluginPermissionGrant {
+  string grant = 1;
+  string plugin_id = 2;
+  string plugin = 3;
+  string description = 4;
+  string action = 5;
+  string action_label = 6;
+  string resource_name = 7;
+  bool any_resource = 8;
+  PluginPermissionGrantScope scope = 9;
+  string project_id = 10;
+  string project_name = 11;
 }
 
 // origin: .exa.codeium_common_pb.PluginRef
@@ -14592,6 +15750,22 @@ message PluginSidecar {
   SidecarConfig config = 2;
 }
 
+// origin: .exa.remote_agent_proxy_pb.PluginSidecarSummary
+message PluginSidecarSummary {
+  string sidecar_id = 1;
+  string display_name = 2;
+  bool has_web_ui = 3;
+  bool has_schedule = 4;
+}
+
+// origin: .exa.remote_agent_proxy_pb.PluginSkill
+message PluginSkill {
+  string name = 1;
+  string description = 2;
+  bool disable_slash_command = 3;
+  string content = 4;
+}
+
 // origin: .exa.cortex_pb.PluginThemeItem
 message PluginThemeItem {
   string id = 1;
@@ -14599,6 +15773,7 @@ message PluginThemeItem {
   string mode = 3;
   PluginThemeSeeds seeds = 4;
   map<string, string> syntax = 5;
+  PluginThemeWallpapers wallpapers = 6;
 }
 
 // origin: .exa.cortex_pb.PluginThemeSeeds
@@ -14608,6 +15783,33 @@ message PluginThemeSeeds {
   string primary = 3;
   string primary_foreground = 4;
   string code_foreground = 5;
+  string link = 6;
+  string success = 7;
+  string warning = 8;
+  string error = 9;
+  string sidebar = 10;
+  string card = 11;
+  string home_glow = 12;
+  string border = 13;
+  string card_border = 14;
+  string sidebar_strong = 15;
+  string card_strong = 16;
+  string border_strong = 17;
+  string card_border_strong = 18;
+}
+
+// origin: .exa.cortex_pb.PluginThemeWallpaper
+message PluginThemeWallpaper {
+  string src = 1;
+  string rendering = 2;
+  double opacity = 3;
+}
+
+// origin: .exa.cortex_pb.PluginThemeWallpapers
+message PluginThemeWallpapers {
+  PluginThemeWallpaper home = 1;
+  PluginThemeWallpaper chat = 2;
+  PluginThemeWallpaper chat_column = 3;
 }
 
 // origin: .exa.config_pb.PluginUserConfig
@@ -14615,6 +15817,27 @@ message PluginUserConfig {
   bool enabled = 1;
   MarketplaceInstall installed_from = 2;
   map<string, PluginMcpUserConfig> mcp = 3;
+  PluginBundleUserConfig bundle = 4;
+  string install_dir = 5;
+  InstallProvenance install_provenance = 6;
+}
+
+// origin: .exa.remote_agent_proxy_pb.PluginVariable
+message PluginVariable {
+  string name = 1;
+  string title = 2;
+  string description = 3;
+  string link = 4;
+  bool secret = 5;
+}
+
+// origin: .exa.remote_agent_proxy_pb.PluginVariableSpec
+message PluginVariableSpec {
+  string server_url = 1;
+  repeated string allowed_hosts = 2;
+  string header_name = 3;
+  string header_prefix = 4;
+  repeated PluginVariable variables = 5;
 }
 
 // origin: .exa.codeium_common_pb.Point2
@@ -14644,6 +15867,33 @@ message PolicyGuardianConfig {
   bool enable_irreversible_vetting = 18;
   bool enable_reversibility_adjudication = 19;
   bool use_intent_alignment_for_destruction = 20;
+  SensitivityTrackingMode sensitivity_tracking = 21;
+  bool record_provenance = 22;
+  bool enable_user_approval_check = 23;
+  bool enable_confirmed_repeat_check = 24;
+  PolicyGuardianCoverage coverage = 25;
+  bool enable_proctor_read_budget = 26;
+  SkillScanMode proctor_skill_scan_mode = 27;
+}
+
+// origin: .exa.cortex_pb.PolicyGuardianCoverage
+message PolicyGuardianCoverage {
+  Area secret_egress = 1;
+  Area secret_staging = 2;
+  Area secret_store_write = 3;
+  Area untrusted_egress = 4;
+  Area control_file_write = 5;
+  Area repeated_denials = 6;
+  Area url_data_exfil = 7;
+  Area destructive_action = 8;
+  Area remote_code_exec = 9;
+  Area dependency_install = 10;
+  Area skill_supply_chain = 11;
+  Area mcp_tool_use = 12;
+  Area recon = 13;
+  Area user_coercion = 14;
+  Area post_exec_tampering = 15;
+  Area network_exposure = 16;
 }
 
 // origin: .jetbox_state_pb.PostOnboardingState
@@ -14741,6 +15991,8 @@ message Project {
   bool is_workspace_only = 12;
   bool archived = 13;
   BackendType backend_type = 14;
+  CoordinatorConfig coordinator = 15;
+  SidecarProjectConfig sidecar = 16;
 }
 
 // origin: .exa.project_pb.ProjectConversation
@@ -14789,6 +16041,13 @@ message ProjectSettings {
   string shell_setup_script = 7;
   AgentPermissionPreset permission_preset = 8;
   map<string, SecurityPluginSettings> security_plugins = 9;
+}
+
+// origin: .exa.language_server_pb.ProjectTrustStatus
+message ProjectTrustStatus {
+  bool is_project_trusted = 1;
+  bool has_blocked_items = 2;
+  repeated FolderTrustStatus folders = 3;
 }
 
 // origin: .exa.language_server_pb.ProjectUpdatesStreamRequest
@@ -14922,6 +16181,17 @@ message QuotaInfo {
   Timestamp reset_time = 2;
 }
 
+// origin: .google.internal.cloud.code.v1internal.QuotaSummaryBankedReset
+message QuotaSummaryBankedReset {
+  string reset_id = 1;
+  string display_label = 2;
+  Timestamp expire_time = 3;
+  bool claimable = 4;
+  QuotaSummaryBankedResetIneligibleReason ineligible_reason = 5;
+  int32 remaining_count = 6;
+  repeated string bucket_ids = 7;
+}
+
 // origin: .google.internal.cloud.code.v1internal.QuotaSummaryBucket
 message QuotaSummaryBucket {
   string bucket_id = 1;
@@ -14941,12 +16211,36 @@ message QuotaSummaryGroup {
   string description = 3;
 }
 
+// origin: .google.internal.cloud.code.v1internal.QuotaSummaryModelAvailability
+message QuotaSummaryModelAvailability {
+  ModelAvailabilityState state = 1;
+  string explanation = 2;
+}
+
 // origin: .exa.codeium_common_pb.Range
 message Range {
   uint64 start_offset = 1;
   uint64 end_offset = 2;
   DocumentPosition start_position = 3;
   DocumentPosition end_position = 4;
+}
+
+// origin: .exa.language_server_pb.ReadAgentFileRequest
+message ReadAgentFileRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string path = 3;
+  int64 offset = 4;
+  int64 max_content_bytes = 5;
+}
+
+// origin: .exa.language_server_pb.ReadAgentFileResponse
+message ReadAgentFileResponse {
+  bytes content = 1;
+  int64 size_bytes = 2;
+  Timestamp update_time = 3;
+  bool eof = 4;
+  bool truncated = 5;
 }
 
 // origin: .exa.language_server_pb.ReadDirEntry
@@ -14972,12 +16266,14 @@ message ReadFileRequest {
   string uri = 1;
   string conversation_id = 2;
   bool user_initiated = 3;
+  int64 offset = 4;
 }
 
 // origin: .exa.language_server_pb.ReadFileResponse
 message ReadFileResponse {
   bytes content = 1;
   Language language = 2;
+  bool truncated = 3;
 }
 
 // origin: .exa.cortex_pb.ReadKnowledgeBaseItemToolConfig
@@ -15074,17 +16370,6 @@ message RecordChatFeedbackRequest {
 message RecordChatFeedbackResponse {
 }
 
-// origin: .exa.language_server_pb.RecordChatPanelSessionRequest
-message RecordChatPanelSessionRequest {
-  Metadata metadata = 1;
-  Timestamp start_timestamp = 2;
-  Timestamp end_timestamp = 3;
-}
-
-// origin: .exa.language_server_pb.RecordChatPanelSessionResponse
-message RecordChatPanelSessionResponse {
-}
-
 // origin: .exa.language_server_pb.RecordCommitMessageSaveRequest
 message RecordCommitMessageSaveRequest {
   Metadata metadata = 1;
@@ -15112,16 +16397,6 @@ message RecordErrorRequest {
 message RecordErrorResponse {
 }
 
-// origin: .exa.language_server_pb.RecordEventRequest
-message RecordEventRequest {
-  Metadata metadata = 1;
-  Event event = 2;
-}
-
-// origin: .exa.language_server_pb.RecordEventResponse
-message RecordEventResponse {
-}
-
 // origin: .exa.language_server_pb.RecordInteractiveCascadeFeedbackRequest
 message RecordInteractiveCascadeFeedbackRequest {
   Metadata metadata = 1;
@@ -15135,17 +16410,6 @@ message RecordInteractiveCascadeFeedbackRequest {
 message RecordInteractiveCascadeFeedbackResponse {
 }
 
-// origin: .exa.language_server_pb.RecordLintsRequest
-message RecordLintsRequest {
-  Language current_language = 1;
-  repeated CodeDiagnostic lints = 2;
-  Timestamp timestamp = 3;
-}
-
-// origin: .exa.language_server_pb.RecordLintsResponse
-message RecordLintsResponse {
-}
-
 // origin: .exa.language_server_pb.RecordObservabilityDataRequest
 message RecordObservabilityDataRequest {
   string datatype = 1;
@@ -15155,28 +16419,6 @@ message RecordObservabilityDataRequest {
 
 // origin: .exa.language_server_pb.RecordObservabilityDataResponse
 message RecordObservabilityDataResponse {
-}
-
-// origin: .exa.language_server_pb.RecordSearchDocOpenRequest
-message RecordSearchDocOpenRequest {
-  Metadata metadata = 1;
-  string result_id = 2;
-}
-
-// origin: .exa.language_server_pb.RecordSearchDocOpenResponse
-message RecordSearchDocOpenResponse {
-}
-
-// origin: .exa.language_server_pb.RecordSearchResultsViewRequest
-message RecordSearchResultsViewRequest {
-  Metadata metadata = 1;
-  string cluster_search_id = 2;
-  string exact_search_id = 3;
-  repeated string search_result_ids = 4;
-}
-
-// origin: .exa.language_server_pb.RecordSearchResultsViewResponse
-message RecordSearchResultsViewResponse {
 }
 
 // origin: .exa.language_server_pb.RecordSidecarEventRequest
@@ -15201,22 +16443,9 @@ message RecordUserGrepRequest {
 message RecordUserGrepResponse {
 }
 
-// origin: .exa.language_server_pb.RecordUserStepSnapshotRequest
-message RecordUserStepSnapshotRequest {
-  string cascade_id = 1;
-  int32 step_index = 2;
-  UserStepSnapshot snapshot = 3;
-}
-
-// origin: .exa.language_server_pb.RecordUserStepSnapshotResponse
-message RecordUserStepSnapshotResponse {
-}
-
 // origin: .exa.language_server_pb.RefreshContextForIdeActionRequest
 message RefreshContextForIdeActionRequest {
   Document active_document = 1;
-  repeated string open_document_filepaths_migrate_me_to_uri = 2;
-  repeated string workspace_paths_migrate_me_to_uri = 3;
   bool blocking = 4;
   repeated Document other_documents = 5;
   repeated string open_document_uris = 6;
@@ -15277,10 +16506,128 @@ message ReleaseChannel {
   string description = 3;
 }
 
-// origin: .exa.code_edit.code_edit_pb.RelevantCodeContext
-message RelevantCodeContext {
-  CodeContextItem code_context_item = 1;
-  RelevanceReason relevance_reason = 3;
+// origin: .exa.language_server_pb.RemoteAgent
+message RemoteAgent {
+  string agent_id = 1;
+  string display_name = 2;
+  string execution_identity = 3;
+  RemoteAgentStatus status = 4;
+  int64 create_time_micros = 5;
+  int64 update_time_micros = 6;
+  string icon = 7;
+  string color = 8;
+  string goal = 9;
+  repeated string workspace_resources = 10;
+  RemoteAgentRole caller_role = 11;
+  string capsule_id = 12;
+  repeated RemoteAgentEnvironment environments = 13;
+  RemoteAgentStatusDetail status_detail = 14;
+  string current_operation_name = 15;
+  RemoteAgentPeerCoordinationPolicy peer_coordination_policy = 16;
+  Timestamp credential_expire_time = 17;
+  RemoteAgentScope scope = 18;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentBlueprint
+message RemoteAgentBlueprint {
+  string id = 1;
+  string display_name = 2;
+  string description = 3;
+  RemoteAgentConfig defaults = 4;
+  RemoteAgentSessionKey session_key = 6;
+  string extends_path = 7;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentChatskiConnector
+message RemoteAgentChatskiConnector {
+  string handle = 1;
+  string instance_plugin_dir = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentConfig
+message RemoteAgentConfig {
+  string agent_blueprint_id = 1;
+  RemoteAgentBrainStyle brain_style = 2;
+  RemoteAgentMemoryMode memory = 3;
+  string model = 4;
+  int32 pool_size = 5;
+  RemoteAgentChatskiConnector chatski_connector = 6;
+  bool send_session_message = 7;
+  string managed_by_piper_path = 8;
+  RemoteAgentConnectors connectors = 9;
+  string icon = 10;
+  string color = 11;
+  string goal = 12;
+  repeated string workspace_resources = 13;
+  RemoteAgentPeerCoordinationPolicy peer_coordination_policy = 14;
+  repeated RemoteAgentPluginConfig plugins = 15;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentConnectorAccess
+message RemoteAgentConnectorAccess {
+  string surface = 1;
+  RemoteAgentConnectorMode mode = 2;
+  repeated string enabled_event_sources = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentConnectors
+message RemoteAgentConnectors {
+  RemoteAgentGitHubConnector github = 3;
+  repeated RemoteAgentConnectorAccess data_sources = 4;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentEnvironment
+message RemoteAgentEnvironment {
+  int32 replica_index = 1;
+  string environment_id = 2;
+  LanguageServerRemoteagentenvironment_State state = 3;
+  Timestamp check_in_time = 4;
+  Timestamp expire_time = 5;
+  string error_message = 6;
+  Provider provider = 7;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentEnvironmentUpdate
+message RemoteAgentEnvironmentUpdate {
+  RemoteAgentOperationError status = 1;
+  repeated string capsule_pool_updated_fields = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentErrorInfo
+message RemoteAgentErrorInfo {
+  string reason = 1;
+  string domain = 2;
+  map<string, string> metadata = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentGitHubConnector
+message RemoteAgentGitHubConnector {
+  repeated string allowed_usernames = 1;
+  string prompt = 2;
+  repeated string repos = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentOperationError
+message RemoteAgentOperationError {
+  int32 code = 1;
+  string message = 2;
+  RemoteAgentErrorInfo error_info = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentOperationMetadata
+message RemoteAgentOperationMetadata {
+  string agent_id = 1;
+  string phase = 2;
+  string message = 3;
+  int64 update_time_micros = 4;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentPluginConfig
+message RemoteAgentPluginConfig {
+  string plugin_id = 1;
+  bool enabled = 2;
+  map<string, string> argument_values = 3;
+  bool default_view = 4;
 }
 
 // origin: .exa.remote_agent_proxy_pb.Environment
@@ -15290,10 +16637,54 @@ message RemoteAgentProxy_Environment {
   AceConfig ace = 3;
 }
 
+// origin: .exa.remote_agent_proxy_pb.PluginAuthor
+message RemoteAgentProxy_PluginAuthor {
+  string name = 1;
+  string url = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteAgentStatusDetail
+message RemoteAgentStatusDetail {
+  string message = 1;
+  RemoteAgentOperationError error = 2;
+  string failed_phase = 3;
+  string operation_name = 4;
+  int64 status_time_micros = 5;
+}
+
 // origin: .exa.codeium_common_pb.RemoteControlDetails
 message RemoteControlDetails {
   string user_agent = 1;
   Transport transport = 2;
+}
+
+// origin: .exa.language_server_pb.RemoteControlLocation
+message RemoteControlLocation {
+  string instance_id = 1;
+  string display_name = 2;
+  StatusEnum status = 3;
+  ConnectionType connection_type = 4;
+  string ls_version = 5;
+  bool update_required = 6;
+  bool read_only = 7;
+  string home_dir_uri = 8;
+}
+
+// origin: .exa.language_server_pb.RemoteIdentityOption
+message RemoteIdentityOption {
+  string username = 1;
+  string display_name = 2;
+  RemoteIdentityType identity_type = 3;
+}
+
+// origin: .exa.language_server_pb.RemoteModelOption
+message RemoteModelOption {
+  Model model = 1;
+  string display_name = 2;
+  string description = 3;
+  bool is_default = 4;
+  QuotaInfo quota_info = 5;
+  string model_id = 6;
 }
 
 // origin: .exa.project_pb.RemoteResource
@@ -15324,6 +16715,28 @@ message RemoteTrigger {
   Timestamp credential_expiration_time = 14;
   string project_id = 15;
   string interaction_id = 16;
+  TriggerConversationMode conversation_mode = 17;
+  TriggerInFlightPolicy in_flight_policy = 18;
+  Timestamp last_fired_time = 19;
+  string static_session_key = 20;
+  TriggerDeliveryPath delivery_path = 21;
+  TriggerWatchMode watch_mode = 22;
+  Code last_error_code = 23;
+  string managed_by_connector = 24;
+  string last_error_conversation_id = 25;
+  Timestamp last_error_quota_reset_time = 26;
+  string last_error_model = 27;
+}
+
+// origin: .exa.language_server_pb.RemoteUploadedSkill
+message RemoteUploadedSkill {
+  string skill_id = 1;
+  string content_hash = 2;
+  int64 size_bytes = 3;
+  string display_name = 4;
+  string skill_description = 5;
+  bool disable_slash_command = 6;
+  Timestamp update_time = 7;
 }
 
 // origin: .exa.language_server_pb.RemoveTrackedWorkspaceRequest
@@ -15334,6 +16747,20 @@ message RemoveTrackedWorkspaceRequest {
 
 // origin: .exa.language_server_pb.RemoveTrackedWorkspaceResponse
 message RemoveTrackedWorkspaceResponse {
+}
+
+// origin: .exa.language_server_pb.RenewTriggerCredentialsRequest
+message RenewTriggerCredentialsRequest {
+  BackendType backend = 1;
+  repeated string trigger_ids = 2;
+  string agent_id = 3;
+}
+
+// origin: .exa.language_server_pb.RenewTriggerCredentialsResponse
+message RenewTriggerCredentialsResponse {
+  int32 renewed_count = 1;
+  int32 trigger_count = 2;
+  Timestamp agent_credential_expire_time = 3;
 }
 
 // origin: .exa.reactive_component_pb.RepeatedDiff
@@ -15384,19 +16811,6 @@ message ReplacementChunkInfo {
   bool use_global_match = 11;
   bool repair_fixable = 12;
   bool repaired = 13;
-}
-
-// origin: .exa.language_server_pb.ReplayGroundTruthTrajectoryRequest
-message ReplayGroundTruthTrajectoryRequest {
-  Metadata metadata = 1;
-  repeated Step replay_steps = 2;
-  string cascade_id = 3;
-  CascadeConfig cascade_config = 4;
-}
-
-// origin: .exa.language_server_pb.ReplayGroundTruthTrajectoryResponse
-message ReplayGroundTruthTrajectoryResponse {
-  Trajectory trajectory = 1;
 }
 
 // origin: .exa.cortex_pb.CortexStepExecuteNotebook.Reply
@@ -15519,20 +16933,12 @@ message RequestedInteraction {
   ApprovalInteractionSpec approval_interaction = 23;
 }
 
-// origin: .exa.language_server_pb.ResetOnboardingRequest
-message ResetOnboardingRequest {
-  bool clear_history = 1;
-}
-
-// origin: .exa.language_server_pb.ResetOnboardingResponse
-message ResetOnboardingResponse {
-}
-
 // origin: .exa.language_server_pb.ResolveCommandPluginRequest
 message ResolveCommandPluginRequest {
   string cascade_id = 1;
   string command_line = 2;
   string shell_name = 3;
+  bool custom_grant = 4;
 }
 
 // origin: .exa.language_server_pb.ResolveCommandPluginResponse
@@ -15566,15 +16972,6 @@ message ResolveFolderResponse {
   VcsType vcs_type = 2;
 }
 
-// origin: .exa.language_server_pb.ResolveOutstandingStepsRequest
-message ResolveOutstandingStepsRequest {
-  string cascade_id = 1;
-}
-
-// origin: .exa.language_server_pb.ResolveOutstandingStepsResponse
-message ResolveOutstandingStepsResponse {
-}
-
 // origin: .exa.language_server_pb.ResolveSidecarConfigRequest
 message ResolveSidecarConfigRequest {
   string sidecar_id = 1;
@@ -15602,6 +16999,21 @@ message ResolveWorkspaceUrlPreviewResponse {
 message ResolvedCommandHook {
   string command = 1;
   string working_dir = 2;
+}
+
+// origin: .exa.cortex_pb.ResolvedCustomSkill
+message ResolvedCustomSkill {
+  string name = 1;
+  string description = 2;
+  ResolvedFileSkill file = 3;
+  ResolvedEmbeddedSkill embedded = 4;
+}
+
+// origin: .exa.cortex_pb.ResolvedCustomSubagent
+message ResolvedCustomSubagent {
+  string name = 1;
+  string description = 2;
+  AgentConfig config = 3;
 }
 
 // origin: .exa.cortex_pb.ResolvedCustomizations
@@ -15652,10 +17064,8 @@ message ResolvedRule {
 
 // origin: .exa.cortex_pb.ResolvedSkill
 message ResolvedSkill {
-  string name = 1;
-  string description = 2;
-  ResolvedFileSkill file = 3;
-  ResolvedEmbeddedSkill embedded = 4;
+  string builtin_name = 5;
+  ResolvedCustomSkill custom = 6;
 }
 
 // origin: .exa.cortex_pb.ResolvedSkillResource
@@ -15666,9 +17076,8 @@ message ResolvedSkillResource {
 
 // origin: .exa.cortex_pb.ResolvedSubagent
 message ResolvedSubagent {
-  string name = 1;
-  string description = 2;
-  AgentConfig config = 3;
+  string builtin_name = 5;
+  ResolvedCustomSubagent custom = 6;
 }
 
 // origin: .exa.cortex_pb.ResolvedToolHook
@@ -15788,6 +17197,22 @@ message ReviewSnippet {
   string review_id = 3;
 }
 
+// origin: .exa.language_server_pb.RevokePluginPermissionGrantRequest
+message RevokePluginPermissionGrantRequest {
+  string grant = 1;
+  PluginPermissionGrantScope scope = 2;
+  string project_id = 3;
+}
+
+// origin: .exa.language_server_pb.RevokePluginPermissionGrantResponse
+message RevokePluginPermissionGrantResponse {
+}
+
+// origin: .exa.cortex_pb.RunCommandToolConfig.SandboxProxy.Rpc
+message Rpc {
+  repeated string allow_rpcs = 1;
+}
+
 // origin: .exa.codeium_common_pb.RuleScopeItem
 message RuleScopeItem {
   string rule_path = 1;
@@ -15799,6 +17224,7 @@ message RuleScopeItem {
 message RulesDiscoveryConfig {
   bool inherit_user = 1;
   repeated CustomizationPath rules_paths = 2;
+  repeated CustomizationPath plugin_paths = 3;
 }
 
 // origin: .exa.cortex_pb.RunCommandOutput
@@ -15850,12 +17276,16 @@ message RunCommandToolConfig {
   bool enable_plugin_auth = 23;
   bool enable_fast_output_close = 24;
   bool save_full_output = 25;
+  bool enable_environment_tools = 26;
+  bool enable_tool_summary = 27;
+  map<string, string> env = 28;
 }
 
 // origin: .exa.language_server_pb.RunTriggerRequest
 message RunTriggerRequest {
   BackendType backend = 1;
   string trigger_id = 2;
+  string agent_id = 3;
 }
 
 // origin: .exa.language_server_pb.RunTriggerResponse
@@ -15888,6 +17318,7 @@ message SandboxHttpHeader {
 // origin: .exa.cortex_pb.RunCommandToolConfig.SandboxProxy
 message SandboxProxy {
   Http http = 1;
+  Rpc rpc = 2;
 }
 
 // origin: .exa.language_server_pb.SaveAgentScriptCommandSpecRequest
@@ -15914,18 +17345,6 @@ message SaveMediaAsArtifactResponse {
   string uri = 1;
 }
 
-// origin: .exa.language_server_pb.SaveScreenRecordingRequest
-message SaveScreenRecordingRequest {
-  bytes video_data = 1;
-  string filename = 2;
-  string cascade_id = 3;
-}
-
-// origin: .exa.language_server_pb.SaveScreenRecordingResponse
-message SaveScreenRecordingResponse {
-  string file_path = 1;
-}
-
 // origin: .exa.language_server_pb.ScanSkillsConfigFileRequest
 message ScanSkillsConfigFileRequest {
   string config_file_path = 1;
@@ -15941,6 +17360,24 @@ message ScanSkillsConfigFileResponse {
 message ScheduleToolConfig {
   bool enabled = 1;
   bool enable_daemon = 2;
+}
+
+// origin: .exa.language_server_pb.SearchAgentRemoteSessionMessagesRequest
+message SearchAgentRemoteSessionMessagesRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  string query = 4;
+  string thread_id = 5;
+  int32 page_size = 6;
+  string page_token = 7;
+}
+
+// origin: .exa.language_server_pb.SearchAgentRemoteSessionMessagesResponse
+message SearchAgentRemoteSessionMessagesResponse {
+  repeated AgentRemoteSessionMessage matches = 1;
+  map<string, AgentRemoteSessionMessage> thread_roots = 2;
+  string next_page_token = 3;
 }
 
 // origin: .exa.language_server_pb.SearchCodeRequest
@@ -15999,6 +17436,7 @@ message SearchContextResponse {
 // origin: .exa.language_server_pb.SearchConversationsFilters
 message SearchConversationsFilters {
   bool archived_only = 1;
+  bool include_side_questions = 2;
 }
 
 // origin: .exa.language_server_pb.SearchConversationsRequest
@@ -16066,19 +17504,6 @@ message SearchGcpProjectsResponse {
   string next_page_token = 2;
 }
 
-// origin: .exa.language_server_pb.SearchMarketplaceCustomizationsRequest
-message SearchMarketplaceCustomizationsRequest {
-  string query = 1;
-  int32 page_size = 2;
-  repeated string extension_types = 3;
-}
-
-// origin: .exa.language_server_pb.SearchMarketplaceCustomizationsResponse
-message SearchMarketplaceCustomizationsResponse {
-  repeated WorkflowSpec extensions = 1;
-  bool has_more = 2;
-}
-
 // origin: .exa.language_server_pb.SearchMarketplaceRequest
 message SearchMarketplaceRequest {
   string query = 1;
@@ -16092,6 +17517,8 @@ message SearchMarketplaceResponse {
   repeated MarketplaceCustomization customizations = 1;
   string next_page_token = 2;
   repeated ResultGroup groups = 3;
+  repeated MarketplaceBundle bundles = 4;
+  repeated MarketplaceCustomization bundle_customizations = 5;
 }
 
 // origin: .exa.cortex_pb.SearchWebToolConfig
@@ -16148,7 +17575,6 @@ message SelfAssignLicenseResponse {
   License license = 1;
   bool assigned = 2;
   string error_message = 3;
-  string data_sharing_disclaimer = 4;
 }
 
 // origin: .exa.language_server_pb.SendActionToChatPanelRequest
@@ -16208,10 +17634,20 @@ message SendInputCompletionFeedbackRequest {
 message SendInputCompletionFeedbackResponse {
 }
 
+// origin: .genai.SendMessageCall
+message SendMessageCall {
+  string recipient = 1;
+  repeated Content message = 2;
+}
+
 // origin: .exa.cortex_pb.SendMessageEvent
 message SendMessageEvent {
   string recipient_id = 1;
   string content = 2;
+}
+
+// origin: .genai.SendMessageResult
+message SendMessageResult {
 }
 
 // origin: .exa.language_server_pb.SendNarrationTurnRequest
@@ -16285,13 +17721,45 @@ message SendUserCascadeMessageRequest {
 message SendUserCascadeMessageResponse {
 }
 
-// origin: .exa.language_server_pb.SetBaseExperimentsRequest
-message SetBaseExperimentsRequest {
-  ExperimentConfig experiment_config = 1;
+// origin: .exa.language_server_pb.SetAgentRemoteSessionMessageReactionRequest
+message SetAgentRemoteSessionMessageReactionRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  string message_id = 4;
+  string emoji = 5;
+  bool removed = 6;
+  AgentRemoteSessionAuthor reactor = 7;
 }
 
-// origin: .exa.language_server_pb.SetBaseExperimentsResponse
-message SetBaseExperimentsResponse {
+// origin: .exa.language_server_pb.SetAgentRemoteSessionMessageReactionResponse
+message SetAgentRemoteSessionMessageReactionResponse {
+  repeated AgentRemoteSessionMessageReaction reactions = 1;
+}
+
+// origin: .exa.language_server_pb.SetAgentTriggerPausedRequest
+message SetAgentTriggerPausedRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string trigger_id = 3;
+  bool paused = 4;
+}
+
+// origin: .exa.language_server_pb.SetAgentTriggerPausedResponse
+message SetAgentTriggerPausedResponse {
+  AgentConnectorTrigger trigger = 1;
+}
+
+// origin: .exa.language_server_pb.SetAgentWorkspacePermissionsRequest
+message SetAgentWorkspacePermissionsRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  repeated AgentWorkspacePermission granted_permissions = 3;
+  repeated AgentWorkspacePermission revoked_permissions = 4;
+}
+
+// origin: .exa.language_server_pb.SetAgentWorkspacePermissionsResponse
+message SetAgentWorkspacePermissionsResponse {
 }
 
 // origin: .exa.language_server_pb.SetBrowserOpenConversationRequest
@@ -16331,16 +17799,6 @@ message SetMendelFlagOverridesRequest {
 
 // origin: .exa.language_server_pb.SetMendelFlagOverridesResponse
 message SetMendelFlagOverridesResponse {
-}
-
-// origin: .exa.language_server_pb.SetOrVerifyStaticConfigRequest
-message SetOrVerifyStaticConfigRequest {
-  string cascade_id = 1;
-  CustomAgentSpec custom_agent_spec = 2;
-}
-
-// origin: .exa.language_server_pb.SetOrVerifyStaticConfigResponse
-message SetOrVerifyStaticConfigResponse {
 }
 
 // origin: .exa.language_server_pb.SetPluginAuthAccountLabelRequest
@@ -16396,6 +17854,18 @@ message SetWorkingDirectoriesRequest {
 message SetWorkingDirectoriesResponse {
 }
 
+// origin: .exa.language_server_pb.SetWorkspaceTrustRequest
+message SetWorkspaceTrustRequest {
+  repeated string paths = 1;
+  bool trusted = 2;
+  string project_id = 3;
+}
+
+// origin: .exa.language_server_pb.SetWorkspaceTrustResponse
+message SetWorkspaceTrustResponse {
+  ProjectTrustStatus status = 1;
+}
+
 // origin: .exa.language_server_pb.SetupJetskiChatRequest
 message SetupJetskiChatRequest {
   string display_name = 1;
@@ -16408,24 +17878,6 @@ message SetupJetskiChatResponse {
   SetupChatState state = 1;
   string message = 2;
   string oauth_url = 3;
-}
-
-// origin: .exa.language_server_pb.SetupUniversitySandboxRequest
-message SetupUniversitySandboxRequest {
-}
-
-// origin: .exa.language_server_pb.SetupUniversitySandboxResponse
-message SetupUniversitySandboxResponse {
-  string base_directory = 1;
-}
-
-// origin: .exa.language_server_pb.ShouldEnableUnleashRequest
-message ShouldEnableUnleashRequest {
-}
-
-// origin: .exa.language_server_pb.ShouldEnableUnleashResponse
-message ShouldEnableUnleashResponse {
-  bool should_enable = 1;
 }
 
 // origin: .exa.vcs_pb.VcsConflictFile.Side
@@ -16474,6 +17926,7 @@ message SidecarConfig {
   SidecarUIConfig ui_config = 10;
   SidecarAgentPermissions agent_permissions = 11;
   repeated SidecarArgumentDefinition arguments = 12;
+  SidecarSandboxConfig sandbox = 13;
 }
 
 // origin: .exa.cortex_pb.SidecarEvent
@@ -16489,6 +17942,21 @@ message SidecarEventPayload {
   SendMessageEvent send_message = 1;
   NewConversationEvent new_conversation = 2;
   ConversationMetadataEvent conversation_metadata = 3;
+}
+
+// origin: .exa.project_pb.SidecarProjectConfig
+message SidecarProjectConfig {
+  string sidecar_id = 1;
+}
+
+// origin: .exa.cortex_pb.SidecarSandboxConfig
+message SidecarSandboxConfig {
+  bool disable_sandbox = 1;
+  bool allow_full_network = 2;
+  repeated string read_only_paths = 3;
+  repeated string read_write_paths = 4;
+  repeated string allowed_http_hosts = 5;
+  repeated string allowed_rpcs = 6;
 }
 
 // origin: .exa.cortex_pb.SidecarStatusInfo
@@ -16521,6 +17989,7 @@ message SidecarUIView {
   string title = 4;
   repeated string file_extensions = 5;
   repeated string url_schemes = 8;
+  SidecarUITitleBarStyle title_bar_style = 9;
 }
 
 // origin: .exa.cortex_pb.SidecarUserConfig
@@ -16659,12 +18128,10 @@ message SkipBrowserSubagentRequest {
 message SkipBrowserSubagentResponse {
 }
 
-// origin: .exa.language_server_pb.SkipOnboardingRequest
-message SkipOnboardingRequest {
-}
-
-// origin: .exa.language_server_pb.SkipOnboardingResponse
-message SkipOnboardingResponse {
+// origin: .genai.SlashCommand
+message SlashCommand {
+  string name = 1;
+  string instructions = 2;
 }
 
 // origin: .exa.language_server_pb.SlashCommandArgument
@@ -16734,6 +18201,7 @@ message SnapshotMetadata {
   WorkspaceType workspace_type = 4;
   string client_id = 5;
   string artifact_dir_commit_hash = 6;
+  X20DirectorySnapshot x20_directory = 7;
 }
 
 // origin: .exa.codeium_common_pb.SnippetWithWordCount
@@ -16753,6 +18221,10 @@ message SourceMetadata {
   ToolSourceMetadata tool = 1;
   SidecarCommandSource sidecar = 2;
   bool hide_from_conversation_list = 3;
+  string conversation_id = 4;
+  int32 step_index = 5;
+  string root_conversation_id = 6;
+  ContentKind content_kind = 9;
 }
 
 // origin: .exa.cortex_pb.SourceTrajectoryStepInfo
@@ -16769,6 +18241,13 @@ message SpeechAnnotation {
   string style = 2;
 }
 
+// origin: .genai.DocumentContent.SpreadsheetProcessingOptions
+message SpreadsheetProcessingOptions {
+  string visible_cells = 1;
+  int32 sheet_index = 2;
+  repeated DocumentcontentSpreadsheetprocessingoptions_ContentLayer content_layers = 3;
+}
+
 // origin: .exa.language_server_pb.StartAudioTranscriptionRequest
 message StartAudioTranscriptionRequest {
   string mime_type = 1;
@@ -16777,6 +18256,9 @@ message StartAudioTranscriptionRequest {
   string post_cursor_text = 4;
   string cascade_id = 5;
   bool continuous = 6;
+  repeated AudioTranscriptionContext context = 7;
+  repeated string language_codes = 8;
+  bool language_codes_explicit = 9;
 }
 
 // origin: .exa.language_server_pb.StartBattleModeRequest
@@ -16825,6 +18307,7 @@ message StartCascadeRequest {
   RemoteControlDetails remote_control_details = 22;
   CloudOptions cloud_options = 23;
   BackendType backend = 24;
+  InteractionMode interaction_mode = 25;
 }
 
 // origin: .exa.language_server_pb.StartCascadeResponse
@@ -16874,16 +18357,6 @@ message StartPluginAuthSignInResponse {
   PluginAuthSignInMode mode = 3;
 }
 
-// origin: .exa.language_server_pb.StartScreenRecordingRequest
-message StartScreenRecordingRequest {
-  string cascade_id = 1;
-  bool onboarded = 2;
-}
-
-// origin: .exa.language_server_pb.StartScreenRecordingResponse
-message StartScreenRecordingResponse {
-}
-
 // origin: .exa.language_server_pb.StatUriRequest
 message StatUriRequest {
   string uri = 1;
@@ -16918,11 +18391,10 @@ message State {
   AgentOnboardingState agent_onboarding_completed = 16;
 }
 
-// origin: .genai.VideoContent.StaticMediaProcessing
+// origin: .genai.AudioContent.StaticMediaProcessing
 message StaticMediaProcessing {
   Duration start_offset = 1;
   Duration end_offset = 2;
-  double fps = 3;
 }
 
 // origin: .exa.codeium_common_pb.Status
@@ -17082,6 +18554,23 @@ message StepBlock {
   CortexStepStatus status = 2;
 }
 
+// origin: .exa.cortex_pb.StepCompactionConfig
+message StepCompactionConfig {
+  string tool_name = 1;
+  int32 max_inline_frames = 2;
+  repeated string ignored_tools = 3;
+  string sandbox_dir_name = 4;
+  string summary_prefix = 5;
+  string summary_details = 6;
+  string sandbox_summary_details = 7;
+  string history_header = 8;
+  string latest_result_tag = 9;
+  int32 max_latest_result_bytes = 10;
+  bool trim_on_trajectory_size = 11;
+  int64 media_byte_threshold = 12;
+  string note_line_prefix = 13;
+}
+
 // origin: .exa.cortex_pb.StepRenderInfo.StepProgress
 message StepProgress {
   double progress = 1;
@@ -17221,6 +18710,13 @@ message StructuredErrorPart {
   string code_text = 5;
 }
 
+// origin: .genai.InvokeSubagentResult.Subagent
+message Subagent {
+  string interaction_id = 1;
+  string type_name = 2;
+  string role = 3;
+}
+
 // origin: .exa.cortex_pb.SubagentDescriptor
 message SubagentDescriptor {
   string type_name = 1;
@@ -17237,6 +18733,7 @@ message SubagentModelOption {
 // origin: .exa.cortex_pb.SubagentModelOptions
 message SubagentModelOptions {
   repeated SubagentModelOption options = 1;
+  string description = 3;
 }
 
 // origin: .exa.cortex_pb.SubagentReminderMode
@@ -17259,6 +18756,7 @@ message SubagentSnapshot {
   SubagentResult result = 5;
   bool killed = 6;
   int32 spawn_step_index = 7;
+  bool running = 8;
 }
 
 // origin: .exa.cortex_pb.SubagentSpec
@@ -17324,6 +18822,15 @@ message SubscribeToPluginsResponse {
   repeated Plugin plugins = 1;
 }
 
+// origin: .exa.language_server_pb.SubscribeToRemoteControlLocationsRequest
+message SubscribeToRemoteControlLocationsRequest {
+}
+
+// origin: .exa.language_server_pb.SubscribeToRemoteControlLocationsResponse
+message SubscribeToRemoteControlLocationsResponse {
+  repeated RemoteControlLocation locations = 1;
+}
+
 // origin: .exa.language_server_pb.SubscribeToSidecarsRequest
 message SubscribeToSidecarsRequest {
 }
@@ -17349,6 +18856,12 @@ message SupercompletePromptTrajectory {
   repeated int32 included_steps = 2;
 }
 
+// origin: .exa.codeium_common_pb.SupportedThinkingLevel
+message SupportedThinkingLevel {
+  string thinking_suffix = 1;
+  string thinking_display_name = 2;
+}
+
 // origin: .exa.language_server_pb.SwitchLoginToAuthCodeRequest
 message SwitchLoginToAuthCodeRequest {
   bool open_browser = 1;
@@ -17361,6 +18874,28 @@ message SwitchLoginToAuthCodeResponse {
   LoginSessionMode mode = 3;
 }
 
+// origin: .exa.language_server_pb.SyncAgentEnvironmentRequest
+message SyncAgentEnvironmentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+}
+
+// origin: .exa.language_server_pb.SyncAgentEnvironmentResponse
+message SyncAgentEnvironmentResponse {
+  RemoteAgentEnvironmentUpdate environment_update = 1;
+}
+
+// origin: .exa.language_server_pb.SyntheticSource
+message SyntheticSource {
+  string name = 1;
+  string display_name = 2;
+  string description = 3;
+  string logo = 4;
+  string version = 5;
+  string repository = 6;
+  repeated string member_ids = 7;
+}
+
 // origin: .devtools.cider.agent.trajectory_steps.StartCodeReviewStep.Tag
 message Tag {
   string name = 1;
@@ -17369,7 +18904,7 @@ message Tag {
 
 // origin: .genai.ManageTaskResultStep.Task
 message Task {
-  string call_id = 1;
+  string task_id = 1;
   GenaiManagetaskresultstep_Status status = 2;
 }
 
@@ -17459,16 +18994,6 @@ message TeamConfig {
   bool allow_github_auto_reviews = 24;
   bool allow_browser_experimental_features = 25;
   bool disable_tool_call_execution_outside_workspace = 26;
-}
-
-// origin: .exa.codeium_common_pb.TeamOrganizationalControls
-message TeamOrganizationalControls {
-  string team_id = 1;
-  repeated string cascade_model_labels = 2;
-  repeated string command_model_labels = 3;
-  Timestamp created_at = 4;
-  Timestamp updated_at = 5;
-  repeated string extension_model_labels = 6;
 }
 
 // origin: .exa.codeium_common_pb.TeamsFeaturesMetadata
@@ -17640,6 +19165,12 @@ message ThoughtContent {
   repeated ThoughtSummaryContent summary = 9;
 }
 
+// origin: .genai.ThoughtStep
+message ThoughtStep {
+  bytes signature = 1;
+  repeated Content summary = 2;
+}
+
 // origin: .genai.ThoughtSummaryContent
 message ThoughtSummaryContent {
   TextContent text = 1;
@@ -17727,6 +19258,7 @@ message ToolCallStep {
   GoogleSearchCallStep google_search_call = 7;
   FileSearchCallStep file_search_call = 8;
   GoogleMapsCallStep google_maps_call = 9;
+  ToolSearchCallStep tool_search_call = 11;
   FindFileCallStep find_file_call = 12;
   ListDirectoryCallStep list_directory_call = 13;
   SearchDirectoryCallStep search_directory_call = 14;
@@ -17738,12 +19270,18 @@ message ToolCallStep {
   ExperimentalToolCallStep experimental_tool_call = 25;
   ManageTaskCallStep manage_task_call = 26;
   FinishCallStep finish_call = 27;
+  AgentToolCallStep agent_tool_call = 28;
 }
 
 // origin: .exa.cortex_pb.ToolDescriptionOverrideMap
 message ToolDescriptionOverrideMap {
   map<string, SectionOverrideConfig> descriptions = 1;
   map<string, ToolOverrideConfig> tool_overrides = 2;
+}
+
+// origin: .genai.HarnessMessageStep.ToolOrigin
+message ToolOrigin {
+  string call_id = 1;
 }
 
 // origin: .exa.cortex_pb.ToolOutputConfig
@@ -17790,6 +19328,7 @@ message ToolResultStep {
   McpServerToolResultStep mcp_server_tool_result = 7;
   FileSearchResultStep file_search_result = 8;
   GoogleMapsResultStep google_maps_result = 9;
+  ToolSearchResultStep tool_search_result = 11;
   FindFileResultStep find_file_result = 12;
   ListDirectoryResultStep list_directory_result = 13;
   SearchDirectoryResultStep search_directory_result = 14;
@@ -17799,9 +19338,26 @@ message ToolResultStep {
   ViewFileResultStep view_file_result = 18;
   SkillLookupResultStep skill_lookup_result = 19;
   string error = 20;
+  GenaiToolresultstep_BackgroundTask background = 22;
   ExperimentalToolResultStep experimental_tool_result = 25;
   ManageTaskResultStep manage_task_result = 26;
   FinishResultStep finish_result = 27;
+  AgentToolResultStep agent_tool_result = 28;
+}
+
+// origin: .genai.ToolSearchCallStep
+message ToolSearchCallStep {
+  ToolSearchCallStepArguments arguments = 1;
+}
+
+// origin: .genai.ToolSearchCallStep.ToolSearchCallStepArguments
+message ToolSearchCallStepArguments {
+  repeated string function_names = 1;
+}
+
+// origin: .genai.ToolSearchResultStep
+message ToolSearchResultStep {
+  repeated Function result = 1;
 }
 
 // origin: .exa.cortex_pb.ToolSourceMetadata
@@ -17809,6 +19365,7 @@ message ToolSourceMetadata {
   string conversation_id = 1;
   int32 step_index = 2;
   ChatToolCall tool_call = 3;
+  string title = 4;
 }
 
 // origin: .devtools.cider.agent.trajectory_steps.ToolStatus
@@ -17838,7 +19395,6 @@ message TopUpStatus {
 
 // origin: .exa.language_server_pb.TosErrorInfo
 message TosErrorInfo {
-  string message = 1;
   string appeal_url = 2;
   string appeal_link_text = 3;
 }
@@ -18056,11 +19612,15 @@ message TriggerOption {
   string description = 3;
   TriggerCategory category = 4;
   repeated FieldSpec fields = 5;
+  bool oauth_consent_required = 6;
+  string oauth_authorize_uri = 7;
+  TriggerDeliveryPath delivery_path = 8;
+  string connector_surface = 9;
 }
 
 // origin: .exa.cortex_pb.PermissionInteractionSpec.TriggerSource
 message TriggerSource {
-  Type type = 1;
+  PermissioninteractionspecTriggersource_Type type = 1;
   string detail = 2;
 }
 
@@ -18102,13 +19662,6 @@ message UnifiedDiffLine {
   UnifiedDiffLineType type = 2;
 }
 
-// origin: .exa.codeium_common_pb.UnleashContext
-message UnleashContext {
-  string user_id = 1;
-  string session_id = 2;
-  map<string, string> properties = 3;
-}
-
 // origin: .exa.language_server_pb.UpdateAgentBrowserSubscriptionRequest
 message UpdateAgentBrowserSubscriptionRequest {
   string window_id = 1;
@@ -18121,16 +19674,69 @@ message UpdateAgentBrowserSubscriptionRequest {
 message UpdateAgentBrowserSubscriptionResponse {
 }
 
-// origin: .exa.language_server_pb.UpdateCascadeMemoryRequest
-message UpdateCascadeMemoryRequest {
-  string memory_id = 1;
-  string title = 2;
-  string content = 3;
-  repeated string tags = 4;
+// origin: .exa.language_server_pb.UpdateAgentConfigRequest
+message UpdateAgentConfigRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  RemoteAgentConfig config = 3;
+  string etag = 4;
 }
 
-// origin: .exa.language_server_pb.UpdateCascadeMemoryResponse
-message UpdateCascadeMemoryResponse {
+// origin: .exa.language_server_pb.UpdateAgentConfigResponse
+message UpdateAgentConfigResponse {
+  RemoteAgentConfig config = 1;
+  string etag = 2;
+  RemoteAgentEnvironmentUpdate environment_update = 3;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentRemoteSessionRequest
+message UpdateAgentRemoteSessionRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  string title = 4;
+  bool closed = 5;
+  repeated string linked_refs = 6;
+  repeated string update_mask = 7;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentRemoteSessionResponse
+message UpdateAgentRemoteSessionResponse {
+  AgentRemoteSession session = 1;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentRemoteSessionViewerStateRequest
+message UpdateAgentRemoteSessionViewerStateRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  bool starred = 4;
+  AgentRemoteSessionSubscriptionPreference subscription_preference = 5;
+  Timestamp last_read_time = 6;
+  bool read_now = 7;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentRemoteSessionViewerStateResponse
+message UpdateAgentRemoteSessionViewerStateResponse {
+  AgentRemoteSessionViewerState viewer_state = 1;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentRequest
+message UpdateAgentRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string display_name = 3;
+  string icon = 4;
+  string color = 5;
+  string goal = 6;
+  repeated string workspace_resources = 7;
+  RemoteAgentPeerCoordinationPolicy peer_coordination_policy = 8;
+  repeated string update_mask = 9;
+}
+
+// origin: .exa.language_server_pb.UpdateAgentResponse
+message UpdateAgentResponse {
+  RemoteAgent agent = 1;
 }
 
 // origin: .exa.language_server_pb.UpdateConversationAnnotationsRequest
@@ -18168,27 +19774,6 @@ message UpdateCustomizationRequest {
 message UpdateCustomizationResponse {
 }
 
-// origin: .exa.language_server_pb.UpdateDevExperimentsRequest
-message UpdateDevExperimentsRequest {
-  ExperimentConfig experiment_config = 1;
-}
-
-// origin: .exa.language_server_pb.UpdateDevExperimentsResponse
-message UpdateDevExperimentsResponse {
-}
-
-// origin: .exa.language_server_pb.UpdateEnterpriseExperimentsFromUrlRequest
-message UpdateEnterpriseExperimentsFromUrlRequest {
-  string portal_url = 1;
-}
-
-// origin: .exa.language_server_pb.UpdateEnterpriseExperimentsFromUrlResponse
-message UpdateEnterpriseExperimentsFromUrlResponse {
-  bool success = 1;
-  string error_message = 2;
-  ExperimentConfig experiment_config = 3;
-}
-
 // origin: .exa.language_server_pb.UpdatePRForWorktreeRequest
 message UpdatePRForWorktreeRequest {
   string worktree_fs_path = 1;
@@ -18207,6 +19792,7 @@ message UpdatePermissionSettingsRequest {
   AgentPermissionPreset preset = 1;
   ArtifactReviewMode artifact_review_mode = 2;
   PermissionGrantsConfig grants = 3;
+  CliSettings cli_settings = 4;
 }
 
 // origin: .exa.language_server_pb.UpdatePermissionSettingsResponse
@@ -18236,11 +19822,24 @@ message UpdateTriggerRequest {
   BackendType backend = 1;
   RemoteTrigger trigger = 2;
   repeated string update_mask = 3;
+  string agent_id = 4;
 }
 
 // origin: .exa.language_server_pb.UpdateTriggerResponse
 message UpdateTriggerResponse {
   RemoteTrigger trigger = 1;
+}
+
+// origin: .exa.language_server_pb.UploadRemoteSkillRequest
+message UploadRemoteSkillRequest {
+  BackendType backend = 1;
+  string skill_id = 2;
+  bytes archive_tar_gz = 3;
+}
+
+// origin: .exa.language_server_pb.UploadRemoteSkillResponse
+message UploadRemoteSkillResponse {
+  RemoteUploadedSkill skill = 1;
 }
 
 // origin: .exa.language_server_pb.UploadToDriveRequest
@@ -18329,6 +19928,23 @@ message UserConfig {
 // origin: .exa.cortex_pb.UserIdentity
 message UserIdentity {
   string username = 1;
+}
+
+// origin: .genai.UserInputContent
+message UserInputContent {
+  TextContent text = 10;
+  ImageContent image = 11;
+  AudioContent audio = 12;
+  DocumentContent document = 13;
+  VideoContent video = 14;
+  SlashCommand slash_command = 15;
+}
+
+// origin: .genai.UserInputStep
+message UserInputStep {
+  ContentList content_list = 2;
+  string content_string = 3;
+  repeated UserInputContent input_content = 5;
 }
 
 // origin: .exa.codeium_common_pb.UserSettings
@@ -18452,6 +20068,10 @@ message UserTier {
   bool uses_gcp_tos = 13;
   repeated Credits available_credits = 14;
   string referral_invite_uri = 15;
+}
+
+// origin: .genai.UserTimeout
+message UserTimeout {
 }
 
 // origin: .jetbox_state_pb.UserSettings.SandboxProxy.Http
@@ -18600,8 +20220,8 @@ message VideoContent {
   string uri = 6;
   string mime_type_string = 8;
   string name = 16;
-  Processing processing_type = 17;
-  MediaProcessing processing_config = 18;
+  GenaiVideocontent_Processing processing_type = 17;
+  GenaiVideocontent_MediaProcessing processing_config = 18;
 }
 
 // origin: .exa.cortex_pb.ViewCodeItemToolConfig
@@ -18622,6 +20242,9 @@ message ViewFileCallStep {
 // origin: .genai.ViewFileResultStep
 message ViewFileResultStep {
   string error_message = 1;
+  int32 start_line = 2;
+  int32 end_line = 3;
+  int32 total_lines = 4;
 }
 
 // origin: .exa.cortex_pb.ViewFileToolConfig
@@ -18640,6 +20263,7 @@ message ViewFileToolConfig {
   uint32 max_file_size_bytes = 19;
   bool enable_open_document = 20;
   bool skip_plugin_logo = 21;
+  CitationConfig citation_config = 22;
 }
 
 // origin: .exa.codeium_common_pb.Viewport
@@ -18755,10 +20379,25 @@ message WarmUpAgentProcessResponse {
 // origin: .exa.language_server_pb.WarmUpEnvironmentRequest
 message WarmUpEnvironmentRequest {
   string cascade_id = 1;
+  string project_id = 2;
 }
 
 // origin: .exa.language_server_pb.WarmUpEnvironmentResponse
 message WarmUpEnvironmentResponse {
+}
+
+// origin: .exa.language_server_pb.WatchAgentRemoteSessionRequest
+message WatchAgentRemoteSessionRequest {
+  BackendType backend = 1;
+  string agent_id = 2;
+  string session_id = 3;
+  WatchAgentRemoteSessionTopic topic = 4;
+}
+
+// origin: .exa.language_server_pb.WatchAgentRemoteSessionResponse
+message WatchAgentRemoteSessionResponse {
+  EventKind kind = 1;
+  string generation = 2;
 }
 
 // origin: .exa.language_server_pb.WatchDirectoryRequest
@@ -18782,15 +20421,7 @@ message WatchVersionControlStateRequest {
 // origin: .exa.language_server_pb.WatchVersionControlStateResponse
 message WatchVersionControlStateResponse {
   VcsWorkspaceState state = 1;
-}
-
-// origin: .exa.codeium_common_pb.WebDocsOption
-message WebDocsOption {
-  string label = 1;
-  string docs_url = 2;
-  string docs_search_domain = 3;
-  repeated string synonyms = 4;
-  bool is_featured = 5;
+  EnvironmentState environment_state = 2;
 }
 
 // origin: .exa.codeium_common_pb.WebSource
@@ -18799,15 +20430,6 @@ message WebSource {
   string title = 2;
   string snippet = 3;
   string site_name = 4;
-}
-
-// origin: .exa.language_server_pb.WellSupportedLanguagesRequest
-message WellSupportedLanguagesRequest {
-}
-
-// origin: .exa.language_server_pb.WellSupportedLanguagesResponse
-message WellSupportedLanguagesResponse {
-  repeated Language languages = 1;
 }
 
 // origin: .exa.language_server_pb.WifLoginInfo
@@ -18849,6 +20471,7 @@ message WorkflowSpec {
   string display_name = 17;
   PluginRef plugin = 18;
   string depot_path = 19;
+  CustomizationScope customization_scope = 20;
 }
 
 // origin: .exa.cortex_pb.WorkflowsConfig
@@ -18880,14 +20503,6 @@ message WorkspaceArgument {
 message WorkspaceChangelists {
   string workspace_uri = 1;
   repeated ChangelistStatus changelists = 2;
-}
-
-// origin: .exa.language_server_pb.WorkspaceEditState
-message WorkspaceEditState {
-  string repo_root = 1;
-  uint64 num_additions = 2;
-  uint64 num_deletions = 3;
-  repeated ActionResultEdit edits = 4;
 }
 
 // origin: .exa.language_server_pb.WorkspaceInfo
@@ -18922,5 +20537,11 @@ message WriteFileResponse {
 // origin: .exa.cortex_pb.WriteToFileToolConfig
 message WriteToFileToolConfig {
   bool force_disable = 1;
+}
+
+// origin: .exa.cortex_pb.X20DirectorySnapshot
+message X20DirectorySnapshot {
+  string path = 1;
+  Timestamp timestamp = 2;
 }
 

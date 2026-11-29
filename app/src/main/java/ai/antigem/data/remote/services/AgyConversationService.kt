@@ -102,7 +102,7 @@ class AgyConversationService {
                             ?: metaObj?.root_conversation_id?.takeIf { it.isNotBlank() && it != cid }
                         val subagentSpec = metaObj?.subagent_spec
                         val subagentRole = subagentSpec?.role?.takeIf { it.isNotBlank() }
-                            ?: toolSource?.label?.takeIf { it.isNotBlank() }
+                            ?: toolSource?.title?.takeIf { it.isNotBlank() }
                         val subagentTypeName = subagentSpec?.type_name?.takeIf { it.isNotBlank() }
                             ?: toolSource?.tool_call?.name?.takeIf { it.isNotBlank() }
                         val nestingDepth = metaObj?.nesting_depth?.takeIf { it > 0 }

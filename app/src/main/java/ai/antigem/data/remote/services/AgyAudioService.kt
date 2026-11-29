@@ -2,8 +2,6 @@ package ai.antigem.data.remote.services
 
 import ai.antigem.data.preferences.AuthPreferences
 import exa.language_server_pb.EndAudioSessionRequest
-import exa.language_server_pb.GetTranscriptionRequest
-import exa.language_server_pb.Metadata
 import exa.language_server_pb.SendAudioChunkRequest
 import exa.language_server_pb.StartAudioTranscriptionRequest
 import exa.language_server_pb.StreamAudioTranscriptionResponse
@@ -21,24 +19,6 @@ class AgyAudioService {
     companion object {
         private const val TAG = "AgyAudioService"
         val instance by lazy { AgyAudioService() }
-    }
-
-    /**
-     * Speech-to-text audio transcription service via daemon GetTranscription RPC
-     */
-    suspend fun getTranscription(
-        audioBase64: String,
-        prompt: String = "",
-        hubUrl: String = AuthPreferences.currentHubUrl
-    ): Result<String> = withContext(Dispatchers.IO) {
-        val bytes = audioBase64.decodeBase64() ?: ByteString.EMPTY
-        val req = GetTranscriptionRequest(
-            audio_data = bytes,
-            metadata = Metadata()
-        )
-        AgyLanguageService.GetTranscription().executeSafely(req).map { res ->
-            res.transcribed_text
-        }
     }
 
     /**

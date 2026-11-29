@@ -273,10 +273,22 @@ private fun LevelBars(filled: Int, total: Int, color: Color) {
 /**
  * The Antigravity chat's context window (`/context`, the context chip): tokens used of the model's window and what
  * fills it, as the hub last reported. [modelLimit]: the chosen model's window when known (0: the hub's), so a model
- * switch shows its window before its first reply. [onCompact]: a button that sends `/compact`.
+ * switch shows its window before its first reply. [onCompact]: a button that sends `/compact`, after a confirmation
+ * (an accidental tap would summarize the chat).
  */
 @Composable
 fun AgyContextDialog(usage: ContextWindowUsage?, modelLimit: Int, onCompact: (() -> Unit)?, onDismiss: () -> Unit) {
+    var confirmCompact by remember { mutableStateOf(false) }
+    if (confirmCompact && onCompact != null) {
+        AlertDialog(
+            onDismissRequest = { confirmCompact = false },
+            title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
+            text = { Text(L.chat.agyChatControls.antigravitySummarizesTheConversationSo, fontSize = 13.sp) },
+            confirmButton = { TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) } },
+            dismissButton = { TextButton(onClick = { confirmCompact = false }) { Text(L.common.cancel) } }
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
@@ -319,7 +331,7 @@ fun AgyContextDialog(usage: ContextWindowUsage?, modelLimit: Int, onCompact: (()
         },
         confirmButton = {
             if (onCompact != null && usage != null) {
-                TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compactNow) }
+                TextButton(onClick = { confirmCompact = true }) { Text(L.chat.agyChatControls.compactNow) }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }

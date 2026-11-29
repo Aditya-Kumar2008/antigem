@@ -17,8 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
  *    Struct / Value / ListValue / Field are NOT: they are genai.* messages with plain message JSON.
  *  - Enum constants that collided in the single package were renamed with the enum's name in front
  *    (MODELTIER_MODEL_TIER_FLASH for MODEL_TIER_FLASH): the hub's name is accepted too (enumAliases).
- *  - Three fields Google renamed since the proto was made (same number): renamedFields.
- *  - grouped_models (newer than the proto) is kept in the unknown fields, where AgyModelService reads it: extraFields.
+ *  - Fields Google renames after the proto was made (same number): renamedFields. None since the proto was
+ *    regenerated from agy 1.5.20 (2026-11-29).
+ *  - Fields newer than the proto that the app reads from the unknown fields: extraFields. None at the moment.
  */
 
 internal enum class ScalarType { BOOL, INT32, UINT32, SINT32, FIXED32, SFIXED32, INT64, UINT64, SINT64, FIXED64, SFIXED64, FLOAT, DOUBLE, STRING, BYTES }
@@ -71,42 +72,18 @@ internal object HubProtoSchema {
     private val enums = ConcurrentHashMap<Class<*>, EnumInfo>()
 
     /**
-     * Fields Google renamed after the app's proto was made, by number: our class → (field number → the hub's JSON
-     * name). From comparing the app proto with a proto_generator dump of agy 1.5.20 (3 renames, all strings).
+     * Fields Google renamed after the app's proto was made, by number: our class name → (field number → the hub's JSON
+     * name). Over gRPC only numbers count; over JSON a renamed field would be lost without its entry here. Empty since
+     * the proto was regenerated from agy 1.5.20; a newer agy may need entries until the proto is regenerated again.
      */
-    private val renamedFields: Map<String, Map<Int, String>> = mapOf(
-        "${PKG}ManageTaskCallStep" to mapOf(2 to "taskId"),
-        "${PKG}Task" to mapOf(1 to "taskId"),
-        "${PKG}ToolSourceMetadata" to mapOf(4 to "title"),
-    )
+    private val renamedFields: Map<String, Map<Int, String>> = emptyMap()
 
     /**
-     * Fields newer than the app's proto that the app still reads from a message's unknown fields. Written into the
-     * protobuf bytes with their field numbers, so they land in unknownFields exactly as they do over gRPC.
+     * Fields newer than the app's proto that the app still reads from a message's unknown fields: written into the
+     * protobuf bytes with their field numbers, so they land in unknownFields exactly as they do over gRPC. Empty now
+     * (grouped_models, the one that needed it, is a typed field since the proto was regenerated).
      */
-    private val extraFields: Map<String, () -> List<FieldSchema>> = mapOf(
-        // FetchAvailableModelsResponse.grouped_models = 16: map<string, ModelVariantList{1 display_name,
-        // 2 repeated supported_thinking_levels{1 thinking_suffix, 2 thinking_display_name}}> (AgyModelService)
-        "${PKG}FetchAvailableModelsResponse" to {
-            val level = MessageSchema(
-                "ThinkingLevel", WellKnown.NONE,
-                listOf(synthetic(1, "thinking_suffix", ScalarType.STRING), synthetic(2, "thinking_display_name", ScalarType.STRING)),
-            )
-            val variants = MessageSchema(
-                "ModelVariantList", WellKnown.NONE,
-                listOf(
-                    synthetic(1, "display_name", ScalarType.STRING),
-                    FieldSchema(2, "supportedThinkingLevels", listOf("supportedThinkingLevels", "supported_thinking_levels"), true, null, ValueKind.Msg { level }),
-                ),
-            )
-            listOf(FieldSchema(16, "groupedModels", listOf("groupedModels", "grouped_models"), false, ScalarType.STRING, ValueKind.Msg { variants }))
-        },
-    )
-
-    private fun synthetic(tag: Int, protoName: String, type: ScalarType): FieldSchema {
-        val json = jsonNameOf(protoName)
-        return FieldSchema(tag, json, listOf(json, protoName).distinct(), false, null, ValueKind.Scalar(type))
-    }
+    private val extraFields: Map<String, () -> List<FieldSchema>> = emptyMap()
 
     fun of(adapter: ProtoAdapter<*>): MessageSchema =
         of(adapter.type?.java ?: throw IllegalArgumentException("adapter without a type: $adapter"))

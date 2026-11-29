@@ -116,40 +116,16 @@ class AgyModelService {
     private data class ModelGroup(val key: String, val displayName: String, val levels: List<Pair<String, String>>)
 
     /**
-     * `FetchAvailableModelsResponse.grouped_models` (field 16): map<string, {1: display_name, 2: repeated {1:
-     * thinking_suffix, 2: thinking_display_name}}>. The app's proto predates it, so Wire keeps it in the unknown fields;
-     * field numbers read from agy 1.5.20 and checked against the hub's answer. Empty on a hub without it.
+     * `FetchAvailableModelsResponse.grouped_models`: model family key → display name and its thinking levels
+     * (suffix, display name). Empty on a hub without it.
      */
-    private fun groupedModels(unknown: okio.ByteString): List<ModelGroup> {
-        if (unknown.size == 0) return emptyList()
-        return runCatching {
-            val groups = mutableListOf<ModelGroup>()
-            forEachField(unknown) { tag, r ->
-                if (tag != 16) { r.skip(); return@forEachField }
-                var key = ""
-                var value: okio.ByteString? = null
-                forEachField(r.readBytes()) { t, e -> when (t) { 1 -> key = e.readString(); 2 -> value = e.readBytes(); else -> e.skip() } }
-                var name = ""
-                val levels = mutableListOf<Pair<String, String>>()
-                value?.let { v ->
-                    forEachField(v) { t, g ->
-                        when (t) {
-                            1 -> name = g.readString()
-                            2 -> {
-                                var suffix = ""
-                                var levelName = ""
-                                forEachField(g.readBytes()) { lt, l -> when (lt) { 1 -> suffix = l.readString(); 2 -> levelName = l.readString(); else -> l.skip() } }
-                                if (suffix.isNotBlank()) levels += suffix to levelName.ifBlank { suffix }
-                            }
-                            else -> g.skip()
-                        }
-                    }
-                }
-                if (key.isNotBlank() && levels.isNotEmpty()) groups += ModelGroup(key, name, levels)
+    private fun groupedModels(grouped: Map<String, exa.language_server_pb.CloudCode_ModelVariantList>): List<ModelGroup> =
+        grouped.mapNotNull { (key, variants) ->
+            val levels = variants.supported_thinking_levels.mapNotNull { level ->
+                level.thinking_suffix.takeIf { it.isNotBlank() }?.let { it to level.thinking_display_name.ifBlank { it } }
             }
-            groups
-        }.onFailure { Log.w(TAG, "grouped_models unreadable: ${it.message}") }.getOrDefault(emptyList())
-    }
+            if (key.isNotBlank() && levels.isNotEmpty()) ModelGroup(key, variants.display_name, levels) else null
+        }
 
     /**
      * The most context Antigravity lets a chat with this model use before compacting it: `max_token_limit` of the
@@ -163,18 +139,6 @@ class AgyModelService {
             val o = JSONObject(json)
             o.optString("max_token_limit").toIntOrNull() ?: o.optInt("max_token_limit", 0)
         }.getOrDefault(0).coerceAtLeast(0)
-    }
-
-    /** Calls [onField] for each field of the encoded message [bytes]; it must read or skip the value. */
-    private inline fun forEachField(bytes: okio.ByteString, onField: (Int, com.squareup.wire.ProtoReader) -> Unit) {
-        val reader = com.squareup.wire.ProtoReader(okio.Buffer().write(bytes))
-        val token = reader.beginMessage()
-        while (true) {
-            val tag = reader.nextTag()
-            if (tag == -1) break
-            onField(tag, reader)
-        }
-        reader.endMessageAndGetUnknownFields(token)
     }
 
     /**
@@ -194,7 +158,7 @@ class AgyModelService {
                 ?: return@withContext Result.failure(Exception("Empty models response from server"))
 
             val modelsMap = response.models
-            val families = groupedModels(response.unknownFields)
+            val families = groupedModels(response.grouped_models)
             val sorts = response.agent_model_sorts.ifEmpty { response.battle_mode_model_sorts }
             val sortedIds = mutableListOf<String>()
 

@@ -265,12 +265,6 @@ class AgyHubClient {
     ): Result<Unit> =
         chatService.handleAskQuestionInteraction(cascadeId, stepIndex, trajectoryId, responses, hubUrl)
 
-    suspend fun resolveOutstandingSteps(
-        cascadeId: String,
-        hubUrl: String = AuthPreferences.currentHubUrl
-    ): Result<Unit> =
-        chatService.resolveOutstandingSteps(cascadeId, hubUrl)
-
     // ==================== MODELS & QUOTA ====================
 
     suspend fun getAvailableModels(
@@ -426,13 +420,6 @@ class AgyHubClient {
         mcpService.toggleMcpServer(serverName, enabled, hubUrl)
 
     // ==================== AUDIO & TRANSCRIPTION ====================
-
-    suspend fun getTranscription(
-        audioBase64: String,
-        prompt: String = "",
-        hubUrl: String = AuthPreferences.currentHubUrl
-    ): Result<String> =
-        audioService.getTranscription(audioBase64, prompt, hubUrl)
 
     fun streamAudioTranscription(
         cascadeId: String = "",

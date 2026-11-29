@@ -106,7 +106,7 @@ internal class HubWebSocket(hubHttpUrl: String, private val client: OkHttpClient
         fun onSocketClosed(error: GrpcException)
     }
 
-    /** The WebSocket upgrade itself failed: [httpCode] is the HTTP answer (404 = this hub has no WebSocket), 0 = none. */
+    /** The WebSocket upgrade itself failed: [httpCode] is the HTTP answer (404 = this agy has no WebSocket), 0 = none. */
     class UpgradeFailedException(val httpCode: Int, message: String) :
         java.io.IOException(message)
 
@@ -124,10 +124,6 @@ internal class HubWebSocket(hubHttpUrl: String, private val client: OkHttpClient
     private var dialing: CompletableDeferred<Connection>? = null
     private var dialFailures = 0
     private var lastDialFailureAt = 0L
-
-    /** The HTTP status of the last failed upgrade (0 = no answer / never failed). */
-    @Volatile var lastUpgradeFailureCode = 0
-        private set
 
     /** The open socket, or a new one (shared by all callers waiting at the same time). */
     suspend fun connection(timeoutMs: Long = DIAL_TIMEOUT_MS): Connection {
@@ -166,7 +162,6 @@ internal class HubWebSocket(hubHttpUrl: String, private val client: OkHttpClient
                     if (dialing === dial) dialing = null
                     dialFailures = 0
                 }
-                lastUpgradeFailureCode = 0
                 Log.i(TAG, "connected to $url")
                 dial.complete(conn)
             }
@@ -185,7 +180,6 @@ internal class HubWebSocket(hubHttpUrl: String, private val client: OkHttpClient
                 val code = response?.code ?: 0
                 val what = if (response != null) "HTTP ${response.code}" else (t.message ?: t.javaClass.simpleName)
                 if (!conn.open) {
-                    lastUpgradeFailureCode = code
                     synchronized(lock) {
                         if (dialing === dial) dialing = null
                         dialFailures++
