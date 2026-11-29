@@ -65,7 +65,7 @@ func TestPausedPushAndFacts(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go c.Run(ctx)
-	svc.SetCaptureApps(true, nil)
+	svc.SetCaptureApps(true, nil, "vpn")
 
 	app.write(map[string]any{"type": "device_facts", "ad_id": "38400000-8cf0-11bd-b23e-10b96e40000d", "model": "Pixel 8",
 		"android_ids": map[string]string{"com.x": "9774d56d682e549c"}, "packages": []string{"com.a.b"}}, -1)

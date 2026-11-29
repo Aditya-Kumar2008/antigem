@@ -33,6 +33,14 @@ func (s *Service) Status() string {
 	default:
 		b.WriteString("capture: OFF")
 	}
+	if c.On {
+		switch c.Mode {
+		case "root":
+			b.WriteString(" · mode: root (iptables, no VPN: TCP only, QUIC refused, DNS lookups not listed)")
+		case "vpn":
+			b.WriteString(" · mode: VPN")
+		}
+	}
 	if len(c.Apps) > 0 {
 		b.WriteString(" · apps: " + strings.Join(c.Apps, ", "))
 	} else if s.opts.Platform == nil {
@@ -70,6 +78,9 @@ func (s *Service) Status() string {
 	}
 	if s.Sim.On() {
 		b.WriteString("\nnetwork conditions: " + ConditionsText(s.Sim.Get()) + " (net_conditions)")
+		if c.On && c.Mode == "root" && s.Sim.Get().LossPct > 0 {
+			b.WriteString(" · packet loss is not applied in root mode (no packets pass the engine)")
+		}
 	}
 	if n := s.hosts.on.Load(); n > 0 {
 		fmt.Fprintf(&b, "\nhosts list: %d names answered with your addresses (net_hosts)", n)

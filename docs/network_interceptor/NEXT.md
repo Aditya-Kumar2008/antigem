@@ -5,6 +5,14 @@ committed (the user commits; never commit, push or stash).
 
 ## Where things stand
 
+- **Root capture ("Root (no VPN)", 2026-11-29, built + phone-tested, not committed):** 11-root-capture.md. Engine
+  `internal/ingress/transparent` + control messages `transparent` / `transparent_stop` / `transparent_failed`,
+  `CaptureState.Mode`; app `data/netcap/NetcapRootCapture.kt` (rules, watchdog, cleanup), mode pref `capture_mode` in
+  `netcap_prefs`, the "Capture method" chips in Settings → Network Interceptor (shown when root is there). Not checked
+  by hand yet: the chips (Root asks for root once; locked while capturing), the hint per mode, "Show the commands"
+  dialog (start / stop commands, Copy). Test mode switch over adb: force-stop, add
+  `<string name="capture_mode">root</string>` to `shared_prefs/netcap_prefs.xml`, start the app.
+
 - Phases 0–5 are built and tested on the phone: engine `netcap/` (Go), Android side `app/src/main/java/ai/antigem/data/netcap/`,
   Settings → Network Interceptor (`ui/settings/NetcapSettingsScreen.kt`), `network_mcp` through the app server `/network`.
 - Phase 5 (2026-11-28): `netcap/internal/script/` (goja; hooks, ctx, test sandbox, `js:` filters, inotify reload),

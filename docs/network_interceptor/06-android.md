@@ -25,6 +25,9 @@ UI goes in `ui/netcap/`: a small page in Phases 2–3, the full screen in Phase 
 - Foreground notification: "Capturing com.myapp · 312 requests" with a Stop button.
 - `onRevoke()` (the user turned the VPN off, or another VPN started): stop capture; agents see it in `net_status`.
 - Only one VPN can run at a time: warn when another one is on.
+- **Root (no VPN)** (Settings → Network Interceptor → Capture method, rooted phones): no tunnel; iptables sends the apps'
+  TCP to the engine and a root watchdog removes the rules if the engine goes away. The same service runs as a plain
+  foreground service then. See 11-root-capture.md.
 
 ## Certificate
 

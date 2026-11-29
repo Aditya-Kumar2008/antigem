@@ -14,7 +14,8 @@ API. Release APKs don't carry the engine: the app downloads it on first use from
 packaging"). Phase 7, the GUI (a native Network page, a capture bubble over other apps, the engine's `/v1/ui/*` API), is
 built and tested on the phone (08-gui.md). 2026-11-29 (engine only, not phone-tested): a first privacy report (Phase 6,
 07), code export / save as file, hosts list, network conditions, recorded breakpoint edits (05, 08); the engine side of
-the APIs tab (10) and the engine's own DNS lookups through the phone's DNS servers (02, "DNS"). The user-facing name is **Network Interceptor** ("Network Inspector" is the
+the APIs tab (10) and the engine's own DNS lookups through the phone's DNS servers (02, "DNS"). Root capture ("Root (no
+VPN)", 11): iptables instead of the VPN on rooted phones, so it runs next to the user's own VPN. The user-facing name is **Network Interceptor** ("Network Inspector" is the
 app's older API-call log).
 
 Built differently from the plan below: the API and the control channel use JSON (no protobuf yet; the GUI phase can
@@ -102,6 +103,7 @@ flowchart TB
 | [08-gui.md](08-gui.md) | the Network page, bubble and GUI API (as built) |
 | [09-phases.md](09-phases.md) | build order, tests, risks |
 | [10-apis.md](10-apis.md) | the APIs tab: a Postman-style client in the Network page (engine as built) |
+| [11-root-capture.md](11-root-capture.md) | root capture without a VPN: iptables rules, transparent ingress, cleanup watchdog |
 
 ## Open decisions
 

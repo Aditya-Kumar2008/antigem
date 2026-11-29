@@ -29,7 +29,7 @@ type Meta struct {
 	App     string // package name (Android) or "" when unknown
 	UID     int
 	Client  string // client address
-	Ingress string // "tun" or "proxy"
+	Ingress string // "tun", "proxy" or "root" (Android root mode: iptables REDIRECT)
 }
 
 // Target is where the client wanted to go.

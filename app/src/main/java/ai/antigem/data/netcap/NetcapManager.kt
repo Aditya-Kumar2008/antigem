@@ -96,6 +96,9 @@ object NetcapManager {
     @Volatile private var server: LocalServerSocket? = null
     @Volatile private var connected = CompletableDeferred<Unit>()
     @Volatile private var starting: Deferred<Boolean>? = null
+    /** The running engine's process id (from its hello): root capture's watchdog watches it. */
+    @Volatile var enginePid: Int = 0
+        private set
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -366,6 +369,7 @@ object NetcapManager {
                 throw IOException("control channel: bad hello")
             }
             control = s
+            enginePid = hello.optInt("pid")
             val ca = NetcapCert.load(appContext)
             if (ca != null) send(JSONObject().put("type", "ca").put("cert_pem", ca.first).put("key_pem", ca.second))
             else send(JSONObject().put("type", "ca_none"))
@@ -387,7 +391,10 @@ object NetcapManager {
             Log.w(TAG, "control channel ended", e)
         } finally {
             runCatching { s.close() }
-            if (control === s) control = null
+            if (control === s) {
+                control = null
+                enginePid = 0
+            }
         }
     }
 
@@ -448,6 +455,11 @@ object NetcapManager {
                 _state.update { it.copy(capturing = false) }
                 reply(id)
             }
+            // root capture: a listener stopped by itself, so the apps it served would have no network
+            "transparent_failed" -> {
+                Log.w(TAG, "root capture failed in the engine: ${m.optString("error")}")
+                NetcapVpnService.stop(appContext)
+            }
             "owner" -> {
                 val (uid, app) = owner(m.optString("proto"), m.optString("src"), m.optString("dst"))
                 reply(id) { put("uid", uid); put("app", app) }
@@ -486,6 +498,31 @@ object NetcapManager {
         val m = JSONObject().put("type", "tun").put("mtu", mtu).put("apps", JSONArray(apps)).put("dns", JSONArray(dnsServers()))
         request(m, 15_000, fd)
         _state.update { it.copy(capturing = true, apps = apps) }
+    }
+
+    /**
+     * Root capture: the engine opens one loopback port per app uid; [NetcapRootCapture] then adds the iptables rules
+     * that send those uids' TCP there. It also listens on [::1] where it can (used where the phone has IPv6 NAT).
+     */
+    suspend fun startTransparent(groups: List<NetcapRootCapture.Group>): List<NetcapRootCapture.Port> {
+        if (!ensureStarted(appContext)) throw IOException(state.value.error ?: "the engine did not start")
+        val g = JSONArray(groups.map { JSONObject().put("uid", it.uid).put("apps", JSONArray(it.apps)) })
+        val r = request(JSONObject().put("type", "transparent").put("groups", g).put("v6", true)
+            .put("dns", JSONArray(dnsServers())), 15_000)
+        val arr = r.optJSONArray("ports") ?: throw IOException("the engine sent no ports")
+        return (0 until arr.length()).map { i ->
+            arr.getJSONObject(i).let { NetcapRootCapture.Port(it.optInt("uid"), it.optInt("port"), it.optBoolean("v6")) }
+        }
+    }
+
+    /** Root capture runs (the rules are in place). */
+    fun rootStarted(apps: List<String>) {
+        _state.update { it.copy(capturing = true, apps = apps) }
+    }
+
+    /** Root capture ended: the engine closes its ports (call after the rules were removed). */
+    fun rootStopped() {
+        if (control != null) runCatching { send(JSONObject().put("type", "transparent_stop")) }
     }
 
     /** The VPN stopped (by the user, another VPN, or [NetcapVpnService.stop]). */

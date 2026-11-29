@@ -23,6 +23,7 @@ import (
 
 	"antigem/netcap/internal/dnsx"
 	"antigem/netcap/internal/flow"
+	"antigem/netcap/internal/ingress/transparent"
 	"antigem/netcap/internal/ingress/tun"
 	"antigem/netcap/internal/resolve"
 	"antigem/netcap/internal/service"
@@ -50,6 +51,7 @@ type Client struct {
 	tmu        sync.Mutex
 	tun        *tun.Tun
 	tunFD      int
+	tr         *transparent.Server // root mode (iptables), instead of the tunnel
 	apps       []string
 	dnsServers []netip.AddrPort
 
@@ -224,6 +226,7 @@ func (c *Client) request(m map[string]any, timeout time.Duration) (map[string]an
 func (c *Client) Run(ctx context.Context) {
 	ctx, c.cancel = context.WithCancel(ctx)
 	defer c.stopTun()
+	defer c.stopTransparent()
 	go func() {
 		<-ctx.Done()
 		c.conn.Close()
@@ -266,6 +269,13 @@ func (c *Client) Run(ctx context.Context) {
 			c.startTun(ctx, msg)
 		case "tun_stop":
 			c.stopTun()
+			if c.svc != nil {
+				c.svc.CaptureStopped()
+			}
+		case "transparent":
+			c.startTransparent(ctx, msg)
+		case "transparent_stop":
+			c.stopTransparent()
 			if c.svc != nil {
 				c.svc.CaptureStopped()
 			}
@@ -344,6 +354,7 @@ func (c *Client) startTun(ctx context.Context, msg map[string]any) {
 		return
 	}
 	c.stopTun()
+	c.stopTransparent()
 	var apps []string
 	if list, ok := msg["apps"].([]any); ok {
 		for _, a := range list {
@@ -381,8 +392,69 @@ func (c *Client) startTun(ctx context.Context, msg map[string]any) {
 	c.omu.Lock()
 	c.owner = map[string]ownerEntry{}
 	c.omu.Unlock()
-	c.svc.SetCaptureApps(true, apps)
+	c.svc.SetCaptureApps(true, apps, "vpn")
 	_ = c.send(map[string]any{"type": "reply", "id": msg["id"]})
+}
+
+// startTransparent opens the root-mode listeners, one per app uid:
+// {"type":"transparent","groups":[{"uid":10234,"apps":["com.a"]}],"v6":false} → reply {"ports":[{"uid","port","v6"}]}.
+// The app then adds the iptables rules that send those uids' TCP to the ports.
+func (c *Client) startTransparent(ctx context.Context, msg map[string]any) {
+	c.stopTun()
+	c.stopTransparent()
+	var groups []transparent.Group
+	if b, err := json.Marshal(msg["groups"]); err == nil {
+		_ = json.Unmarshal(b, &groups)
+	}
+	var apps []string
+	for _, g := range groups {
+		apps = append(apps, g.Apps...)
+	}
+	if len(groups) == 0 || len(apps) == 0 {
+		_ = c.send(map[string]any{"type": "reply", "id": msg["id"], "error": "no apps to capture"})
+		return
+	}
+	if msg["dns"] != nil {
+		c.setDNS(msg["dns"])
+	}
+	v6, _ := msg["v6"].(bool)
+	var tr *transparent.Server
+	tr, err := transparent.Start(ctx, transparent.Config{
+		Engine: c.svc.Engine,
+		Groups: groups,
+		V6:     v6,
+		Names:  c.names.Get,
+		Hosts:  c.svc.HostLookup,
+		OnFail: func(err error) {
+			// the chosen apps would have no network: the app removes the rules and ends the capture
+			c.tmu.Lock()
+			current := c.tr == tr
+			c.tmu.Unlock()
+			if current {
+				_ = c.send(map[string]any{"type": "transparent_failed", "error": err.Error()})
+			}
+		},
+	})
+	if err != nil {
+		_ = c.send(map[string]any{"type": "reply", "id": msg["id"], "error": err.Error()})
+		return
+	}
+	c.tmu.Lock()
+	c.tr = tr
+	c.apps = apps
+	c.tmu.Unlock()
+	c.svc.SetCaptureApps(true, apps, "root")
+	_ = c.send(map[string]any{"type": "reply", "id": msg["id"], "ports": tr.Ports()})
+}
+
+func (c *Client) stopTransparent() {
+	c.tmu.Lock()
+	tr := c.tr
+	c.tr = nil
+	c.tmu.Unlock()
+	if tr != nil {
+		tr.Close()
+	}
 }
 
 func (c *Client) stopTun() {

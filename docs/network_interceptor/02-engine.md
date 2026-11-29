@@ -23,6 +23,13 @@ the bridge. Measured in Phase 0.
   tests (the whole pipeline can be tested on the PC without a phone).
 - Optional upstream proxy: forward everything to another proxy (for example Charles or Burp on a PC).
 
+## 2b. Transparent ingress (Android root mode)
+
+- `internal/ingress/transparent`: one loopback listener per captured app uid; iptables (added by the app as root)
+  REDIRECTs that uid's TCP there, so the port says which app it is. `SO_ORIGINAL_DST` / `IP6T_SO_ORIGINAL_DST` gives
+  the destination, then the same `HandleTCP` as the other ingresses. A connection that wasn't redirected (loopback
+  destination) is closed. Details, rules and cleanup: 11-root-capture.md.
+
 ## 3. Protocol detection
 
 The first bytes of a connection decide; the port is only a hint.

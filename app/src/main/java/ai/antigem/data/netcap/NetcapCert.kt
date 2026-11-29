@@ -233,7 +233,7 @@ rebind() { ns_new ${'$'}1 || return 0; ns_unbind ${'$'}1; nsenter --mount=/proc/
             android.provider.Settings.ACTION_SECURITY_SETTINGS, android.provider.Settings.ACTION_SETTINGS)
 
     /** First line every root script prints: once it shows, the root prompt was answered. */
-    private const val GRANTED = "@@granted"
+    internal const val GRANTED = "@@granted"
 
     private fun installScriptFor(name: String, pem: String): String = """
         set -e
@@ -538,7 +538,7 @@ rebind() { ns_new ${'$'}1 || return 0; ns_unbind ${'$'}1; nsenter --mount=/proc/
         }
     }
 
-    private fun rootFailure(code: Int, out: String): String = when (code) {
+    internal fun rootFailure(code: Int, out: String): String = when (code) {
         CODE_NO_SU -> "su was not found: this phone is not rooted, or the root manager hides su from AntiGem"
         CODE_NO_ANSWER -> "no answer from root in ${PROMPT_TIMEOUT_S} s: the root prompt was not answered, or root was denied for AntiGem"
         CODE_TIMEOUT -> "the root script did not finish in ${TOTAL_TIMEOUT_S} s"
@@ -553,10 +553,12 @@ rebind() { ns_new ${'$'}1 || return 0; ns_unbind ${'$'}1; nsenter --mount=/proc/
 
     /**
      * Runs a script as root in the global mount namespace (so other apps see the mounts): `su --mount-master`
-     * (Magisk, KernelSU, APatch), or else plain su entering init's namespace with nsenter.
+     * (Magisk, KernelSU, APatch), or else plain su entering init's namespace with nsenter. [fileName]: the script's
+     * file in the cache folder (root capture uses its own, so it never overwrites a certificate script that runs).
      */
-    private suspend fun runRoot(c: Context, script: String, log: (String) -> Unit, marker: String? = null): Pair<Int, String> {
-        val file = File(c.cacheDir, "netcap-root.sh")
+    internal suspend fun runRoot(c: Context, script: String, log: (String) -> Unit, marker: String? = null,
+                                 fileName: String = "netcap-root.sh"): Pair<Int, String> {
+        val file = File(c.cacheDir, fileName)
         file.writeText(script + "\n")
         file.setReadable(true, false)
         val main = Handler(Looper.getMainLooper())

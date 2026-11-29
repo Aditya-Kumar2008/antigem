@@ -3,7 +3,10 @@ package ai.antigem.ui.settings
 import ai.antigem.data.netcap.InterceptorLauncher
 import ai.antigem.data.netcap.NetcapFeature
 import ai.antigem.data.netcap.NetcapManager
+import ai.antigem.data.netcap.NetcapRootCapture
 import ai.antigem.data.netcap.NetcapVpnService
+import ai.antigem.data.adb.RootShell
+import ai.antigem.data.clipboard.SafeClipboard
 import ai.antigem.ui.netcap.CertMissingDialog
 import ai.antigem.ui.netcap.NetFloating
 import ai.antigem.ui.netcap.NetSettingsJump
@@ -18,7 +21,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -100,6 +105,12 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
     var captureBusy by remember { mutableStateOf(false) }
     var captureError by remember { mutableStateOf<String?>(null) }
     var askCert by remember { mutableStateOf(false) }
+    // capture method: VPN (default) or root iptables, offered only when root is there
+    var mode by remember { mutableStateOf(NetcapRootCapture.mode(context)) }
+    val rootOffered = remember(resumed) { NetcapRootCapture.rootOffered(context) }
+    var modeBusy by remember { mutableStateOf(false) }
+    var modeError by remember { mutableStateOf<String?>(null) }
+    var rootCommands by remember { mutableStateOf<String?>(null) }
 
     var agentsMayStart by remember { mutableStateOf(NetcapManager.Prefs.agentsMayStart(context)) }
     var showSecrets by remember { mutableStateOf(NetcapManager.Prefs.showSecrets(context)) }
@@ -273,7 +284,66 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
                         }
                     }
                 }
-                Text(T.vpnNote, fontSize = 12.sp, color = dim)
+                if (rootOffered) {
+                    Text(S.modeTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = mode == NetcapRootCapture.Mode.VPN, enabled = !st.capturing && !modeBusy,
+                            onClick = {
+                                modeError = null
+                                mode = NetcapRootCapture.Mode.VPN
+                                NetcapRootCapture.setMode(context, mode)
+                            },
+                            label = { Text(S.modeVpn) }
+                        )
+                        FilterChip(
+                            selected = mode == NetcapRootCapture.Mode.ROOT, enabled = !st.capturing && !modeBusy,
+                            onClick = {
+                                if (mode != NetcapRootCapture.Mode.ROOT) {
+                                    // asks for root once (the root app's prompt), so a start doesn't fail on it later
+                                    modeBusy = true
+                                    modeError = null
+                                    scope.launch {
+                                        RootShell.init(context)
+                                        if (RootShell.check() == RootShell.Check.GRANTED) {
+                                            mode = NetcapRootCapture.Mode.ROOT
+                                            NetcapRootCapture.setMode(context, mode)
+                                        } else modeError = S.modeRootDenied(RootShell.state.value.message.orEmpty())
+                                        modeBusy = false
+                                    }
+                                }
+                            },
+                            label = { Text(if (modeBusy) T.working else S.modeRoot) }
+                        )
+                    }
+                    Text(if (mode == NetcapRootCapture.Mode.ROOT) S.modeRootHint else T.vpnNote, fontSize = 12.sp, color = dim)
+                    if (st.capturing) Text(S.modeLocked, fontSize = 12.sp, color = dim)
+                    modeError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                    // rules a root capture left behind (AntiGem and its watchdog were both killed): the user clears them
+                    val clear by NetcapRootCapture.clear.collectAsState()
+                    val leftover = remember(resumed, clear, st.capturing) { NetcapRootCapture.mayBeLeft(context) }
+                    if (leftover && !clear.running) {
+                        Text(S.rootLeftover, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    if (mode == NetcapRootCapture.Mode.ROOT || leftover) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (mode == NetcapRootCapture.Mode.ROOT) {
+                                TextButton(onClick = { rootCommands = NetcapRootCapture.startPreview(context, selected.toList()) }) {
+                                    Text(L.netcap.cert.showCommands)
+                                }
+                            }
+                            if (!st.capturing) {
+                                TextButton(enabled = !clear.running, onClick = { NetcapRootCapture.clearNow(context) }) {
+                                    Text(if (clear.running) T.working else S.rootClear)
+                                }
+                            }
+                        }
+                    }
+                    clear.ok?.let { ok ->
+                        Text(if (ok) S.rootCleared else S.rootClearFailed(clear.message.orEmpty()), fontSize = 12.sp,
+                            color = if (ok) dim else MaterialTheme.colorScheme.error)
+                    }
+                } else Text(T.vpnNote, fontSize = 12.sp, color = dim)
                 Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f)) {
                     Row(Modifier.padding(10.dp)) {
                         Icon(Icons.Outlined.WarningAmber, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
@@ -311,6 +381,38 @@ internal fun NetcapSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
                 }
                 if (selected.isEmpty()) Text(T.pickAtLeastOne, fontSize = 12.sp, color = dim)
             }
+        }
+
+        rootCommands?.let { script ->
+            AlertDialog(
+                onDismissRequest = { rootCommands = null },
+                title = { Text(S.rootCommandsTitle) },
+                text = {
+                    Column {
+                        Text(S.rootCommandsHint, fontSize = 12.5.sp, color = dim)
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.foundation.text.selection.SelectionContainer(
+                            Modifier.heightIn(max = 380.dp).clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                        ) {
+                            Text(
+                                script, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp,
+                                modifier = Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(8.dp)
+                            )
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { rootCommands = null }) { Text(L.common.close) } },
+                dismissButton = {
+                    Row {
+                        val stop = NetcapRootCapture.stopPreview()
+                        TextButton(onClick = {
+                            rootCommands = if (script == stop) NetcapRootCapture.startPreview(context, selected.toList()) else stop
+                        }) { Text(if (script == stop) S.rootStartCommands else S.rootStopCommands) }
+                        TextButton(onClick = { SafeClipboard.copy(context, S.rootCommandsTitle, script) }) { Text(L.common.copy) }
+                    }
+                }
+            )
         }
 
         // certificate: what it is, where it stands, every way to install it

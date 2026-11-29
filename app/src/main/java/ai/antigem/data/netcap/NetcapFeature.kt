@@ -45,6 +45,8 @@ object NetcapFeature {
         app = a
         _on.value = prefs(a).getBoolean(KEY_ON, false)
         refresh(a)
+        // a root capture that didn't end cleanly (its watchdog was killed too): remove its rules once
+        NetcapRootCapture.cleanupIfStale(a)
     }
 
     /** Synchronous check for places without a flow (the MCP proxy, intents). */

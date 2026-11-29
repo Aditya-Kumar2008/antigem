@@ -81,6 +81,8 @@ type CaptureState struct {
 	Ignore       []string  `json:"ignore,omitempty"`
 	Mirror       string    `json:"mirror,omitempty"` // filter of flows written to files ("" = off)
 	ByAgent      bool      `json:"by_agent,omitempty"`
+	// Mode is how the platform captures: "vpn" (Android VpnService), "root" (Android iptables, no VPN), "" (PC proxy).
+	Mode string `json:"mode,omitempty"`
 }
 
 // Service is the engine's core.
@@ -331,8 +333,12 @@ func (s *Service) StartCapture(o StartOptions) error {
 		}
 	}
 	s.mu.Lock()
+	mode := "" // the platform said how it captures while it started (SetCaptureApps)
+	if s.capture.On {
+		mode = s.capture.Mode
+	}
 	s.capture = CaptureState{On: true, Apps: o.Apps, Since: time.Now(), DecryptOnly: o.DecryptOnly,
-		NeverDecrypt: o.NeverDecrypt, Ignore: o.Ignore, Mirror: o.Mirror, ByAgent: o.ByAgent}
+		NeverDecrypt: o.NeverDecrypt, Ignore: o.Ignore, Mirror: o.Mirror, ByAgent: o.ByAgent, Mode: mode}
 	s.mirrorF = mf
 	s.mu.Unlock()
 	return nil
@@ -358,14 +364,16 @@ func (s *Service) CaptureStopped() {
 	s.mu.Unlock()
 }
 
-// SetCaptureApps updates the captured apps (the app started the VPN from its own screen).
-func (s *Service) SetCaptureApps(on bool, apps []string) {
+// SetCaptureApps updates the captured apps and how they are captured (mode "vpn" or "root"; the app started the
+// capture from its own screen, or for StartCapture).
+func (s *Service) SetCaptureApps(on bool, apps []string, mode string) {
 	s.mu.Lock()
 	if on && !s.capture.On {
-		s.capture = CaptureState{On: true, Apps: apps, Since: time.Now()}
+		s.capture = CaptureState{On: true, Apps: apps, Since: time.Now(), Mode: mode}
 	} else {
 		s.capture.On = on
 		s.capture.Apps = apps
+		s.capture.Mode = mode
 	}
 	s.mu.Unlock()
 }

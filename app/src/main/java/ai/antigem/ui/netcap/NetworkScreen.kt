@@ -166,14 +166,24 @@ fun NetworkScreen(
     // Back on the page's main screen: while capturing it minimizes to the small window at once; otherwise a second
     // Back within 2 s leaves (the first only says so)
     var lastBack by remember { mutableLongStateOf(0L) }
+    var backToast by remember { mutableStateOf<android.widget.Toast?>(null) }
     BackHandler(enabled = isVisible) {
         when {
             stack.isNotEmpty() -> host.back()
             engine.capturing -> onMinimize(false)
-            android.os.SystemClock.elapsedRealtime() - lastBack < 2000 -> { lastBack = 0L; onClose() }
+            android.os.SystemClock.elapsedRealtime() - lastBack < 2000 -> {
+                lastBack = 0L
+                backToast?.cancel() // gone with the page, not left over the screen behind it
+                backToast = null
+                onClose()
+            }
             else -> {
                 lastBack = android.os.SystemClock.elapsedRealtime()
-                ai.antigem.ui.components.AppToastHelper.showToast(L.netcap.ui.backAgainToLeave)
+                // a system toast: the app's own toasts are drawn by the chat screen, which is under this page (and isn't
+                // there at all in the Interceptor window), so they only showed after leaving
+                backToast?.cancel()
+                backToast = android.widget.Toast.makeText(context, L.netcap.ui.backAgainToLeave, android.widget.Toast.LENGTH_SHORT)
+                    .also { it.show() }
             }
         }
     }
