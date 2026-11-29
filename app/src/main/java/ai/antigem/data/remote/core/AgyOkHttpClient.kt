@@ -48,28 +48,7 @@ object AgyOkHttpClient {
 
         builder.addInterceptor { chain ->
                 val hubUrl = AuthPreferences.currentHubUrl
-                var token = AgyCsrfManager.instance.token
-                if (token.isBlank()) {
-                    try {
-                        val status = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                            ai.antigem.data.remote.AgyBridgeService.instance.fetchServerStatus(AuthPreferences.currentBridgeHttpUrl)
-                        }
-                        if (!status?.csrfToken.isNullOrBlank()) {
-                            token = status.csrfToken
-                        }
-                    } catch (_: Exception) {}
-                }
-                if (token.isBlank()) {
-                    // App launch: the hub is (nearly) up but its token has not arrived yet. Sending without it is
-                    // always rejected (the CSRF errors shown at launch), so wait a moment for it instead. Not when
-                    // the hub is down or failed: then the request fails right away as before.
-                    val hubState = ai.antigem.data.remote.AgyBridgeService.instance.hubStatus.value.status
-                    if (hubState == "starting" || hubState == "online" || hubState == "idle") {
-                        token = try {
-                            kotlinx.coroutines.runBlocking { AgyCsrfManager.instance.awaitToken(CSRF_WAIT_MS) }
-                        } catch (_: Exception) { "" }
-                    }
-                }
+                val token = resolveCsrfToken()
 
                 val requestBuilder = chain.request().newBuilder()
                     .header("User-Agent", "antiGem-Android-Native")
@@ -91,5 +70,35 @@ object AgyOkHttpClient {
                 response
             }
             .build()
+    }
+
+    /**
+     * The hub's CSRF token for a request (blocking: call it off the main thread). Shared by the gRPC requests above and
+     * the calls over the hub's WebSocket (hubws), which carry it inside each call instead of as an HTTP header.
+     */
+    fun resolveCsrfToken(): String {
+        var token = AgyCsrfManager.instance.token
+        if (token.isBlank()) {
+            try {
+                val status = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    ai.antigem.data.remote.AgyBridgeService.instance.fetchServerStatus(AuthPreferences.currentBridgeHttpUrl)
+                }
+                if (!status?.csrfToken.isNullOrBlank()) {
+                    token = status.csrfToken
+                }
+            } catch (_: Exception) {}
+        }
+        if (token.isBlank()) {
+            // App launch: the hub is (nearly) up but its token has not arrived yet. Sending without it is
+            // always rejected (the CSRF errors shown at launch), so wait a moment for it instead. Not when
+            // the hub is down or failed: then the request fails right away as before.
+            val hubState = ai.antigem.data.remote.AgyBridgeService.instance.hubStatus.value.status
+            if (hubState == "starting" || hubState == "online" || hubState == "idle") {
+                token = try {
+                    kotlinx.coroutines.runBlocking { AgyCsrfManager.instance.awaitToken(CSRF_WAIT_MS) }
+                } catch (_: Exception) { "" }
+            }
+        }
+        return token
     }
 }

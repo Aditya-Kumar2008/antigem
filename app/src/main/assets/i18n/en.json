@@ -9216,7 +9216,16 @@
     "chat.agyChatControls.howLongBasenameThinks": "How long {baseName} thinks",
     "chat.agyChatControls.estimatedAfterTheLastCompactionExact": "Estimated after the last compaction: exact once the next reply comes.",
     "chat.agyChatControls.compactNow": "Compact now",
-    "chat.chatTalkBackAnnouncer.compactingTheConversation": "Compacting the conversation"
+    "chat.chatTalkBackAnnouncer.compactingTheConversation": "Compacting the conversation",
+    "agents.agyHubConnectionCard.websocketConnection": "WebSocket connection",
+    "agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub": "AntiGem talks to the Antigravity hub over gRPC. Google's own Antigravity app already uses a WebSocket instead, and a future agy version may remove gRPC, so this connection would stop working. When that happens, AntiGem switches to the WebSocket by itself.",
+    "agents.agyHubConnectionCard.turnThisOnToUseThe": "Turn this on to use the WebSocket now. Leave it off unless you want to try it early.",
+    "agents.agyHubConnectionCard.nowUsingGrpc": "Now using: gRPC",
+    "agents.agyHubConnectionCard.nowUsingWebsocket": "Now using: WebSocket",
+    "agents.agyHubConnectionCard.nowUsingWebsocketBecauseThisHub": "Now using: WebSocket, because this hub no longer answers gRPC",
+    "agents.agyHubConnectionCard.useTheWebsocketConnection": "Use the WebSocket connection?",
+    "agents.agyHubConnectionCard.thisConnectionIsStillNewAnd": "This connection is still new and may not work as expected. It also uses more memory (RAM), and more data with a server on another machine: the hub sends its answers as text instead of compact binary data, so a long chat can be about twice as big.\n\nAntiGem restarts to switch. You can turn it off here any time.",
+    "agents.agyHubConnectionCard.antigemRestartsToGoBackTo": "AntiGem restarts to go back to the usual connection (gRPC)."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

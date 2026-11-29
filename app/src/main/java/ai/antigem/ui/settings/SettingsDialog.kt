@@ -822,6 +822,7 @@ fun SettingsDialog(
                         ai.antigem.ui.agents.AgyCliCard()
                         ai.antigem.ui.agents.AgyAccountCard(agyStatus, agyAuth, onAgySignOut, onAgyCancelSignIn)
                         ai.antigem.ui.agents.AgyAccountsCard(agyStatus, agyAuth)
+                        ai.antigem.ui.agents.AgyHubConnectionCard()
                     }
                     SettingsSection.AGY_CLOUD -> Column(
                         Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)
