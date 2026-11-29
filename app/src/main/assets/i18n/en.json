@@ -278,7 +278,10 @@
     "agent.agyChatBackend.couldNotArchiveError": "Could not archive: {error}",
     "agent.agyChatBackend.couldNotUnarchiveError": "Could not unarchive: {error}",
     "agent.agyChatBackend.noSpeechRecognizedInRecording": "No speech recognized in recording",
-    "agent.agyChatBackend.editedMessageAttachmentsMissing": { "one": "An attachment from the edited message couldn't be found, so it was removed. Attach it again.", "other": "{count} attachments from the edited message couldn't be found, so they were removed. Attach them again." },
+    "agent.agyChatBackend.editedMessageAttachmentsMissing": {
+      "one": "An attachment from the edited message couldn't be found, so it was removed. Attach it again.",
+      "other": "{count} attachments from the edited message couldn't be found, so they were removed. Attach them again."
+    },
     "agent.agyCloud.cloudProject": "Cloud project",
     "agent.agyCloud.cloudAgentsStartAboutAMinute": "Cloud agents start about a minute after the Antigravity server starts. Try again in a moment.",
     "agent.agyCloud.cloudAgentsAreBusyRightNow": "Cloud agents are busy right now. Try again in a few minutes.",
@@ -548,7 +551,10 @@
     "agents.agentQuestion.submit": "Submit",
     "agents.agentQuestion.labelHasValue": "{label} has {value}",
     "agents.agentQuestion.aQuestion": "a question",
-    "agents.agentQuestion.questionsCount": { "one": "1 question", "other": "{count} questions" },
+    "agents.agentQuestion.questionsCount": {
+      "one": "1 question",
+      "other": "{count} questions"
+    },
     "agents.agentQuestion.pageProgress": "{page} of {total}",
     "agents.agentStatusUi.theLocalServerIsRestarting": "The local server is restarting.",
     "agents.agentStatusUi.antigravityAgyIsNotInstalledYet": "Antigravity (agy) is not installed yet. The app can install it for you.",
@@ -804,7 +810,10 @@
     "browser.screen.unlock": "Unlock",
     "browser.screen.searchGoogleForTrimmed": "Search Google for \"{trimmed}\"",
     "browser.screen.openTabSwitcher": "Open tab switcher",
-    "browser.screen.tabsCount": { "one": "1 open tab", "other": "{count} open tabs" },
+    "browser.screen.tabsCount": {
+      "one": "1 open tab",
+      "other": "{count} open tabs"
+    },
     "browser.screen.selectedTab": "Selected tab",
     "browser.screen.showDiagnosticLogsCount": "Show Diagnostic Logs ({count})",
     "browser.screen.tabsTitle": "Tabs ({count})",
@@ -2300,7 +2309,10 @@
     "components.a11y.showPassword": "Show password",
     "components.a11y.hidePassword": "Hide password",
     "components.a11y.agentsStatus": "Show agents' status",
-    "components.a11y.viewArtifacts": { "one": "View 1 artifact", "other": "View {count} artifacts" },
+    "components.a11y.viewArtifacts": {
+      "one": "View 1 artifact",
+      "other": "View {count} artifacts"
+    },
     "components.a11y.expanded": "Expanded",
     "components.a11y.collapsed": "Collapsed",
     "components.a11y.agentStatusValue": "Agent status: {value}",
@@ -3677,7 +3689,10 @@
     "jarvis.overlay.reply": "Reply",
     "jarvis.overlay.openPanel": "Open the Jarvis panel",
     "jarvis.overlay.needsYourAttention": "Needs your attention",
-    "jarvis.overlay.tasksRunning": { "one": "1 task running", "other": "{count} tasks running" },
+    "jarvis.overlay.tasksRunning": {
+      "one": "1 task running",
+      "other": "{count} tasks running"
+    },
     "jarvis.panel.speaking": "Speaking",
     "jarvis.panel.readyRunsOnAntigravity": "Ready · runs on Antigravity",
     "jarvis.panel.readyRunsOnClaudeCode": "Ready · runs on Claude Code",
@@ -4428,7 +4443,10 @@
     "models.quotaGroupUi.noGroup": "No group",
     "models.quotaGroupUi.automatic": "Automatic",
     "models.providerFilter.all": "All",
-    "models.providerFilter.chipDescription": { "one": "{name}, 1 model", "other": "{name}, {count} models" },
+    "models.providerFilter.chipDescription": {
+      "one": "{name}, 1 model",
+      "other": "{name}, {count} models"
+    },
     "models.providerFilter.hasTheChatsModel": "has the chat's model",
     "models.thinkingSelectorBottom.thinkingReasoningLevel": "Thinking & Reasoning Level",
     "models.thinkingSelectorBottom.configureReasoningDepthAndTokenBudget": "Configure reasoning depth and token budget",
@@ -7891,8 +7909,8 @@
     "settings.troubleshoot.logs": "Logs",
     "settings.troubleshoot.empty": "(empty)",
     "settings.troubleshoot.waitingForServer": "Waiting for the server to restart…",
-    "settings.troubleshoot.waitingForStart": "Waiting for the server to start\u2026",
-    "settings.troubleshoot.waitingForHub": "Waiting for the Antigravity hub to start\u2026",
+    "settings.troubleshoot.waitingForStart": "Waiting for the server to start…",
+    "settings.troubleshoot.waitingForHub": "Waiting for the Antigravity hub to start…",
     "settings.troubleshoot.restartTitle": "Restart the server?",
     "settings.troubleshoot.restartText": "The bridge and the agents restart. Chats that are running stop for a moment.",
     "settings.troubleshoot.restartServer": "Restart server",
@@ -8141,9 +8159,18 @@
     "privateSpace.common.showValue": "Show",
     "privateSpace.common.hiddenValue": "Hidden value",
     "privateSpace.common.copyField": "Copy {name}",
-    "privateSpace.common.copiedClears": { "one": "Copied. It is cleared from the clipboard in {count} second.", "other": "Copied. It is cleared from the clipboard in {count} seconds." },
-    "privateSpace.common.copiedClearsOldAndroid": { "one": "Copied. It is cleared from the clipboard in {count} second. On this Android version other apps can read the clipboard meanwhile.", "other": "Copied. It is cleared from the clipboard in {count} seconds. On this Android version other apps can read the clipboard meanwhile." },
-    "privateSpace.common.copiedClearsKeyboard": { "one": "Copied. It is cleared from the clipboard in {count} second. Your keyboard may still keep it in its clipboard history on this Android version.", "other": "Copied. It is cleared from the clipboard in {count} seconds. Your keyboard may still keep it in its clipboard history on this Android version." },
+    "privateSpace.common.copiedClears": {
+      "one": "Copied. It is cleared from the clipboard in {count} second.",
+      "other": "Copied. It is cleared from the clipboard in {count} seconds."
+    },
+    "privateSpace.common.copiedClearsOldAndroid": {
+      "one": "Copied. It is cleared from the clipboard in {count} second. On this Android version other apps can read the clipboard meanwhile.",
+      "other": "Copied. It is cleared from the clipboard in {count} seconds. On this Android version other apps can read the clipboard meanwhile."
+    },
+    "privateSpace.common.copiedClearsKeyboard": {
+      "one": "Copied. It is cleared from the clipboard in {count} second. Your keyboard may still keep it in its clipboard history on this Android version.",
+      "other": "Copied. It is cleared from the clipboard in {count} seconds. Your keyboard may still keep it in its clipboard history on this Android version."
+    },
     "privateSpace.common.typeToConfirm": "Type {word} to confirm",
     "privateSpace.type.login": "Login",
     "privateSpace.type.apiKey": "API key",
@@ -8201,7 +8228,10 @@
     "privateSpace.setup.passwordIntro": "This password protects everything in your Private Space and its backups. Make it long and strong. You can unlock with a fingerprint or short PIN later, but backups always need this password.",
     "privateSpace.setup.masterPassword": "Master password",
     "privateSpace.setup.confirmPassword": "Type it again",
-    "privateSpace.setup.ruleLength": { "one": "At least {count} character", "other": "At least {count} characters" },
+    "privateSpace.setup.ruleLength": {
+      "one": "At least {count} character",
+      "other": "At least {count} characters"
+    },
     "privateSpace.setup.ruleStrong": "Strong or very strong",
     "privateSpace.setup.ruleMatch": "Both match",
     "privateSpace.setup.ruleMet": "Done",
@@ -8233,8 +8263,14 @@
     "privateSpace.quick.fingerprintOn": "Fingerprint unlock is on.",
     "privateSpace.quick.fingerprintFailed": "Couldn't turn fingerprint unlock on. {error}",
     "privateSpace.quick.pin": "Quick PIN",
-    "privateSpace.quick.pinOffHint": { "one": "6 or more digits on AntiGem's own keypad. After {count} wrong try the security chip deletes its key, for any app or tool.", "other": "6 or more digits on AntiGem's own keypad. After {count} wrong tries the security chip deletes its key, for any app or tool." },
-    "privateSpace.quick.pinOnHint": { "one": "On. The security chip allows {count} wrong try, then only the master password opens it.", "other": "On. The security chip allows {count} wrong tries, then only the master password opens it." },
+    "privateSpace.quick.pinOffHint": {
+      "one": "6 or more digits on AntiGem's own keypad. After {count} wrong try the security chip deletes its key, for any app or tool.",
+      "other": "6 or more digits on AntiGem's own keypad. After {count} wrong tries the security chip deletes its key, for any app or tool."
+    },
+    "privateSpace.quick.pinOnHint": {
+      "one": "On. The security chip allows {count} wrong try, then only the master password opens it.",
+      "other": "On. The security chip allows {count} wrong tries, then only the master password opens it."
+    },
     "privateSpace.quick.pinOldAndroid": "Needs Android 12 or newer (the security chip has to limit the tries).",
     "privateSpace.quick.changePin": "Change PIN",
     "privateSpace.quick.choosePin": "Choose a PIN",
@@ -8260,15 +8296,33 @@
     "privateSpace.lock.fingerprintFailed": "Fingerprint unlock failed. Use your PIN or master password.",
     "privateSpace.lock.wrongPassword": "Wrong master password.",
     "privateSpace.lock.wrongRecovery": "That recovery key doesn't open it.",
-    "privateSpace.lock.wrongPin": { "one": "Wrong PIN. {count} try left.", "other": "Wrong PIN. {count} tries left." },
-    "privateSpace.lock.triesLeft": { "one": "{count} try left before the PIN turns off", "other": "{count} tries left before the PIN turns off" },
-    "privateSpace.lock.pinDigitsEntered": { "one": "{count} digit entered", "other": "{count} digits entered" },
+    "privateSpace.lock.wrongPin": {
+      "one": "Wrong PIN. {count} try left.",
+      "other": "Wrong PIN. {count} tries left."
+    },
+    "privateSpace.lock.triesLeft": {
+      "one": "{count} try left before the PIN turns off",
+      "other": "{count} tries left before the PIN turns off"
+    },
+    "privateSpace.lock.pinDigitsEntered": {
+      "one": "{count} digit entered",
+      "other": "{count} digits entered"
+    },
     "privateSpace.lock.deleteDigit": "Delete digit",
     "privateSpace.lock.noticeFingerprintChanged": "Fingerprints on this phone changed, so fingerprint unlock was turned off. Unlock with your master password, then turn it on again in settings.",
-    "privateSpace.lock.noticePinLockedOut": { "one": "Wrong PIN {count} time: the PIN was turned off and its key deleted from the security chip. Unlock with your master password and set a new PIN in settings.", "other": "Wrong PIN {count} times: the PIN was turned off and its key deleted from the security chip. Unlock with your master password and set a new PIN in settings." },
+    "privateSpace.lock.noticePinLockedOut": {
+      "one": "Wrong PIN {count} time: the PIN was turned off and its key deleted from the security chip. Unlock with your master password and set a new PIN in settings.",
+      "other": "Wrong PIN {count} times: the PIN was turned off and its key deleted from the security chip. Unlock with your master password and set a new PIN in settings."
+    },
     "privateSpace.lock.noticeTampered": "Fingerprint and PIN unlock were turned off: a Private Space key in the security chip was replaced outside AntiGem. Unlock with your master password. If you didn't do this, an app or AI agent on this phone is tampering with Private Space: make a new recovery key in settings, and check what your agents are allowed to run.",
-    "privateSpace.lock.noticePinOutside": { "one": "{count} PIN try was made outside AntiGem's PIN pad since your last PIN unlock. If it wasn't you, an app or AI agent on this phone is guessing your PIN: change your PIN and make a new recovery key in settings.", "other": "{count} PIN tries were made outside AntiGem's PIN pad since your last PIN unlock. If it wasn't you, an app or AI agent on this phone is guessing your PIN: change your PIN and make a new recovery key in settings." },
-    "privateSpace.lock.masterDue": { "one": "Your master password is asked every day so you don't forget it. Fingerprint and PIN work again after you enter it.", "other": "Your master password is asked every {count} days so you don't forget it. Fingerprint and PIN work again after you enter it." },
+    "privateSpace.lock.noticePinOutside": {
+      "one": "{count} PIN try was made outside AntiGem's PIN pad since your last PIN unlock. If it wasn't you, an app or AI agent on this phone is guessing your PIN: change your PIN and make a new recovery key in settings.",
+      "other": "{count} PIN tries were made outside AntiGem's PIN pad since your last PIN unlock. If it wasn't you, an app or AI agent on this phone is guessing your PIN: change your PIN and make a new recovery key in settings."
+    },
+    "privateSpace.lock.masterDue": {
+      "one": "Your master password is asked every day so you don't forget it. Fingerprint and PIN work again after you enter it.",
+      "other": "Your master password is asked every {count} days so you don't forget it. Fingerprint and PIN work again after you enter it."
+    },
     "privateSpace.lock.eraseTitle": "Delete Private Space?",
     "privateSpace.lock.eraseText": "Everything in your Private Space is deleted for good. Do this only if you lost both your master password and your recovery key. Backups you saved are not touched.",
     "privateSpace.lock.eraseWord": "DELETE",
@@ -8313,7 +8367,10 @@
     "privateSpace.item.inTrashNote": "This item is in the trash.",
     "privateSpace.item.created": "Created {date}",
     "privateSpace.item.updated": "Changed {date}",
-    "privateSpace.item.history": { "one": "Old value ({count})", "other": "Old values ({count})" },
+    "privateSpace.item.history": {
+      "one": "Old value ({count})",
+      "other": "Old values ({count})"
+    },
     "privateSpace.item.historyEntry": "{field} · used until {date}",
     "privateSpace.item.totpHint": "Paste the setup key or the otpauth:// link from the site's 2FA setup",
     "privateSpace.item.totpInvalid": "This isn't a valid 2FA setup key.",
@@ -8344,7 +8401,10 @@
     "privateSpace.backup.usePasswordInstead": "Use its master password instead",
     "privateSpace.backup.wrongPassword": "Wrong password for this backup.",
     "privateSpace.backup.openedTitle": "Backup opened",
-    "privateSpace.backup.openedCount": { "one": "This backup has {count} item.", "other": "This backup has {count} items." },
+    "privateSpace.backup.openedCount": {
+      "one": "This backup has {count} item.",
+      "other": "This backup has {count} items."
+    },
     "privateSpace.backup.fromThisSpace": "It was made from this Private Space.",
     "privateSpace.backup.fromOtherSpace": "It was made from another Private Space (another phone or an older one).",
     "privateSpace.backup.merge": "Merge into my space",
@@ -8363,16 +8423,28 @@
     "privateSpace.settings.unlockSection": "Unlock",
     "privateSpace.settings.masterEvery": "Ask for the master password every",
     "privateSpace.settings.masterEveryHint": "Fingerprint and PIN pause until you type it, so you never forget it.",
-    "privateSpace.settings.days": { "one": "{count} day", "other": "{count} days" },
+    "privateSpace.settings.days": {
+      "one": "{count} day",
+      "other": "{count} days"
+    },
     "privateSpace.settings.lockSection": "Locking",
     "privateSpace.settings.autoLock": "Lock after leaving",
     "privateSpace.settings.autoLockHint": "How long after you leave this page or the app it locks. It also locks when the screen turns off.",
     "privateSpace.settings.clipboard": "Clear copied items after",
     "privateSpace.settings.clipboardHint": "A copied password or key is wiped from the clipboard after this time.",
     "privateSpace.settings.immediately": "At once",
-    "privateSpace.settings.seconds": { "one": "{count} s", "other": "{count} s" },
-    "privateSpace.settings.minutes": { "one": "{count} min", "other": "{count} min" },
-    "privateSpace.settings.hours": { "one": "{count} hour", "other": "{count} hours" },
+    "privateSpace.settings.seconds": {
+      "one": "{count} s",
+      "other": "{count} s"
+    },
+    "privateSpace.settings.minutes": {
+      "one": "{count} min",
+      "other": "{count} min"
+    },
+    "privateSpace.settings.hours": {
+      "one": "{count} hour",
+      "other": "{count} hours"
+    },
     "privateSpace.settings.backupSection": "Backups",
     "privateSpace.settings.createBackup": "Create a backup",
     "privateSpace.settings.createBackupHint": "An encrypted file you can keep anywhere. Opens only with the master password or recovery key.",
@@ -9135,7 +9207,8 @@
     "settings.dialog.settingsListsMenusAndDialogsChat": "Settings, lists, menus and dialogs. Chat messages keep their own size. Apply restarts the screen once.",
     "settings.dialog.thisIsHowTheAppsText": "This is how the app's text will look.",
     "settings.dialog.reset": "Reset",
-    "settings.dialog.apply": "Apply"
+    "settings.dialog.apply": "Apply",
+    "browser.webViewDataDir.spareFolderInUse": "An old copy of AntiGem is stuck closing in Android, so web pages use separate storage for now: web sign-ins and site data saved before may be missing. Restart the phone to get them back (nothing is lost)."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -83,6 +83,13 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         }
     }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // before anything can start WebView: the folder it keeps its data in, so an old AntiGem process that is stuck
+        // closing (still holding WebView's lock) can't make WebView fail to start
+        ai.antigem.ui.browser.WebViewDataDir.choose(this)
+    }
+
     override fun onCreate() {
         super.onCreate()
         // a crash opens the crash screen (with the report) instead of the app just vanishing

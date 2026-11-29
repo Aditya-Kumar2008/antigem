@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
             android.webkit.WebView.enableSlowWholeDocumentDraw()
         } catch (_: Exception) {
         }
+        // web data in a spare folder because an old AntiGem process is stuck closing: says so once
+        ai.antigem.ui.browser.WebViewDataDir.noticeIfSpare(this)
 
         if (ai.antigem.ui.components.PermissionUtils.hasNotificationPermission(this)) {
             ai.antigem.data.service.AntiGemService.start(this, fromForeground = true)
