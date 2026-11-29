@@ -96,7 +96,9 @@
       "Added Settings → Antigravity → Account & CLI → WebSocket connection (off by default): Google's Antigravity is moving to a WebSocket connection, and a future agy version may drop the current one (gRPC). If Antigravity stops connecting after an agy update, turn it on",
       "Added the Network Interceptor (Settings → Network Interceptor, off by default): see what the apps on your phone send and receive, edit and replay requests, try your own API calls, get a privacy report, and let AI agents look at the traffic. Works through a VPN, or without one on rooted phones (Root mode). The engine downloads when you press Download",
       "Fixed a rare crash when opening the browser after AntiGem was closed by Android",
-      "Fixed a crash when Android starts AntiGem in the background in an unusual way"
+      "Fixed a crash when Android starts AntiGem in the background in an unusual way",
+      "Fixed connect to pc file path issue in windows",
+      "Added backup for chats for all the agents"
     ]
   }
 }
