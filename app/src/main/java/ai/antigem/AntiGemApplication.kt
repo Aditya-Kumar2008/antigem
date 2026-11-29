@@ -22,7 +22,16 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import ai.antigem.i18n.L
 
-class AntiGemApplication : Application(), coil.ImageLoaderFactory {
+class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work.Configuration.Provider {
+    /**
+     * WorkManager sets itself up from this on its first use (its startup provider entry is removed in the manifest).
+     * Android sometimes creates the app without running the startup providers first (seen when it started the
+     * process only for the Automation accessibility service), and then the update-check scheduling in [onCreate]
+     * crashed with "WorkManager is not initialized properly".
+     */
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
     /**
      * Images that live on the bridge (a server's files, attachments) need the security header, which Coil's
      * default client does not send. Only requests to the bridge address get it.

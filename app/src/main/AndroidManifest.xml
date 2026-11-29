@@ -67,6 +67,19 @@
             android:name="com.telemetrydeck.sdk.TelemetryDeckInitProvider"
             android:authorities="${applicationId}.TelemetryDeckInitProvider"
             tools:node="remove" />
+        <!-- WorkManager sets itself up on first use from AntiGemApplication.workManagerConfiguration, not from the
+             startup provider: Android may create the app without running providers first (it crashed then). Only
+             WorkManager's entry is removed; the provider's other startup entries stay. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
         <!-- Crash screen: its own process, so it has fresh memory (works after an out-of-memory crash too) -->
         <activity
             android:name=".crash.CrashActivity"
