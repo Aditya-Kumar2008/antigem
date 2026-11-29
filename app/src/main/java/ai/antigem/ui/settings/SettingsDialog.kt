@@ -70,6 +70,7 @@ import ai.antigem.data.updater.AppUpdateManager
 import ai.antigem.data.updater.AppUpdateInfo
 import ai.antigem.ui.updater.AppUpdateDialog
 import ai.antigem.data.local.LocalServerManager
+import ai.antigem.data.local.StoragePaths
 import android.app.DownloadManager
 import android.widget.Toast
 import java.io.File
@@ -118,7 +119,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     UBUNTU_CHROOT({ L.common.ubuntuChroot }, { L.settings.dialog.statusMountsSharedFoldersStoragePackages }),
     /** Not a page: shown in place of a Termux-only page while the Ubuntu chroot is the phone's runtime. */
     TERMUX_ONLY({ L.settings.dialog.termuxOnly }, { L.settings.dialog.worksWithTheTermuxEnvironment }),
-    BACKUPS({ L.settings.dialog.backupsRestore }, { L.settings.dialog.backupRootfsEnvironmentAndAgyChat }),
+    BACKUPS({ L.settings.dialog.backupsRestore }, { L.settings.dialog.backUpTheLinuxEnvironmentAgent }),
     DATA_PROTECTION({ L.settings.dialog.dataLossProtection }, { L.settings.dialog.uninstallShieldAppInfoClearData }),
     PROJECT_CHECKPOINTS({ L.settings.dialog.projectCheckpoints }, { L.settings.dialog.goBackToBeforeAnyChat }),
     COMMANDS({ L.settings.dialog.commandsPermissions }, { L.settings.dialog.autoRunPolicySandboxModeAnd }),
@@ -4953,8 +4954,14 @@ internal fun FactoryResetDialogs(show: Boolean, onShown: () -> Unit) {
 data class ScriptExecutionInfo(
     val title: String,
     val scriptName: String,
-    val args: List<String> = emptyList()
+    val args: List<String> = emptyList(),
+    /** Temporary files of this run (a picked backup copied to the cache), deleted once the script has finished. */
+    val deleteAfter: List<String> = emptyList()
 )
+
+// The folder the Linux environment backup is saved in, when the user picked one
+private const val BACKUP_PREFS = "backups"
+private const val KEY_ENV_BACKUP_DIR = "env_backup_dir"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -4973,45 +4980,43 @@ private fun BackupsSubScreen(
     var activeScriptExecution by remember { mutableStateOf<ScriptExecutionInfo?>(null) }
     var showServerRunningAlert by remember { mutableStateOf<String?>(null) }
 
-    var showBackupChatsPasswordDialog by remember { mutableStateOf(false) }
+    var showChatsBackupDialog by remember { mutableStateOf(false) }
     // Linux environment backup: asks whether SSH keys and sign-ins go in too (off unless the user ticks it)
     var showEnvBackupDialog by remember { mutableStateOf(false) }
     var envBackupIncludeSecrets by remember { mutableStateOf(false) }
-    var backupChatsPassword by remember { mutableStateOf("") }
-    var showBackupPasswordText by remember { mutableStateOf(false) }
+    // where the Linux environment backup is saved: a folder of the phone's storage the user picked (remembered)
+    val backupPrefs = remember { context.getSharedPreferences(BACKUP_PREFS, Context.MODE_PRIVATE) }
+    var envBackupDir by remember { mutableStateOf(backupPrefs.getString(KEY_ENV_BACKUP_DIR, null) ?: StoragePaths.defaultBackupDir) }
+    var envBackupDirError by remember { mutableStateOf<String?>(null) }
+    val envBackupDirPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val path = StoragePaths.treeUriToPath(uri)
+        if (path == null) {
+            envBackupDirError = L.settings.dialog.pickAFolderOnThisPhones
+        } else {
+            envBackupDirError = null
+            envBackupDir = path
+            backupPrefs.edit().putString(KEY_ENV_BACKUP_DIR, path).apply()
+        }
+    }
 
     var showRestoreChatsDialog by remember { mutableStateOf(false) }
-    var restoreFilePath by remember { mutableStateOf("") }
-    var restorePassword by remember { mutableStateOf("") }
-    var showRestorePasswordText by remember { mutableStateOf(false) }
 
     var showProjectsBackupRestoreDialog by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            scope.launch(Dispatchers.IO) {
-                try {
-                    val destFile = File(context.cacheDir, "restore_payload_${System.currentTimeMillis()}.zip")
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        destFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                    withContext(Dispatchers.Main) {
-                        restoreFilePath = destFile.absolutePath
-                    }
-                } catch (e: Exception) {
-                    Log.e("BackupsSubScreen", "Failed copying selected backup file", e)
-                }
-            }
-        }
+    // Android 10 and older: the storage permission is asked for here; the action runs once it is granted
+    var pendingStorageAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val legacyStoragePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = pendingStorageAction
+        pendingStorageAction = null
+        if (granted) action?.invoke()
+        else Toast.makeText(context, L.settings.dialog.storagePermissionNeededToSaveTo, Toast.LENGTH_SHORT).show()
     }
 
     val requestStoragePermission = { onGranted: () -> Unit ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!Environment.isExternalStorageManager()) {
+                Toast.makeText(context, L.settings.dialog.allowAllFilesAccessFor, Toast.LENGTH_LONG).show()
                 try {
                     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
                         data = Uri.parse("package:${context.packageName}")
@@ -5024,12 +5029,11 @@ private fun BackupsSubScreen(
             } else {
                 onGranted()
             }
-        } else {
-            val permission = ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            if (permission != PackageManager.PERMISSION_GRANTED) {
-                Toast.makeText(context, L.settings.dialog.storagePermissionNeededToSaveTo, Toast.LENGTH_SHORT).show()
-            }
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
             onGranted()
+        } else {
+            pendingStorageAction = onGranted
+            legacyStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
     }
 
@@ -5091,6 +5095,26 @@ private fun BackupsSubScreen(
             }
         }
 
+        // what the backups hold, and that the app's own settings are not in them
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                modifier = Modifier.size(16.dp).padding(top = 1.dp)
+            )
+            Text(
+                text = L.settings.dialog.backupsHoldTheLinuxEnvironment,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+            )
+        }
+
         BackupSectionLabel(L.settings.dialog.backup)
 
         BackupActionCard(
@@ -5098,7 +5122,7 @@ private fun BackupsSubScreen(
             title = L.settings.dialog.linuxEnvironment,
             subtitle = L.settings.dialog.installedPackagesBinariesAndYourHome,
             description = L.settings.dialog.aFullPortableCopyOfThe,
-            savesTo = "Download/Antigem/backups/bootrapz_<time>.zip",
+            savesTo = StoragePaths.shortPath(envBackupDir) + "/bootrapz_<time>.zip",
             cardBg = cardBg,
             cardBorder = cardBorder
         ) {
@@ -5118,11 +5142,11 @@ private fun BackupsSubScreen(
 
         BackupActionCard(
             icon = Icons.Outlined.Chat,
-            title = L.settings.dialog.chatsCredentials,
-            subtitle = L.settings.dialog.conversationsTranscriptsSkillsAndLogin,
-            description = L.settings.dialog.archivesYourGeminiFolderChatHistory,
-            savesTo = "Download/Antigem/backups/agy_chats_backup_<time>.zip",
-            note = L.settings.dialog.includesYourLoginTokenDontShare,
+            title = L.settings.dialog.agentChats,
+            subtitle = L.settings.dialog.antigravityClaudeCodeCodexAndOpencode,
+            description = L.settings.dialog.chatsSettingsSkillsPluginsAndSign,
+            savesTo = StoragePaths.shortPath(StoragePaths.defaultBackupDir) + "/chats_backup_<time>.zip",
+            note = L.settings.dialog.includesYourAgentsSignIns,
             cardBg = cardBg,
             cardBorder = cardBorder
         ) {
@@ -5133,7 +5157,7 @@ private fun BackupsSubScreen(
                     if (isAnyServerRunning) {
                         showServerRunningAlert = L.settings.dialog.backupChats
                     } else {
-                        showBackupChatsPasswordDialog = true
+                        showChatsBackupDialog = true
                     }
                 }
             )
@@ -5144,9 +5168,9 @@ private fun BackupsSubScreen(
 
         BackupActionCard(
             icon = Icons.Outlined.SettingsBackupRestore,
-            title = L.settings.dialog.chatsCredentials,
+            title = L.settings.dialog.agentChats,
             subtitle = L.settings.dialog.fromAChatsBackupZip,
-            description = L.settings.dialog.restoresChatsTheConversationIndexAnd,
+            description = L.settings.dialog.restoresTheAgentsYouPickFrom,
             cardBg = cardBg,
             cardBorder = cardBorder
         ) {
@@ -5215,66 +5239,13 @@ private fun BackupsSubScreen(
         )
     }
 
-    // 2. Backup Chats Password Dialog
-    if (showBackupChatsPasswordDialog) {
-        AlertDialog(
-            onDismissRequest = { showBackupChatsPasswordDialog = false },
-            icon = { Icon(Icons.Outlined.CloudUpload, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            title = { Text(L.settings.dialog.backUpChats, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = L.settings.dialog.optionallyEnterAPasswordToEncrypt,
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                    )
-                    BackupNote(L.settings.dialog.dontShareThisFileAnyoneWho)
-                    OutlinedTextField(
-                        value = backupChatsPassword,
-                        onValueChange = { backupChatsPassword = it },
-                        label = { Text(L.settings.dialog.encryptionPasswordOptional) },
-                        singleLine = true,
-                        visualTransformation = if (showBackupPasswordText) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showBackupPasswordText = !showBackupPasswordText }) {
-                                Icon(
-                                    imageVector = if (showBackupPasswordText) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (showBackupPasswordText) L.components.a11y.hidePassword else L.components.a11y.showPassword,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val pass = backupChatsPassword.trim()
-                        showBackupChatsPasswordDialog = false
-                        backupChatsPassword = ""
-                        requestStoragePermission {
-                            activeScriptExecution = ScriptExecutionInfo(
-                                title = L.settings.dialog.agyChatsCredentialsBackup,
-                                scriptName = "backup_chats",
-                                args = if (pass.isNotEmpty()) listOf("", pass) else emptyList()
-                            )
-                        }
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White)
-                ) {
-                    Text(L.settings.dialog.startBackup, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showBackupChatsPasswordDialog = false
-                    backupChatsPassword = ""
-                }) {
-                    Text(L.common.cancel)
-                }
+    // 2. Chats backup: which agents, optional password
+    if (showChatsBackupDialog) {
+        ChatsBackupDialog(
+            onDismiss = { showChatsBackupDialog = false },
+            onStart = { executionInfo ->
+                showChatsBackupDialog = false
+                requestStoragePermission { activeScriptExecution = executionInfo }
             }
         )
     }
@@ -5287,10 +5258,37 @@ private fun BackupsSubScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = L.settings.dialog.savesTheLinuxSystemAndYour,
+                        text = L.settings.dialog.savesTheLinuxSystemAndYour2,
                         fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     )
+                    // the folder it is saved in: any folder of the phone's storage or SD card
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                            .padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(L.settings.dialog.saveTo, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                            Text(
+                                StoragePaths.shortPath(envBackupDir),
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        TextButton(onClick = { envBackupDirPicker.launch(StoragePaths.initialUri(envBackupDir)) }) {
+                            Text(L.common.change, color = ClaudeTerracotta)
+                        }
+                    }
+                    envBackupDirError?.let { Text(it, fontSize = 12.sp, color = ai.antigem.theme.AppColors.danger) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -5320,12 +5318,15 @@ private fun BackupsSubScreen(
                 Button(
                     onClick = {
                         val includeSecrets = envBackupIncludeSecrets
+                        val folder = envBackupDir.trimEnd('/') + "/"
                         showEnvBackupDialog = false
+                        envBackupDirError = null
                         requestStoragePermission {
                             activeScriptExecution = ScriptExecutionInfo(
                                 title = L.settings.dialog.rootfsSystemPackager,
                                 scriptName = "backup_bootstrap",
-                                args = if (includeSecrets) listOf("--include-secrets") else emptyList()
+                                // a folder (ends with /): the script saves bootrapz_<time>.zip in it
+                                args = (if (includeSecrets) listOf("--include-secrets") else emptyList()) + folder
                             )
                         }
                     },
@@ -5341,82 +5342,13 @@ private fun BackupsSubScreen(
         )
     }
 
-    // 3. Restore Chats Dialog
+    // 3. Chats restore: the backup file, which of its agents, its password
     if (showRestoreChatsDialog) {
-        AlertDialog(
-            onDismissRequest = { showRestoreChatsDialog = false },
-            icon = { Icon(Icons.Outlined.SettingsBackupRestore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-            title = { Text(L.settings.dialog.restoreChats, fontWeight = FontWeight.SemiBold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = L.settings.dialog.selectYourBackupZipArchiveTo,
-                        fontSize = 12.5.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                    )
-
-                    OutlinedTextField(
-                        value = restoreFilePath,
-                        onValueChange = { restoreFilePath = it },
-                        label = { Text(L.settings.dialog.backupArchivePath) },
-                        placeholder = { Text("/sdcard/Download/agy_chats_backup_....zip") },
-                        singleLine = true,
-                        trailingIcon = {
-                            IconButton(onClick = { filePickerLauncher.launch("*/*") }) {
-                                Icon(Icons.Outlined.FolderOpen, contentDescription = L.settings.dialog.chooseFile, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = restorePassword,
-                        onValueChange = { restorePassword = it },
-                        label = { Text(L.settings.dialog.archivePasswordIfEncrypted) },
-                        singleLine = true,
-                        visualTransformation = if (showRestorePasswordText) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { showRestorePasswordText = !showRestorePasswordText }) {
-                                Icon(
-                                    imageVector = if (showRestorePasswordText) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (showRestorePasswordText) L.components.a11y.hidePassword else L.components.a11y.showPassword,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val path = restoreFilePath.trim()
-                        val pass = restorePassword.trim()
-                        showRestoreChatsDialog = false
-                        restoreFilePath = ""
-                        restorePassword = ""
-                        activeScriptExecution = ScriptExecutionInfo(
-                            title = L.settings.dialog.restoreAgyChatsCredentials,
-                            scriptName = "restore_chats",
-                            args = if (pass.isNotEmpty()) listOf(path, pass) else listOf(path)
-                        )
-                    },
-                    enabled = restoreFilePath.isNotBlank(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White)
-                ) {
-                    Text(L.settings.dialog.startRestore, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showRestoreChatsDialog = false
-                    restoreFilePath = ""
-                    restorePassword = ""
-                }) {
-                    Text(L.common.cancel)
-                }
+        ChatsRestoreDialog(
+            onDismiss = { showRestoreChatsDialog = false },
+            onStart = { executionInfo ->
+                showRestoreChatsDialog = false
+                activeScriptExecution = executionInfo
             }
         )
     }
@@ -5455,7 +5387,7 @@ private fun BackupSectionLabel(text: String) {
 
 /** Small neutral note row (lock icon + text) used for the "keep this file private" hint. */
 @Composable
-private fun BackupNote(text: String) {
+internal fun BackupNote(text: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -6506,6 +6438,7 @@ private fun ScriptExecutionDialog(
             exitCode = result.exitCode
             durationMs = result.durationMs
             isRunning = false
+            if (info.deleteAfter.isNotEmpty()) withContext(Dispatchers.IO) { info.deleteAfter.forEach { File(it).delete() } }
         }
     }
 

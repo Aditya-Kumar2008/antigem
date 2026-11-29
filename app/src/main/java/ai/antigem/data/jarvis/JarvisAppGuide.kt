@@ -91,8 +91,9 @@ Jarvis switches with jarvis_set_setting key=theme (or theme_mode) when the user 
 with the Theme MCP (Theme preset in Settings → Antigravity → MCP Servers or Claude Code → MCP): "create a neon cyberpunk dark theme".
 """.trim()),
             Entry("backups", listOf("backup", "restore", "rootfs", "uninstall", "clear data", "update", "apk"), """
-Settings → Backups & Restore backs up and restores the Linux rootfs, projects and chat history to phone storage. Data Loss
-Protection has an uninstall shield and a guard against Clear data. App updates are checked in the app.
+Settings → Backups & Restore backs up and restores the Linux rootfs (saved in a folder the user picks), projects and the chats
+of Antigravity, Claude Code, Codex and OpenCode (the user ticks which agents) to phone storage. AntiGem's own app settings are
+not backed up. Data Loss Protection has an uninstall shield and a guard against Clear data. App updates are checked in the app.
 """.trim()),
             Entry("server_mode", listOf("server", "vps", "remote", "ssh server", "server mode"), """
 Server mode (Settings → Servers): the bridge, the Antigravity hub, Claude Code, projects and the shell run on your own Linux server,

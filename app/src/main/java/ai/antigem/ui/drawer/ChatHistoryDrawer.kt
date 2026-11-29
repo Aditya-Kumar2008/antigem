@@ -265,8 +265,7 @@ fun ChatHistoryDrawer(
             if (conv.id in pinnedIds) {
                 PINNED_GROUP
             } else if (conv.workspaceUri.isNotBlank()) {
-                val clean = conv.workspaceUri.removePrefix("file://").trimEnd('/')
-                java.io.File(clean).name.ifBlank { L.common.workspace }
+                ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
             } else {
                 "General"
             }
@@ -2097,8 +2096,7 @@ fun SearchChatsDialog(
         val list = mutableListOf("All")
         conversations.forEach { conv ->
             if (conv.workspaceUri.isNotBlank()) {
-                val clean = conv.workspaceUri.removePrefix("file://").trimEnd('/')
-                val name = java.io.File(clean).name.ifBlank { L.common.workspace }
+                val name = ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
                 if (!list.contains(name)) list.add(name)
             }
         }
@@ -2118,8 +2116,7 @@ fun SearchChatsDialog(
             val matchesWorkspace = when (selectedWorkspaceFilter) {
                 "All" -> true
                 else -> {
-                    val clean = conv.workspaceUri.removePrefix("file://").trimEnd('/')
-                    val name = java.io.File(clean).name.ifBlank { L.common.workspace }
+                    val name = ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
                     name.equals(selectedWorkspaceFilter, ignoreCase = true)
                 }
             }
@@ -2492,8 +2489,7 @@ fun SearchChatsDialog(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         if (conv.workspaceUri.isNotBlank()) {
-                                            val clean = conv.workspaceUri.removePrefix("file://").trimEnd('/')
-                                            val name = java.io.File(clean).name.ifBlank { L.common.workspace }
+                                            val name = ai.antigem.data.remote.HostFileUri.name(conv.workspaceUri).ifBlank { L.common.workspace }
                                             Surface(
                                                 shape = RoundedCornerShape(4.dp),
                                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)

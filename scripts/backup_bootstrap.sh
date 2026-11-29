@@ -13,8 +13,9 @@ fi
 # ==============================================================================
 # Termux Complete Bootstrap Packager (usr + home + dotfiles)
 #
-# Usage: backup_bootstrap [--include-secrets] [output.zip]
+# Usage: backup_bootstrap [--include-secrets] [output.zip | output-folder]
 #   --include-secrets  also back up SSH keys, sign-ins (agent and GitHub logins) and shell history
+#   output-folder      save bootrapz_<time>.zip in this folder (default: Download/Antigem/backups)
 #
 # The zip is written as <output>.partial, tested entry by entry (unzip -t), and only then renamed to <output>:
 # a file named *.zip in the backups folder is always a complete, readable backup. Restore it in AntiGem's
@@ -41,6 +42,10 @@ done
 BACKUP_DIR="/sdcard/Download/Antigem/backups"
 TIMESTAMP="$(date +"%Y-%m-%d-%H-%M-%S")"
 OUTPUT_ZIP="${OUTPUT_ZIP:-${BACKUP_DIR}/bootrapz_${TIMESTAMP}.zip}"
+# a folder (the one picked in Settings → Backups): the backup gets its usual name in it
+if [ -d "$OUTPUT_ZIP" ] || [ "${OUTPUT_ZIP%/}" != "$OUTPUT_ZIP" ]; then
+    OUTPUT_ZIP="${OUTPUT_ZIP%/}/bootrapz_${TIMESTAMP}.zip"
+fi
 PARTIAL_ZIP="${OUTPUT_ZIP}.partial"
 ZIP_LOG="${FILES_DIR}/.backup_bootstrap.$$.log" # outside usr/ and home/, so not archived
 
@@ -71,9 +76,14 @@ if [ ! -d "$FILES_DIR/usr" ] || [ ! -d "$FILES_DIR/home" ]; then
     exit 1
 fi
 
+if ! mkdir -p "$(dirname "$OUTPUT_ZIP")" 2>/dev/null || [ ! -w "$(dirname "$OUTPUT_ZIP")" ]; then
+    echo -e "\n\033[1;31m[ERROR]\033[0m Can't write to $(dirname "$OUTPUT_ZIP"). Allow AntiGem's storage access, or pick another folder." >&2
+    exit 1
+fi
+
 # Until the backup is complete and checked, only the .partial file exists; it is removed on any failure
 cleanup() {
-    rm -f "$PARTIAL_ZIP" "$ZIP_LOG"
+    rm -f "$PARTIAL_ZIP" "$ZIP_LOG" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -148,7 +158,6 @@ TOTAL_FILES=$( { find usr home "${FIND_EXCLUDES[@]}" 2>/dev/null || true; } | wc
 TOTAL_FILES=$((TOTAL_FILES + 0))
 echo "      Total entries to package: $TOTAL_FILES"
 
-mkdir -p "$(dirname "$OUTPUT_ZIP")"
 rm -f "$PARTIAL_ZIP"
 
 # Run zip with a live progress bar; its exit status is checked below (warnings go to $ZIP_LOG).

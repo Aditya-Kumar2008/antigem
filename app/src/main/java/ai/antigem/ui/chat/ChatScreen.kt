@@ -2004,8 +2004,7 @@ fun ChatScreen(
                                 // an Antigravity cloud chat: its cloud project
                                 "☁ " + (ai.antigem.data.agent.agy.AgyCloud.projectName(currentConv?.cloudProjectId) ?: L.chat.screen.cloud)
                             } else if (!convUri.isNullOrBlank()) {
-                                val clean = convUri.removePrefix("file://").trimEnd('/')
-                                File(clean).name.ifBlank { L.common.workspace }
+                                ai.antigem.data.remote.HostFileUri.name(convUri).ifBlank { L.common.workspace }
                             } else {
                                 if (isChatStarted) L.chat.screen.outside else L.chat.screen.selectProject
                             }
@@ -4241,9 +4240,10 @@ fun ChatScreen(
     }
 
     if (showProjectPickerDialog) {
-        val currentConvPath = currentConv?.workspaceUri?.removePrefix("file://")?.trimEnd('/') ?: ""
+        val currentConvPath = currentConv?.workspaceUri?.let { ai.antigem.data.remote.HostFileUri.toPath(it) }?.trimEnd('/') ?: ""
         val activeProj = if (currentConvPath.isNotBlank()) {
-            usedProjects.find { it.path == currentConvPath } ?: ProjectItem(File(currentConvPath).name, currentConvPath)
+            usedProjects.find { ai.antigem.data.remote.HostFileUri.sameFolder(it.path, currentConvPath) }
+                ?: ProjectItem(ai.antigem.data.remote.HostFileUri.name(currentConvPath), currentConvPath)
         } else null
 
         val cloudSelectedId by ai.antigem.data.agent.agy.AgyCloud.selectedProjectId.collectAsState()
@@ -4542,19 +4542,23 @@ private data class MentionTrigger(val index: Int, val query: String)
 
 /**
  * A file link from a chat as a full path: a relative one ([Foo.kt](src/Foo.kt), as VS Code chats write them) is a file
- * in the chat's project folder (on the phone, or on the PC / server the bridge runs on).
+ * in the chat's project folder (on the phone, or on the PC / server the bridge runs on). A Windows one (`/c:/x` once
+ * `file://` is cut off, or `c:\x`) becomes `c:/x`, which the bridge on Windows reads (`/c:/x` it takes as relative).
  */
 internal fun resolveChatFileLink(path: String, workspaceUri: String?): String {
+    if (ai.antigem.data.remote.HostFileUri.isWindowsPath(path)) return ai.antigem.data.remote.HostFileUri.toPath(path)
     if (path.startsWith("/") || path.isBlank()) return path
-    val base = workspaceUri?.removePrefix("file://")?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return path
-    val parts = ArrayDeque(base.split('/').filter { it.isNotEmpty() })
-    for (seg in path.split('/')) {
+    val base = workspaceUri?.let { ai.antigem.data.remote.HostFileUri.toPath(it) }?.trimEnd('/')?.takeIf { it.isNotBlank() } ?: return path
+    // a Windows project: its drive (`c:`) stays in front, and a `\` in the link is a separator too
+    val drive = base.takeIf { ai.antigem.data.remote.HostFileUri.isWindowsPath(it) }?.substringBefore('/')
+    val parts = ArrayDeque((if (drive != null) base.removePrefix(drive) else base).split('/').filter { it.isNotEmpty() })
+    for (seg in if (drive != null) path.split('/', '\\') else path.split('/')) {
         when (seg) {
             "", "." -> {}
             ".." -> if (parts.isNotEmpty()) parts.removeLast()
             else -> parts.addLast(seg)
         }
     }
-    return "/" + parts.joinToString("/")
+    return (drive ?: "") + "/" + parts.joinToString("/")
 }
 

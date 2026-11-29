@@ -2591,6 +2591,9 @@ All files created here persist inside the application.
             return@withContext LocalCommandResult(1, msg, System.currentTimeMillis() - startTime)
         }
 
+        // this APK's own copy of a bundled script, also before the first server start after an update
+        LocalServerManager.ensureBundledScript(context, scriptName)
+
         // Find script binary
         var scriptFile = File(binDir, scriptName)
         if (!scriptFile.exists() || !scriptFile.canExecute()) {

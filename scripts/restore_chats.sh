@@ -11,77 +11,100 @@ if [ -z "${BASH_VERSION:-}" ]; then
 fi
 
 # ==============================================================================
-# AGY Chats & Credentials Restore
+# Agent Chats Restore: Antigravity (AGY), Claude Code, Codex, OpenCode
+#
+# Usage: restore_chats <backup.zip> [password] [--agents agy,claude,codex,opencode]
+#   --agents  which agents to restore (default: every agent in the backup)
+#
+# Reads backups of backup_chats, also the older AGY-only ones (.gemini, or the inside of .gemini). Only the agents'
+# own folders leave the archive: anything else in it is ignored. Each folder it replaces is kept first as
+# <folder>.bak.<time>, so nothing is lost. Keep the folder list in sync with backup_chats and ChatBackups.kt.
 # ==============================================================================
 set -euo pipefail
 
-INPUT_ZIP="${1:-}"
-PASSWORD="${2:-}"
+INPUT_ZIP=""
+PASSWORD=""
+AGENTS=""
+POSITIONAL=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --agents) AGENTS="${2:-}"; shift; if [ $# -gt 0 ]; then shift; fi ;;
+        --agents=*) AGENTS="${1#--agents=}"; shift ;;
+        --password) PASSWORD="${2:-}"; shift; if [ $# -gt 0 ]; then shift; fi ;;
+        *) POSITIONAL+=("$1"); shift ;;
+    esac
+done
+if [ ${#POSITIONAL[@]} -ge 1 ]; then INPUT_ZIP="${POSITIONAL[0]}"; fi
+if [ ${#POSITIONAL[@]} -ge 2 ] && [ -z "$PASSWORD" ]; then PASSWORD="${POSITIONAL[1]}"; fi
+
 TIMESTAMP="$(date +"%Y-%m-%d-%H-%M-%S")"
 HOME_DIR="${HOME:-/data/data/ai.antigem/files/home}"
-GEMINI_DIR="${HOME_DIR}/.gemini"
-GEMINI_BAK="${HOME_DIR}/.gemini.bak.${TIMESTAMP}"
+ALL_AGENTS="agy claude codex opencode"
+
+agent_label() {
+    case "$1" in
+        agy) echo "Antigravity (AGY)" ;;
+        claude) echo "Claude Code" ;;
+        codex) echo "Codex" ;;
+        opencode) echo "OpenCode" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+agent_paths() {
+    case "$1" in
+        agy) echo ".gemini" ;;
+        claude) printf '%s\n' ".claude" ".claude.json" ".antigem/claude-rewinds" ".antigem/claude-attachments" ;;
+        codex) echo ".codex" ;;
+        opencode) printf '%s\n' ".local/share/opencode" ".config/opencode" ".antigem_bridge/opencode" ;;
+    esac
+}
 
 echo "================================================"
-echo "      AGY Chats & Credentials Restorer          "
+echo "            Agent Chats Restorer                "
 echo "================================================"
 echo "Input file : ${INPUT_ZIP:-<none>}"
-echo "Target dir : $GEMINI_DIR"
-echo "Backup dir : $GEMINI_BAK"
+echo "Home       : $HOME_DIR"
+echo "Agents     : ${AGENTS:-everything in the backup}"
 echo "================================================"
 
 if [ -z "$INPUT_ZIP" ]; then
     echo "❌ Error: No backup archive specified."
-    echo "Usage: restore_chats <path-to-zip> [password]"
+    echo "Usage: restore_chats <path-to-zip> [password] [--agents agy,claude,codex,opencode]"
     exit 1
 fi
-
 if [ ! -f "$INPUT_ZIP" ]; then
     echo "❌ Error: Backup archive not found at '$INPUT_ZIP'!"
     exit 1
 fi
+if ! command -v unzip >/dev/null 2>&1; then
+    echo "❌ Error: unzip is needed to restore. Install it with: pkg install unzip"
+    exit 1
+fi
 
-# 1. Pre-validation: Test archive and password BEFORE touching files
+# 1. Test the archive and the password BEFORE touching any file (stdin closed: unzip never waits for a password)
 echo "[1/5] Verifying backup archive and password..."
-TEST_CMD=(unzip -t -q)
+TEST_CMD=(unzip -tqq)
 if [ -n "$PASSWORD" ]; then
     TEST_CMD+=(-P "$PASSWORD")
 fi
-TEST_CMD+=("$INPUT_ZIP")
-
-if ! "${TEST_CMD[@]}" >/dev/null 2>&1; then
-    if [ -z "$PASSWORD" ]; then
-        echo "❌ Error: This backup archive is encrypted with a password. Please provide the decryption password."
+if ! TEST_OUT="$("${TEST_CMD[@]}" "$INPUT_ZIP" 2>&1 </dev/null)"; then
+    if grep -qi "password" <<< "$TEST_OUT"; then
+        if [ -z "$PASSWORD" ]; then
+            echo "❌ Error: This backup is protected with a password. Enter its password and try again."
+        else
+            echo "❌ Error: Incorrect password! Failed to decrypt the backup."
+        fi
     else
-        echo "❌ Error: Incorrect password! Failed to decrypt backup archive."
+        echo "❌ Error: The backup file is damaged or not a zip archive:"
+        tail -n 10 <<< "$TEST_OUT"
     fi
     exit 1
 fi
-echo "      ✅ Archive and password verified successfully."
+echo "      ✅ Archive and password verified."
 
-# 2. Backup existing .gemini directory to .gemini.bak
-if [ -d "$GEMINI_DIR" ]; then
-    echo "[2/5] Existing .gemini directory found."
-    echo "      Renaming current .gemini -> .gemini.bak (safety backup)..."
-    rm -rf "$GEMINI_BAK"
-    mv "$GEMINI_DIR" "$GEMINI_BAK"
-    echo "      ✅ Existing config safely backed up to $GEMINI_BAK"
-else
-    echo "[2/5] No existing .gemini directory found (clean restore)."
-fi
-
-cd "$HOME_DIR"
-
-rollback() {
-    if [ -d "$GEMINI_BAK" ] && [ ! -d "$GEMINI_DIR" ]; then
-        echo "      Rolling back: Restoring previous .gemini from .gemini.bak..."
-        mv "$GEMINI_BAK" "$GEMINI_DIR"
-    fi
-}
-
-# 3. Extract the archive into a private staging folder: only its .gemini reaches the home folder, so an archive can't
-#    drop other files there (.bashrc, .ssh, ...)
-echo "[3/5] Extracting archive..."
+# 2. Extract into a private staging folder in the home (same storage, so moving folders out is instant)
+echo "[2/5] Extracting archive..."
 STAGE_DIR="${HOME_DIR}/.antigem_restore_chats.$$"
 rm -rf "$STAGE_DIR"
 mkdir -p "$STAGE_DIR"
@@ -91,60 +114,139 @@ UNZIP_CMD=(unzip -o -q)
 if [ -n "$PASSWORD" ]; then
     UNZIP_CMD+=(-P "$PASSWORD")
 fi
-UNZIP_CMD+=("$INPUT_ZIP" -d "$STAGE_DIR")
-
-if ! "${UNZIP_CMD[@]}"; then
-    echo "❌ Failed to extract archive!"
-    rollback
+if ! "${UNZIP_CMD[@]}" "$INPUT_ZIP" -d "$STAGE_DIR" </dev/null; then
+    echo "❌ Failed to extract the archive (is there enough free space?). Nothing was changed."
     exit 1
 fi
 
-# 4. Find the .gemini folder in the archive (also an archive zipped from inside .gemini)
-SRC_DIR=""
-if [ -d "$STAGE_DIR/.gemini" ]; then
-    SRC_DIR="$STAGE_DIR/.gemini"
+# An older AGY backup zipped from inside .gemini: its folder becomes .gemini
+if [ ! -d "$STAGE_DIR/.gemini" ]; then
+    FOUND=$(find "$STAGE_DIR" -maxdepth 2 \( -name "antigravity-cli" -o -name "conversations" -o -name "conversation_summaries.db" \) \
+        ! -path "$STAGE_DIR/.claude/*" ! -path "$STAGE_DIR/.codex/*" ! -path "$STAGE_DIR/.local/*" 2>/dev/null | head -n 1 || true)
+    if [ -n "$FOUND" ]; then
+        SRC="$(dirname "$FOUND")"
+        case "$(basename "$FOUND")" in conversations|conversation_summaries.db) [ "$(basename "$SRC")" = "antigravity-cli" ] && SRC="$(dirname "$SRC")" ;; esac
+        if [ "$SRC" = "$STAGE_DIR" ]; then
+            mkdir -p "$STAGE_DIR/.gemini.tmp"
+            find "$STAGE_DIR" -mindepth 1 -maxdepth 1 ! -name ".gemini.tmp" -exec mv {} "$STAGE_DIR/.gemini.tmp/" \;
+            mv "$STAGE_DIR/.gemini.tmp" "$STAGE_DIR/.gemini"
+        else
+            mv "$SRC" "$STAGE_DIR/.gemini"
+        fi
+    fi
+fi
+
+# 3. Which agents to restore: the chosen ones that are in the backup
+echo "[3/5] Reading what the backup holds..."
+IN_BACKUP=""
+for agent in $ALL_AGENTS; do
+    main="$(agent_paths "$agent" | head -n 1)"
+    if [ -e "$STAGE_DIR/$main" ]; then
+        IN_BACKUP="$IN_BACKUP $agent"
+        echo "      • $(agent_label "$agent")"
+    fi
+done
+if [ -z "$IN_BACKUP" ]; then
+    echo "❌ This archive has no agent chats in it (no .gemini, .claude, .codex or OpenCode folder)."
+    exit 1
+fi
+SELECTED=""
+if [ -z "$AGENTS" ]; then
+    SELECTED="$IN_BACKUP"
 else
-    POSSIBLE_SUBDIR=$(find "$STAGE_DIR" -maxdepth 2 \( -name "conversations" -o -name "conversation_summaries.db" \) 2>/dev/null | head -n 1)
-    [ -n "$POSSIBLE_SUBDIR" ] && SRC_DIR=$(dirname "$POSSIBLE_SUBDIR")
+    IFS=',' read -r -a WANTED <<< "$AGENTS"
+    for agent in "${WANTED[@]}"; do
+        agent="$(echo "$agent" | tr -d '[:space:]')"
+        [ -n "$agent" ] || continue
+        case " $IN_BACKUP " in
+            *" $agent "*) SELECTED="$SELECTED $agent" ;;
+            *) echo "      ⚠️ $(agent_label "$agent") is not in this backup: left as it is" ;;
+        esac
+    done
 fi
-if [ -z "$SRC_DIR" ] || [ ! -d "$SRC_DIR" ]; then
-    echo "❌ This archive has no AGY chats (.gemini) in it!"
-    rollback
+if [ -z "$SELECTED" ]; then
+    echo "❌ None of the chosen agents is in this backup. Nothing was changed."
     exit 1
 fi
-# links that lead out of .gemini are dropped: writing to one later would change a file elsewhere (.bashrc, ...)
-find "$SRC_DIR" -type l 2>/dev/null | while IFS= read -r link; do
-    target=$(readlink -m "$link" 2>/dev/null || true)
-    case "$target" in
-        "$SRC_DIR"|"$SRC_DIR"/*|"$GEMINI_DIR"|"$GEMINI_DIR"/*) ;;
-        *) rm -f "$link"; echo "      ⚠️ Left out a link that leads outside .gemini: ${link#"$SRC_DIR"/}" ;;
+
+# links that lead out of the folder are dropped: writing to one later would change a file elsewhere (.bashrc, ...)
+drop_outside_links() {
+    local src="$1" dest="$2" link target
+    if [ -L "$src" ]; then
+        rm -f "$src"
+        echo "      ⚠️ Left out ~/${dest#"$HOME_DIR"/}: it is a link"
+        return
+    fi
+    [ -d "$src" ] || return 0
+    find "$src" -type l 2>/dev/null | while IFS= read -r link; do
+        target=$(readlink -m "$link" 2>/dev/null || true)
+        case "$target" in
+            "$src"|"$src"/*|"$dest"|"$dest"/*) ;;
+            *) rm -f "$link"; echo "      ⚠️ Left out a link that leads outside ~/${dest#"$HOME_DIR"/}: ${link#"$src"/}" ;;
+        esac
+    done
+}
+
+# 4. Put each folder in place; the current one is kept as <folder>.bak.<time>
+echo "[4/5] Restoring..."
+KEPT=()
+RESTORED_LABELS=""
+for agent in $SELECTED; do
+    echo "      $(agent_label "$agent"):"
+    while IFS= read -r p; do
+        [ -n "$p" ] || continue
+        src="$STAGE_DIR/$p"
+        dest="$HOME_DIR/$p"
+        [ -e "$src" ] || [ -L "$src" ] || continue
+        drop_outside_links "$src" "$dest"
+        [ -e "$src" ] || continue
+        bak=""
+        if [ -e "$dest" ] || [ -L "$dest" ]; then
+            bak="${dest}.bak.${TIMESTAMP}"
+            rm -rf "$bak"
+            mv "$dest" "$bak"
+        fi
+        mkdir -p "$(dirname "$dest")"
+        if mv "$src" "$dest"; then
+            echo "        ✅ ~/$p"
+            [ -n "$bak" ] && KEPT+=("~/${bak#"$HOME_DIR"/}")
+        else
+            echo "        ❌ ~/$p could not be put in place: the previous one is back"
+            rm -rf "$dest"
+            [ -n "$bak" ] && mv "$bak" "$dest"
+        fi
+    done <<< "$(agent_paths "$agent")"
+    RESTORED_LABELS="${RESTORED_LABELS:+$RESTORED_LABELS, }$(agent_label "$agent")"
+done
+
+# 5. Sign-ins and settings readable only by the app
+echo "[5/5] Securing file permissions..."
+for d in .gemini .claude .codex .local/share/opencode .config/opencode .antigem_bridge/opencode; do
+    [ -d "$HOME_DIR/$d" ] && chmod 700 "$HOME_DIR/$d" 2>/dev/null || true
+done
+chmod -R go-rwx "$HOME_DIR/.gemini/antigravity-cli" "$HOME_DIR/.gemini/antigravity" "$HOME_DIR/.gemini/config" 2>/dev/null || true
+chmod 600 "$HOME_DIR"/.gemini/*token* "$HOME_DIR/.gemini/installation_id" "$HOME_DIR/.claude.json" \
+    "$HOME_DIR/.claude/.credentials.json" "$HOME_DIR/.codex/auth.json" "$HOME_DIR/.local/share/opencode/auth.json" \
+    "$HOME_DIR/.local/share/opencode/mcp-auth.json" 2>/dev/null || true
+
+count() { find "$1" -name "$2" 2>/dev/null | wc -l | tr -d ' '; }
+echo "================================================"
+echo "🎉 Restored: $RESTORED_LABELS"
+for agent in $SELECTED; do
+    case "$agent" in
+        agy)
+            n=0
+            if [ -d "$HOME_DIR/.gemini/antigravity-cli/conversations" ]; then n=$(count "$HOME_DIR/.gemini/antigravity-cli/conversations" "*.db")
+            elif [ -d "$HOME_DIR/.gemini/antigravity/conversations" ]; then n=$(count "$HOME_DIR/.gemini/antigravity/conversations" "*.db"); fi
+            echo "   • Antigravity (AGY): $n conversations" ;;
+        claude) echo "   • Claude Code: $(count "$HOME_DIR/.claude/projects" "*.jsonl") chat transcripts" ;;
+        codex) echo "   • Codex: $(count "$HOME_DIR/.codex/sessions" "*.jsonl") sessions" ;;
+        opencode) [ -f "$HOME_DIR/.local/share/opencode/opencode.db" ] && echo "   • OpenCode: chat database restored" || echo "   • OpenCode: restored" ;;
     esac
 done
-mv "$SRC_DIR" "$GEMINI_DIR"
-
-# 5. Fix permissions
-echo "[4/5] Securing restored file permissions..."
-if [ -d "$GEMINI_DIR" ]; then
-    chmod 700 "$GEMINI_DIR" 2>/dev/null || true
-    chmod -R 700 "$GEMINI_DIR/antigravity-cli" 2>/dev/null || true
-    chmod -R 700 "$GEMINI_DIR/antigravity" 2>/dev/null || true
-    chmod -R 700 "$GEMINI_DIR/config" 2>/dev/null || true
-    chmod 600 "$GEMINI_DIR"/*token* 2>/dev/null || true
-    chmod 600 "$GEMINI_DIR"/installation_id 2>/dev/null || true
+if [ ${#KEPT[@]} -gt 0 ]; then
+    echo "ℹ️  Your previous data is kept (delete it when you no longer need it):"
+    for k in "${KEPT[@]}"; do echo "      $k"; done
 fi
-
-# 6. Verification
-echo "[5/5] Verifying restored conversations..."
-CONV_COUNT=0
-if [ -d "$GEMINI_DIR/antigravity-cli/conversations" ]; then
-    CONV_COUNT=$(find "$GEMINI_DIR/antigravity-cli/conversations" -name "*.db" 2>/dev/null | wc -l)
-elif [ -d "$GEMINI_DIR/antigravity/conversations" ]; then
-    CONV_COUNT=$(find "$GEMINI_DIR/antigravity/conversations" -name "*.db" 2>/dev/null | wc -l)
-fi
-
-echo "================================================"
-echo "🎉 Successfully restored $CONV_COUNT conversations into ~/.gemini!"
-if [ -d "$GEMINI_BAK" ]; then
-    echo "ℹ️  Previous state preserved at: ~/.gemini.bak"
-fi
+echo "Start the server again to see the restored chats."
 echo "================================================"

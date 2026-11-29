@@ -103,7 +103,7 @@ class AgyChatService {
         val resolvedModelStr = resolveModelEnum(modelEnum)
         val modelProto = toModelProto(resolvedModelStr)
         val normalizedUri = if (workspaceUri.isNotBlank() && cloudProjectId == null) {
-            if (workspaceUri.startsWith("file://")) workspaceUri else "file://$workspaceUri"
+            ai.antigem.data.remote.HostFileUri.of(workspaceUri)
         } else ""
 
         val req = StartCascadeRequest(
@@ -225,7 +225,7 @@ class AgyChatService {
         modelEnum: String
     ): Result<List<exa.language_server_pb.SlashCommandDefinition>> = withContext(Dispatchers.IO) {
         val modelProto = toModelProto(resolveModelEnum(modelEnum))
-        val uri = workspaceUri.takeIf { it.isNotBlank() }?.let { if (it.startsWith("file://")) it else "file://$it" }
+        val uri = workspaceUri.takeIf { it.isNotBlank() }?.let { ai.antigem.data.remote.HostFileUri.of(it) }
         val req = exa.language_server_pb.GetSlashCommandsRequest(
             cascade_id = cascadeId,
             // without a chat the hub needs the model ("plan model not specified" otherwise)

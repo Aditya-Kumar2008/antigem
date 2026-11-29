@@ -316,7 +316,7 @@ class AgyProjectService {
         val artifactReviewEnum = artifactReviewMode?.let { safeValueOf<ArtifactReviewMode>(it) }
 
         val resList = folderUris.map { f ->
-            val norm = if (f.startsWith("file://")) f else "file://$f"
+            val norm = ai.antigem.data.remote.HostFileUri.of(f)
             Resource(folder_uri = norm)
         }
 

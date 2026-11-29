@@ -100,7 +100,7 @@ class AgyPluginsManager(
                             ?: _currentConversation.value?.workspaceUri
                             ?: ""
                         if (currentWs.isNotBlank()) {
-                            listOf(if (currentWs.startsWith("file://")) currentWs else "file://$currentWs")
+                            listOf(ai.antigem.data.remote.HostFileUri.of(currentWs))
                         } else emptyList()
                     }
                     else -> emptyList() // "GLOBAL" default

@@ -98,6 +98,28 @@ object LocalServerManager {
         }
     }
 
+    /** The helper scripts shipped in assets/bin (copied from scripts/<name>.sh by copyScriptsToAssets in app/build.gradle.kts). */
+    private val BUNDLED_SCRIPTS = setOf("backup_bootstrap", "backup_chats", "restore_chats", "backup_projects", "restore_projects", "git_clone")
+
+    /**
+     * Puts this APK's copy of the helper script [name] in bin/ when it is missing or differs. Settings → Backups can run
+     * one right after an app update or a rootfs restore, before a server start unpacked the new ones: an old script
+     * would get arguments it does not know.
+     */
+    internal fun ensureBundledScript(context: Context, name: String) {
+        if (name !in BUNDLED_SCRIPTS) return
+        try {
+            val bytes = openBinAsset(context, name).use { it.readBytes() }
+            val binDir = LocalEnvironmentManager.getBinDir(context)
+            val target = File(binDir, name)
+            if (target.isFile && target.length() == bytes.size.toLong() && target.readBytes().contentEquals(bytes)) return
+            if (!binDir.exists()) binDir.mkdirs()
+            extractAssetToBin(context, binDir, name)
+        } catch (e: Exception) {
+            Log.w(TAG, "$name asset not refreshed", e)
+        }
+    }
+
     /** Unpacks the IDE bridge (and the helper scripts) after an app update. Also called by TermuxRelocation: the bridge holds the fast .deb relocator its hooks run. */
     private val bridgeUnpackLock = Any()
 

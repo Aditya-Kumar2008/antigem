@@ -32,14 +32,20 @@ fun mergeProjects(
     activeProject: ProjectItem? = null
 ): List<ProjectItem> {
     val list = mutableListOf<ProjectItem>()
+    // one entry per folder however it is spelled (`file:///c:/My%20App` from a chat, `c:\My App` from the bridge)
     val seenPaths = mutableSetOf<String>()
+    val bridgePaths = daemonProjects.filter { it.path.isNotBlank() }
+        .associate { ai.antigem.data.remote.HostFileUri.folderKey(it.path) to it.path }
 
     // 1. Add conversations workspace paths (from AGY)
     conversations.forEach { conv ->
         if (conv.workspaceUri.isNotBlank()) {
-            val path = conv.workspaceUri.removePrefix("file://").trimEnd('/')
-            if (path.isNotBlank() && seenPaths.add(path)) {
-                val name = java.io.File(path).name.ifBlank { L.daemon.ideApiClient.workspace }
+            val chatPath = ai.antigem.data.remote.HostFileUri.toPath(conv.workspaceUri).trimEnd('/')
+            val key = ai.antigem.data.remote.HostFileUri.folderKey(chatPath)
+            if (chatPath.isNotBlank() && seenPaths.add(key)) {
+                // the bridge's own spelling when it lists the folder too: that is what it gets sent back
+                val path = bridgePaths[key] ?: chatPath
+                val name = ai.antigem.data.remote.HostFileUri.name(path).ifBlank { L.daemon.ideApiClient.workspace }
                 list.add(ProjectItem(name = name, path = path, isCustom = false))
             }
         }
@@ -47,14 +53,14 @@ fun mergeProjects(
 
     // 2. Add daemon & saved projects
     daemonProjects.forEach { proj ->
-        if (proj.path.isNotBlank() && seenPaths.add(proj.path)) {
+        if (proj.path.isNotBlank() && seenPaths.add(ai.antigem.data.remote.HostFileUri.folderKey(proj.path))) {
             list.add(proj)
         }
     }
 
     // 3. Add active project if not already present
     activeProject?.let {
-        if (it.path.isNotBlank() && seenPaths.add(it.path)) {
+        if (it.path.isNotBlank() && seenPaths.add(ai.antigem.data.remote.HostFileUri.folderKey(it.path))) {
             list.add(it)
         }
     }

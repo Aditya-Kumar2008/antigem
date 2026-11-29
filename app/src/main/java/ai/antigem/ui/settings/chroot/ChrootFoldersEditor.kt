@@ -1,14 +1,13 @@
 package ai.antigem.ui.settings.chroot
 
 import ai.antigem.data.local.LocalEnvironmentManager
+import ai.antigem.data.local.StoragePaths
 import ai.antigem.data.local.chroot.ChrootBind
 import ai.antigem.data.local.chroot.ChrootManager
 import ai.antigem.theme.AppColors
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
-import android.net.Uri
-import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -80,7 +79,7 @@ internal fun ChrootFoldersEditor(user: String, binds: List<ChrootBind>, onChange
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val path = treeUriToPath(uri)
+        val path = StoragePaths.treeUriToPath(uri)
         if (path != null) choose(path)
         else pickError = L.settings.chrootFoldersEditor.thatFolderIsNotOnThe
     }
@@ -185,27 +184,4 @@ private fun suggestTarget(path: String, user: String, binds: List<ChrootBind>): 
     var n = 2
     while (binds.any { it.target == candidate }) candidate = "/home/$user/$base-${n++}"
     return candidate
-}
-
-/** The file path of a folder picked with the system picker: the phone's storage and SD cards (null: another provider). */
-private fun treeUriToPath(uri: Uri): String? {
-    val id = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
-    return when (uri.authority) {
-        "com.android.externalstorage.documents" -> {
-            val volume = id.substringBefore(':')
-            val rel = id.substringAfter(':', "").trim('/')
-            val root = when (volume) {
-                "primary" -> "/storage/emulated/0"
-                "home" -> "/storage/emulated/0/Documents"
-                else -> "/storage/$volume"
-            }
-            if (rel.isEmpty()) root else "$root/$rel"
-        }
-        "com.android.providers.downloads.documents" -> when {
-            id.startsWith("raw:") -> id.removePrefix("raw:")
-            id == "downloads" -> "/storage/emulated/0/Download"
-            else -> null
-        }
-        else -> null
-    }
 }
