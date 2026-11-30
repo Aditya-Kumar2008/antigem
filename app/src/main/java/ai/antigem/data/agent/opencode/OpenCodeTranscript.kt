@@ -939,6 +939,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             "websearch", "web_search" -> ToolType.SEARCH_WEB
             "webfetch", "fetch", "web_fetch" -> ToolType.READ_URL
             "question" -> ToolType.ASK_CHOICE
+            "generate_image" -> ToolType.GENERATE_IMAGE
             else -> if (name.contains("_") && !name.startsWith("todo")) ToolType.MCP else ToolType.UNKNOWN
         }
 
