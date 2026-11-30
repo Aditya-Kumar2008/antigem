@@ -5944,7 +5944,7 @@
     "settings.dialog.accidentalUninstallProtection": "Accidental Uninstall Protection",
     "settings.dialog.statusProtectedDeviceAdminActive": "Status: Protected (Device Admin Active)",
     "settings.dialog.statusInactiveOptional": "Status: Inactive (Optional)",
-    "settings.dialog.whyEnableThisAntigemHostsA": "Why enable this? AntiGem hosts a full local Linux environment with your Node/Python packages, Git repos, and active coding projects. An accidental drag-to-uninstall from the home screen wipes all of it permanently.\n\nActivating Android Device Administrator greys out the 'Uninstall' button at the OS level across phone launchers. You can safely disable this anytime if you wish to uninstall.",
+    "settings.dialog.whyEnableThisAntigemHostsA": "Why enable this? AntiGem hosts a full local Linux environment with your packages, Git repos and coding projects. Uninstalling the app deletes all of it permanently.\n\nThis registers AntiGem as a Device Administrator, which makes an accidental uninstall harder: on most phones, Android won't uninstall the app until you turn this off first. Some phone makers' launchers and uninstallers handle this differently and may still allow the uninstall, so this is not a guarantee. Keep your projects pushed to Git.\n\nYou can turn this off anytime if you want to uninstall.",
     "settings.dialog.deactivateUninstallProtection": "Deactivate Uninstall Protection",
     "settings.dialog.couldNotOpenDeviceAdminMessage": "Could not open Device Admin: {message}",
     "settings.dialog.activateUninstallProtection": "Activate Uninstall Protection",
