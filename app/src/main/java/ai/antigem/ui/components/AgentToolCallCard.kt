@@ -96,6 +96,9 @@ fun AgentToolCallCard(
     val isMcp = toolCall.toolType == ToolType.MCP
     val isBash = toolCall.toolType == ToolType.BASH
     val isSystemNotice = toolCall.toolType == ToolType.SYSTEM_NOTIFICATION || toolCall.name == "system_notice"
+    // a tool the app has no card type for: show its own name instead of passing it off as a shell command
+    val isUnknownTool = toolCall.toolType == ToolType.UNKNOWN && !isSystemNotice
+    val toolDisplayName = remember(toolCall.name) { readableToolName(toolCall.name) }
 
     val isImageOutput = remember(toolCall.output, isGenImg) {
         isGenImg || toolCall.output.startsWith("data:image/") ||
@@ -145,6 +148,7 @@ fun AgentToolCallCard(
         isRunning && isGenImg -> L.components.agentToolCallCard.generatingImage
         isRunning && isMcp -> L.components.agentToolCallCard.executingMcpTool
         isRunning && isSystemNotice -> L.components.agentToolCallCard.systemEvent
+        isRunning && isUnknownTool -> L.components.agentToolCallCard.runningTool(toolDisplayName)
         isRunning -> L.components.agentToolCallCard.executingInTermux
 
         isSuccess && isSystemNotice -> L.components.agentToolCallCard.system
@@ -157,6 +161,7 @@ fun AgentToolCallCard(
         isSuccess && (isFind || isGrep) -> L.components.agentToolCallCard.searchedCode
         isSuccess && isGenImg -> L.components.agentToolCallCard.generatedImage
         isSuccess && isMcp -> L.components.agentToolCallCard.mcpTool
+        isSuccess && isUnknownTool -> L.components.agentToolCallCard.ranTool(toolDisplayName)
         isSuccess -> L.components.agentToolCallCard.ranBash
 
         isTerminated -> L.components.agentToolCallCard.stopped
@@ -221,6 +226,7 @@ fun AgentToolCallCard(
                 isFind || isGrep -> Icons.Default.Search
                 isGenImg -> Icons.Default.Image
                 isMcp -> Icons.Default.Build
+                isUnknownTool -> Icons.Default.Extension
                 else -> Icons.Default.Terminal
             }
 
@@ -653,3 +659,7 @@ fun AgentToolCallCard(
         )
     }
 }
+
+/** A tool name as words for the card label: "invoke_subagent" → "invoke subagent", "CronCreate" stays. */
+internal fun readableToolName(name: String): String =
+    name.trim().replace('_', ' ').replace(Regex("\\s+"), " ").ifBlank { "tool" }
