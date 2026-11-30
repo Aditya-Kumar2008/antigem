@@ -144,6 +144,45 @@ class TrajectoryEngine {
     private val checkpointDetails = java.util.concurrent.ConcurrentHashMap<Int, exa.language_server_pb.CortexStepCheckpoint>()
     private val checkpointDetailsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
 
+    /**
+     * Steps the live stream sent without their detail: it asks for the hub's PROD_UI verbosity, which leaves out an
+     * edit's diff, a viewed file's content and a picture's data. Their full copies (read once, see [takeStepsToLoad])
+     * replace them in [extractStepBlocks].
+     */
+    private val fullSteps = java.util.concurrent.ConcurrentHashMap<Int, Step>()
+    private val slimSteps = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private val slimStepsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+
+    /** Finished steps whose full copy is still to be read (each is returned once). */
+    fun takeStepsToLoad(): List<Int> = slimSteps.filter { !fullSteps.containsKey(it) && slimStepsAsked.add(it) }.sorted()
+
+    /**
+     * Full copies of steps arrived ([takeStepsToLoad]): their cards show the diff / file / picture now. Turns are
+     * replaced in place (never added or removed), as in [applyCheckpointDetails].
+     */
+    fun applyFullSteps(steps: Map<Int, Step>) {
+        if (steps.isEmpty()) return
+        fullSteps.putAll(steps)
+        stepBlocksCache = java.util.IdentityHashMap()
+        for ((index, step) in steps) {
+            if (activeStepsMap.containsKey(index)) continue // the running turn is rebuilt from fullSteps
+            val target = completedTurns.indexOfLast { t -> t is ChatTurn.Assistant && t.blocks.any { it.stepIndex == index } }
+            if (target < 0) continue
+            val turn = completedTurns[target] as ChatTurn.Assistant
+            val blocks = mutableListOf<TurnBlock>()
+            extractStepBlocks(step, index, isStreaming = false, blocks = blocks)
+            completedTurns[target] = turn.copy(blocks = (turn.blocks.filterNot { it.stepIndex == index } + blocks).sortedBy { it.stepIndex })
+        }
+    }
+
+    /** A finished edit without its diff, or a viewed file without content or picture: the stream left them out. */
+    private fun isSlimStep(step: Step): Boolean {
+        if (step.status != CortexStepStatus.CORTEX_STEP_STATUS_DONE) return false
+        step.code_action?.let { return it.action_result?.edit?.diff?.unified_diff?.lines.isNullOrEmpty() }
+        step.view_file?.let { return it.content.isBlank() && it.media_data == null && it.binary_data == null }
+        return false
+    }
+
     /** Checkpoint steps whose full data is still to be read (each is returned once). */
     fun takeCheckpointsToLoad(): List<Int> = seenCheckpoints.filter { !checkpointDetails.containsKey(it) && checkpointDetailsAsked.add(it) }
 
@@ -242,6 +281,9 @@ class TrajectoryEngine {
         liveCheckpoints = 0
         checkpointDetails.clear()
         checkpointDetailsAsked.clear()
+        fullSteps.clear()
+        slimSteps.clear()
+        slimStepsAsked.clear()
         activeTurnStartStep = 0
         userRespondedStepIndices.clear()
         completedTurns.clear()
@@ -1079,11 +1121,14 @@ class TrajectoryEngine {
      * Extracts blocks strictly in-order from a single Step protobuf message.
      */
     private fun extractStepBlocks(
-        step: Step,
+        streamStep: Step,
         stepIndex: Int,
         isStreaming: Boolean,
         blocks: MutableList<TurnBlock>
     ) {
+        // the full copy of a step the stream sent without its detail (see takeStepsToLoad)
+        val step = fullSteps[stepIndex]?.takeIf { it.type == streamStep.type } ?: streamStep
+        if (step === streamStep && isSlimStep(step)) slimSteps.add(stepIndex)
         if (step.type == CortexStepType.CORTEX_STEP_TYPE_USER_INPUT || step.user_input != null) {
             return
         }

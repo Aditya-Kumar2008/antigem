@@ -79,6 +79,24 @@ class TrajectoryStepTypesTest {
     }
 
     @Test
+    fun slimStepsFromTheLiveStreamAreFilledInFromTheirFullCopy() {
+        val slim = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"edit_file"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}}}}"""
+        val full = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"edit_file"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"x = 1","type":"UNIFIED_DIFF_LINE_TYPE_DELETE"},{"text":"x = 2","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}"""
+        val engine = TrajectoryEngine().apply { reset("conv") }
+        val steps = listOf("""{"type":"CORTEX_STEP_TYPE_USER_INPUT","status":"$done","user_input":{"query":"go"}}""", slim)
+            .map { HubProtoJson.decode(Step.ADAPTER, it) }
+        val before = engine.ingestStepsDirect(steps, "conv").flatMap { it.toolCalls }.single()
+        assertEquals("a.py", before.command)
+        assertEquals("", before.output)
+        // the edit without its diff is asked for once
+        assertEquals(listOf(1), engine.takeStepsToLoad())
+        assertTrue(engine.takeStepsToLoad().isEmpty())
+        engine.applyFullSteps(mapOf(1 to HubProtoJson.decode(Step.ADAPTER, full)))
+        val after = engine.toChatMessages("conv").flatMap { it.toolCalls }.single()
+        assertEquals("-x = 1\n+x = 2", after.output)
+    }
+
+    @Test
     fun systemMessagesNamedAfterTheirSender() {
         val calls = run(
             """{"type":"CORTEX_STEP_TYPE_SYSTEM_MESSAGE","status":"$done","system_message":{"message":"All tests passed.","agent_message":{"sender":"task-3"}}}""",

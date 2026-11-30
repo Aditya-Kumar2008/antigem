@@ -241,6 +241,19 @@ class AgyChatBackend(
         }
     }
 
+    /** Reads the full copies of steps the live stream sent without diff / file / picture, and shows them in their cards. */
+    private fun loadFullSteps(conversationId: String, stepIndices: List<Int>) {
+        backendScope.launch(Dispatchers.IO) {
+            val full = ai.antigem.data.remote.services.AgyConversationService.instance.getFullSteps(conversationId, stepIndices)
+            if (full.isEmpty()) return@launch
+            withContext(Dispatchers.Main) {
+                if (activeStreamConversationId != conversationId || trajectoryEngine.conversationId != conversationId) return@withContext
+                trajectoryEngine.applyFullSteps(full)
+                _messages.value = trajectoryEngine.toChatMessages(conversationId)
+            }
+        }
+    }
+
     /** A compaction finished in [conversationId]: the app's context and memory text went with the old history. */
     private fun onCompacted(conversationId: String) {
         if (_compacting.value?.conversationId == conversationId) _compacting.value = null
@@ -1342,6 +1355,7 @@ class AgyChatBackend(
                                     // a compaction finished in this running chat
                                     if (trajectoryEngine.takeLiveCheckpoints() > 0) onCompacted(conversationId)
                                     trajectoryEngine.takeCheckpointsToLoad().takeIf { it.isNotEmpty() }?.let { loadCheckpointDetails(conversationId, it) }
+                                    trajectoryEngine.takeStepsToLoad().takeIf { it.isNotEmpty() }?.let { loadFullSteps(conversationId, it) }
                                     // a sent /compact that ended without one (stopped, failed): not compacting any more
                                     _compacting.value?.takeIf { it.conversationId == conversationId }?.let { c ->
                                         if (trajectoryEngine.isRunning) c.sawRunning = true

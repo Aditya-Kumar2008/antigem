@@ -234,6 +234,25 @@ class AgyConversationService {
     }
 
     /**
+     * Full copies of the steps at [stepIndices] (the live stream's PROD_UI verbosity leaves out diffs, file contents and
+     * pictures): one request from the first of them on. Empty when they can't be read.
+     */
+    suspend fun getFullSteps(cascadeId: String, stepIndices: List<Int>): Map<Int, exa.language_server_pb.Step> =
+        withContext(Dispatchers.IO) {
+            if (stepIndices.isEmpty()) return@withContext emptyMap()
+            val offset = stepIndices.min()
+            val req = GetCascadeTrajectoryStepsRequest(
+                cascade_id = cascadeId,
+                step_offset = offset,
+                trajectory_verbosity = ClientTrajectoryVerbosity.CLIENTTRAJECTORYVERBOSITY_CLIENT_TRAJECTORY_VERBOSITY_UNSPECIFIED
+            )
+            val steps = AgyLanguageService.GetCascadeTrajectorySteps().executeSafely(req).getOrNull()?.steps
+                ?: return@withContext emptyMap()
+            // the list starts at the offset
+            stepIndices.mapNotNull { i -> steps.getOrNull(i - offset)?.let { i to it } }.toMap()
+        }
+
+    /**
      * The full checkpoint (compaction) at [stepIndex]. The live stream sends a checkpoint step without its summary and
      * counts, so its row reads them here. Null when it can't be read.
      */
