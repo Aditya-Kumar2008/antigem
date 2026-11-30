@@ -950,6 +950,7 @@ class ClaudeTranscript {
                 "Glob" -> str("pattern")
                 "Grep" -> str("pattern") + str("path").takeIf { it.isNotBlank() }?.let { " in $it" }.orEmpty()
                 "WebSearch" -> str("query")
+                "ToolSearch" -> str("query")
                 "WebFetch" -> str("url")
                 "Agent", "Task" -> str("description").ifBlank { L.agent.claudeTranscript.subagent }
                 "TodoWrite" -> {
