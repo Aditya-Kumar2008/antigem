@@ -160,7 +160,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
     fun reset(id: String) {
         sessionId = id
-        messages.clear(); shellResults.clear()
+        messages.clear(); shellResults.clear(); subagentResults.clear()
         made = HashMap()
         pendingPermissions.clear()
         pendingForms.clear()
@@ -181,7 +181,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         // to the answer before it
         val storedIds = items.mapNotNull { it.str("id") }.toHashSet()
         val keep = messages.values.filter { (it.local || it.pending) && it.id !in storedIds }
-        messages.clear(); shellResults.clear()
+        messages.clear(); shellResults.clear(); subagentResults.clear()
         val sorted = items.sortedWith(STORED_ORDER)
         for (m in sorted) applyStored(m)
         if (keep.isNotEmpty()) {
@@ -569,6 +569,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
      */
     /** A background shell's result (by shell id), shown on the card of the command that started it too. */
     private val shellResults = HashMap<String, String>()
+    /** A background subagent's result (by its child session), shown on the subagent card too. */
+    private val subagentResults = HashMap<String, String>()
 
     private fun syntheticNotice(id: String, created: Long, m: JsonObject): Msg {
         val md = m.o("metadata")
@@ -589,6 +591,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             else -> description ?: L.agent.openCodeTranscript.systemNote
         }
         val note = signal?.let { L.agent.openCodeTranscript.endedBySignal(it) + "\n\n" }.orEmpty()
+        if (md.str("source") == "subagent" && body.isNotBlank()) md.str("childID")?.takeIf { it.isNotBlank() }?.let { subagentResults[it] = body }
         if (md.str("source") == "shell") md.str("shellID")?.takeIf { it.isNotBlank() }?.let { shell ->
             val end = listOfNotNull(exit?.let { L.agent.openCodeTranscript.exitCodeLine(it) }, signal?.let { L.agent.openCodeTranscript.endedBySignal(it) })
             shellResults[shell] = (end + listOf(body).filter { it.isNotBlank() }).joinToString("\n")
@@ -796,6 +799,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 mixRef(p.toolInput)
                 mixRef(p.toolOutput); mixInt(p.toolOutput.length)
                 mixStr(p.toolMeta?.backgroundShell?.let { shellResults[it] })
+                mixStr(p.toolMeta?.childSession?.let { subagentResults[it] })
                 mixRef(p.toolError)
                 mixLong(p.startedAt ?: -1L); mixLong(p.endedAt ?: -1L); mixInt(p.exitCode ?: Int.MIN_VALUE)
                 mixBool(p.awaitingPermission)
@@ -811,6 +815,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val thoughts = mutableListOf<String>()
         val tools = mutableListOf<ToolCall>()
         var usage = TokenUsage()
+        val calls = ArrayList<ai.antigem.domain.model.ApiCallUsage>()
         var cost = 0.0
         var model: String? = null
         // only the reply after the newest prompt streams: right after a new prompt (before its reply has a step) the
@@ -860,7 +865,12 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 reasoningTokens = usage.reasoningTokens + step.reasoningTokens.toInt()
             )
             cost += step.cost
+            // each step with tokens is one API call of the reply
+            if (step.inputTokens + step.outputTokens + step.cacheRead > 0) {
+                calls.add(ai.antigem.domain.model.ApiCallUsage(step.inputTokens.toInt(), (step.outputTokens + step.reasoningTokens).toInt(), step.cacheRead.toInt(), step.cacheWrite.toInt()))
+            }
         }
+        if (calls.size > 1) usage = usage.copy(apiCalls = calls)
         // any other question (form) is shown as a choice card at the end of the newest reply only
         if (trailing) {
             val toolKeys = messages.values.flatMap { m -> m.parts.map { it.key } }.toSet()
@@ -918,6 +928,9 @@ class OpenCodeTranscript(var sessionId: String = "") {
             created -> p.toolInput.str("content")?.takeIf { it.isNotEmpty() }?.trimEnd('\n')?.lines()?.joinToString("\n") { "+$it" } ?: p.toolOutput
             else -> toolText(p.toolName, p.toolOutput, meta)
         }
+        // a read: "Read file …, lines 1-23" then numbered lines → the text, its first line number, the range read
+        val read = if (p.toolName.lowercase() in READ_TOOLS && status == "SUCCESS" && p.toolImages.isEmpty()) readLines(body) else null
+        val partialRead = p.toolInput["offset"] != null || p.toolInput["limit"] != null
         val notes = buildList {
             // it waited (for an approval, or for the calls before it) before it ran
             p.waitedMs?.takeIf { it >= 1000 }?.let { add(L.agent.openCodeTranscript.waitedBeforeRunning(formatWait(it))) }
@@ -933,9 +946,15 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val output = buildString {
             // notes first: they say how the call really ended, before its (possibly long) output
             if (notes.isNotEmpty()) append(notes.joinToString("\n"))
-            if (body.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(body) }
+            val text = read?.second ?: body
+            if (text.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(text) }
             p.toolError?.takeIf { it.isNotBlank() && !body.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
             if (isEmpty() && p.toolName.equals("todowrite", true)) append(todoChecklist(p.toolInput))
+            // a background subagent's result, when it came
+            meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS }?.let { subagentResults[it] }?.let { r ->
+                if (isNotEmpty()) append("\n\n")
+                append(L.agent.openCodeTranscript.subagentResultHeader).append("\n").append(r)
+            }
             // the background shell's result, when it came
             meta?.backgroundShell?.let { shellResults[it] }?.let { r ->
                 if (isNotEmpty()) append("\n\n")
@@ -946,7 +965,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
             id = safeId(p.key.removePrefix("tool:")),
             name = p.toolName.ifBlank { "tool" },
             toolType = toolTypeFor(p.toolName),
-            command = describeTool(p.toolName, p.toolInput),
+            command = describeTool(p.toolName, p.toolInput) +
+                (if (read != null && partialRead) ai.antigem.domain.chat.NumberedLines.range(read.first, read.second.count { it == '\n' } + 1) else ""),
             status = shownStatus,
             output = output,
             exitCode = p.exitCode,
@@ -957,7 +977,9 @@ class OpenCodeTranscript(var sessionId: String = "") {
             // a subagent call (and a subagent's result notice) opens the child chat
             linkedConversationId = p.linkedSession
                 ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS },
-            filePath = toolPath(p.toolName, p.toolInput)
+            filePath = toolPath(p.toolName, p.toolInput),
+            // line numbers only when the text starts the output (no note lines before it)
+            firstLine = read?.first?.takeIf { notes.isEmpty() }
         )
     }
 
@@ -1070,6 +1092,13 @@ class OpenCodeTranscript(var sessionId: String = "") {
         const val SYSTEM_TOOL = "system_notice"
 
         private val SUBAGENT_TOOLS = setOf("subagent", "task", "agent")
+
+        private val READ_TOOLS = setOf("read", "view")
+        private val READ_HEADER = Regex("^Read file [^\\n]*\\n")
+
+        /** A read's numbered text as (first line number, text); null when it is not numbered lines. */
+        internal fun readLines(output: String): Pair<Int, String>? =
+            ai.antigem.domain.chat.NumberedLines.strip(output.replace(READ_HEADER, ""))
 
         private val SKILL_TAG = Regex("(?s)^\\s*<skill_content[^>]*>\\s*(.*?)\\s*(?:</skill_content>\\s*)?$")
         private val BACKGROUND_SUBAGENT = Regex("^The subagent is working in the background \\(sessionID: ([^)\\s]+)\\)")
