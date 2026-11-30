@@ -56,6 +56,8 @@ private val NO_PICTURE_COMMANDS = setOf(
     "ls", "find", "du", "stat", "rm", "wc", "file", "grep", "rg", "head", "tail", "sort", "mkdir", "chmod", "chown",
     "touch", "test", "[", "md5sum", "sha256sum", "basename", "dirname", "realpath", "exiftool", "identify"
 )
+/** A file name without a folder ("shot_1.png", "img/a.jpg"): resolved against the folder of a leading cd. */
+private val BARE_IMAGE_NAME = Regex("[\\w.-][\\w./-]*\\.(?:png|jpe?g|webp|gif)", RegexOption.IGNORE_CASE)
 private val SEGMENT_SPLIT = Regex("&&|\\|\\||[;|\\n]")
 private val ENV_ASSIGN = Regex("^[A-Za-z_][A-Za-z0-9_]*=")
 
@@ -68,10 +70,19 @@ private val SAVED_LINE = Regex("(?i)\\b(saved|wrote|written|created|generated|ex
  * listing of files ("ls -t" of a screenshots folder) shows no pictures.
  */
 internal fun shellImagePaths(command: String, output: String, home: String?): List<String> {
+    // "cd <folder> && tool a.png": bare names after it are files of that folder
+    var folder: String? = null
     val fromCommand = command.split(SEGMENT_SPLIT).flatMap { seg ->
         val words = seg.trim().split(Regex("\\s+")).dropWhile { ENV_ASSIGN.containsMatchIn(it) || it == "sudo" || it == "nohup" }
         val tool = words.firstOrNull()?.trim('"', '\'')?.substringAfterLast('/').orEmpty()
-        val paths = ABS_IMAGE_PATH.findAll(seg).map { it.groupValues[1] }.toList()
+        if (tool == "cd") {
+            folder = words.getOrNull(1)?.trim('"', '\'')?.takeIf { it.startsWith("/") || it.startsWith("~/") }?.trimEnd('/')
+            return@flatMap emptyList()
+        }
+        val bare = folder?.let { dir ->
+            words.drop(1).map { it.trim('"', '\'') }.filter { BARE_IMAGE_NAME.matches(it) }.map { "$dir/$it" }
+        }.orEmpty()
+        val paths = ABS_IMAGE_PATH.findAll(seg).map { it.groupValues[1] }.toList() + bare
         when {
             tool in NO_PICTURE_COMMANDS -> emptyList()
             tool == "cp" || tool == "mv" -> listOfNotNull(paths.lastOrNull())

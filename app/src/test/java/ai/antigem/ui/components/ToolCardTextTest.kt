@@ -41,6 +41,9 @@ class ToolCardTextTest {
         assertTrue(shellImagePaths("curl https://x.org/a.png", "", "/home/u").isEmpty())
         // a listing names files but looks at none of them
         assertTrue(shellImagePaths("ls -t /sdcard/DCIM/Screenshots/*.png 2>/dev/null | head -10", "/sdcard/DCIM/Screenshots/a.png\n/sdcard/DCIM/Screenshots/b.png", "/home/u").isEmpty())
+        // after "cd <folder>", bare names are files of that folder
+        assertEquals(listOf("/sdcard/DCIM/a.png", "/sdcard/DCIM/b.jpg"), shellImagePaths("cd /sdcard/DCIM && vision a.png b.jpg", "", "/home/u"))
+        assertTrue(shellImagePaths("cd /sdcard/DCIM && ls a.png", "", "/home/u").isEmpty())
         // a copy: only where it went
         assertEquals(listOf("/tmp/b.jpg"), shellImagePaths("mkdir -p /tmp && cp /sdcard/a.jpg /tmp/b.jpg", "", "/home/u"))
         assertEquals(listOf("/data/user/0/ai.antigem/files/home/p/cat.png"),
@@ -80,5 +83,14 @@ class ToolCardTextTest {
         assertEquals(null, strip("plain text\n2: y"))
         assertEquals(null, strip("1: a\n3: b"))
         assertEquals(" (lines 12-14)", ai.antigem.domain.chat.NumberedLines.range(12, 3))
+    }
+
+    @Test
+    fun onlyRealPagesGetAPreview() {
+        assertFalse(isPreviewableCode("<div>\n  hi\n</div>", "html"))
+        assertFalse(isPreviewableCode("<manifest>\n<application/>\n</manifest>", "xml"))
+        assertTrue(isPreviewableCode("<!DOCTYPE html>\n<html></html>", "html"))
+        assertTrue(isPreviewableCode("<svg viewBox=\"0 0 1 1\"></svg>", "xml"))
+        assertTrue(isPreviewableCode((1..9).joinToString("\n") { "<p>$it</p>" }, "html"))
     }
 }
