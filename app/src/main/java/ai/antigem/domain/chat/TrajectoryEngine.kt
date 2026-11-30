@@ -812,6 +812,12 @@ class TrajectoryEngine {
         var changed = false
         val blocks = turn.blocks.map { b ->
             val tool = (b as? TurnBlock.Tool)?.toolCall ?: return@map b
+            // a subagent card: its subagent's reply
+            if (tool.name == "subagent" && tool.linkedConversationId != null) {
+                val reply = taskResults["chat:" + tool.linkedConversationId] ?: return@map b
+                changed = true
+                return@map (b as TurnBlock.Tool).copy(toolCall = tool.copy(output = tool.output + "\n\n" + L.chat.trajectoryEngine.subagentReplyHeader + "\n" + reply))
+            }
             if (tool.toolType != ToolType.BASH) return@map b
             val (_, result) = taskResults.entries.firstOrNull { (id, _) -> tool.output.contains(L.chat.trajectoryEngine.movedToBackground(id)) }
                 ?.toPair() ?: return@map b
@@ -1225,6 +1231,10 @@ class TrajectoryEngine {
             val isBackgroundStopNotice = msgText.contains("subagents and background tasks have been stopped", ignoreCase = true) ||
                     msgText.contains("server restart", ignoreCase = true) ||
                     msgText.contains("stopped due to server restart", ignoreCase = true)
+            // a subagent's reply: also shown on the subagent card that started it
+            if (otherChat != null && !isBackgroundStopNotice && msgText.isNotBlank()) {
+                if (taskResults.put("chat:$otherChat", msgText) != msgText) taskResultsVersion++
+            }
             // a background task's result: also shown on the card of the command that started it
             if (!isBackgroundStopNotice && msgText.isNotBlank()) {
                 sender?.let { TASK_ID.find(it)?.value }?.let { id ->
@@ -1525,6 +1535,7 @@ class TrajectoryEngine {
         var output = ""
         var exitCode: Int? = null
         var questionnaire: ChoiceQuestionnaire? = null
+        var firstLine: Int? = null
 
         // the CLI's read_file of a whole file or an image comes as a view_file step: drawn like one (file name, lines)
         when (if (rawName == "read_file" && viewF != null) "view_file" else rawName) {
@@ -1559,6 +1570,11 @@ class TrajectoryEngine {
                 output = viewF?.content?.takeIf { it.isNotBlank() }
                     ?: fullOutputUri?.let { "[File content at $it]" }
                     ?: ""
+                // the file's text gets line numbers on the card: its own when it comes numbered, else from the range read
+                if (viewF?.content?.isNotBlank() == true && !TIMING_HEADER.containsMatchIn(output)) {
+                    val numbered = NumberedLines.strip(output)
+                    if (numbered != null) { firstLine = numbered.first; output = numbered.second } else firstLine = startLine ?: 1
+                }
             }
             "write_to_file" -> {
                 val rawPath = (argsMap["TargetFile"]
@@ -1855,7 +1871,8 @@ class TrajectoryEngine {
             questionnaire = questionnaire,
             // a generated image is the card's own picture (its output)
             images = if (toolType == ToolType.GENERATE_IMAGE) emptyList() else toolImages(step, stepIndex),
-            filePath = if (toolType in FILE_TOOL_TYPES) stepPath(step, argsMap) else null
+            filePath = if (toolType in FILE_TOOL_TYPES) stepPath(step, argsMap) else null,
+            firstLine = firstLine?.takeIf { output.isNotBlank() }
         )
     }
 
