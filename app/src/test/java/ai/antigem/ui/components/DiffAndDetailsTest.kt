@@ -31,6 +31,23 @@ class DiffAndDetailsTest {
         )
     }
 
+    @Test
+    fun diffViewNumbersLinesAndFoldsLongUnchangedStretches() {
+        // a hunk header sets the numbers: old 10.., new 20..
+        val v = diffView("@@ -10,3 +20,3 @@\n a\n-b\n+B\n c") { "fold $it" }
+        assertEquals(listOf("10 20 │  a", "11    │ -b", "   21 │ +B", "12 22 │  c"), v.text.lines().drop(1))
+        assertEquals(DiffLineKind.HUNK, v.kinds[0])
+        // a whole-file diff (Antigravity): numbered from 1, unchanged lines beyond 3 of a change folded
+        val file = (1..20).joinToString("\n") { if (it == 10) "-old\n+new" else " line $it" }
+        val w = diffView(file) { "fold $it" }
+        val rows = w.text.lines()
+        assertTrue(rows.first().endsWith("fold 6"))
+        assertTrue(rows.any { it.contains("10    │ -old") })
+        assertTrue(rows.any { it.contains("   10 │ +new") })
+        assertTrue(rows.last().endsWith("fold 7"))
+        assertEquals(DiffLineKind.FOLD, w.kinds.first())
+    }
+
     private fun details(text: String) = parseMarkdownBlocks(text).filterIsInstance<MarkdownBlock.Details>()
 
     @Test

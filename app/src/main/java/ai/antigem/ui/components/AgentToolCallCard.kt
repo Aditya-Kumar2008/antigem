@@ -324,6 +324,22 @@ fun AgentToolCallCard(
                 Spacer(modifier = Modifier.width(6.dp))
             }
 
+            // the tool returned pictures: shown framed when the card is opened
+            if (toolCall.images.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(11.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(toolCall.images.size.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
             // Duration
             if (toolCall.durationMs != null && toolCall.durationMs > 0) {
                 Text(
@@ -525,17 +541,6 @@ fun AgentToolCallCard(
             }
         }
 
-        // Pictures the tool returned (an image read, a screenshot): always visible, like a generated image
-        if (toolCall.images.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
-            ) {
-                UserMessageImagesGrid(attachments = toolCall.images, onImageClick = { toolImagePreview = it })
-            }
-        }
-
         // Expanded Terminal / Tool Output
         AnimatedVisibility(
             visible = isExpanded,
@@ -611,6 +616,33 @@ fun AgentToolCallCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
+                    // the pictures the tool returned, framed so a screenshot of a chat is not read as part of this one
+                    if (toolCall.images.isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ai.antigem.theme.AppColors.editorBg,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                        ) {
+                            Column(Modifier.padding(8.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Image, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(13.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = L.components.agentToolCallCard.picturesFromTool(toolCall.images.size) +
+                                            toolCall.images.joinToString(", ", " · ") { it.name },
+                                        fontSize = 10.5.sp,
+                                        color = Color.Gray,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                UserMessageImagesGrid(attachments = toolCall.images, onImageClick = { toolImagePreview = it })
+                            }
+                        }
+                    }
+
                     // how the call was allowed (Claude history: "Allowed · config · classifier")
                     toolCall.permission?.takeIf { it.isNotBlank() }?.let {
                         Text(
@@ -653,8 +685,7 @@ fun AgentToolCallCard(
                     } else {
                         // a long output shows its start here (laying out all of it would stall the chat); the whole of it
                         // opens in a viewer that only draws the lines on screen
-                        val preview = remember(toolCall.output) { toolOutputPreview(toolCall.output) }
-                        // a file edit's diff: added lines green, removed lines red
+                        // a file edit's diff: line numbers, added lines green, removed lines red, long unchanged stretches folded
                         val diffColors = DiffColors(
                             addedText = ai.antigem.theme.AppColors.editorAddedText,
                             addedBg = ai.antigem.theme.AppColors.editorAddedBg,
@@ -662,9 +693,14 @@ fun AgentToolCallCard(
                             removedBg = ai.antigem.theme.AppColors.editorRemovedBg,
                             hunk = ClaudeTerracotta
                         )
-                        val isDiff = remember(toolCall.output, isEditFile) { isEditFile && looksLikeUnifiedDiff(toolCall.output) }
-                        val shownOutput = remember(preview.text, isDiff, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
-                            if (isDiff) highlightDiff(preview.text, diffColors) else androidx.compose.ui.text.AnnotatedString(preview.text)
+                        val diff = remember(toolCall.output, isEditFile) {
+                            if (isEditFile && looksLikeUnifiedDiff(toolCall.output)) {
+                                diffView(toolCall.output) { n -> L.components.agentToolCallCard.unchangedLines(n) }
+                            } else null
+                        }
+                        val preview = remember(toolCall.output, diff) { toolOutputPreview(diff?.text ?: toolCall.output) }
+                        val shownOutput = remember(preview.text, diff, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
+                            if (diff != null) highlightDiffView(preview.text, diff, diffColors) else androidx.compose.ui.text.AnnotatedString(preview.text)
                         }
                         Text(
                             text = shownOutput,

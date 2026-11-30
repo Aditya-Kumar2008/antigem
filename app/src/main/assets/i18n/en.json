@@ -1822,6 +1822,8 @@
     "components.agentToolCallCard.createdFile": "Created file",
     "components.agentToolCallCard.openSubagentChat": "Open subagent chat",
     "components.agentToolCallCard.permissionLine": "Permission: {decision}",
+    "components.agentToolCallCard.picturesFromTool": "Pictures from the tool ({n})",
+    "components.agentToolCallCard.unchangedLines": "⋯ {n} unchanged lines",
     "components.agentToolCallCard.listedDirectory": "Listed directory",
     "components.agentToolCallCard.searchedCode": "Searched code",
     "components.agentToolCallCard.generatedImage": "Generated image",
