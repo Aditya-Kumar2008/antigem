@@ -89,16 +89,18 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 151,
-    "version_name": "2.0.6-beta.2",
+    "version_code": 152,
+    "version_name": "2.0.6-beta.3",
     "changelog": [
-      "Antigravity: /compact now really compacts the chat and shows a Context Memory row where it happened, /context shows what fills the context window, and new chips above the input show the permission preset, the thinking level and how full the context is (tap it for details; Compact now asks first). The slash menu lists the hub's own commands and skills",
-      "Added Settings → Antigravity → Account & CLI → WebSocket connection (off by default): Google's Antigravity is moving to a WebSocket connection, and a future agy version may drop the current one (gRPC). If Antigravity stops connecting after an agy update, turn it on",
-      "Added the Network Interceptor (Settings → Network Interceptor, off by default): see what the apps on your phone send and receive, edit and replay requests, try your own API calls, get a privacy report, and let AI agents look at the traffic. Works through a VPN, or without one on rooted phones (Root mode). The engine downloads when you press Download",
-      "Fixed a rare crash when opening the browser after AntiGem was closed by Android",
-      "Fixed a crash when Android starts AntiGem in the background in an unusual way",
-      "Fixed connect to pc file path issue in windows",
-      "Added backup for chats for all the agents"
+      "Added On-device models: chat offline with a model that runs on this phone's GPU (Termux mode). Download the runtime and a model in Settings → On-device. Models that can see images can read attached pictures",
+      "Added Two-finger tap: tap anywhere with two fingers to open or close the page overview. Turn it on or off in Settings → Appearance → Floating App Switcher",
+      "Added a Close all button to the terminal's sessions drawer",
+      "@ file mentions in the chat now insert the path relative to the project instead of the full path, only start at the beginning of the text or after a space (no more popups on email addresses), work anywhere in the text and keep the text after the cursor",
+      "The floating switcher can no longer be dragged behind the status bar, where it couldn't be grabbed again",
+      "The Uninstall Protection description now explains that some phone makers' launchers can still uninstall the app",
+      "Fixed switching between Antigravity cloud accounts",
+      "Fixed a rare Antigravity \"missing CSRF\" error",
+      "Fixed crashes when selecting text (smart text selection is turned off for now)"
     ]
   }
 }
