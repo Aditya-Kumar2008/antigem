@@ -3,4 +3,19 @@
      another machine's debug key could not be installed over one already on the phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    tools:remove="android:sharedUserId" />
+    tools:remove="android:sharedUserId">
+
+    <application>
+        <!-- Debug only: renders saved chats with the real chat UI (see ai.antigem.debug.FixtureActivity) -->
+        <activity
+            android:name="ai.antigem.debug.FixtureActivity"
+            android:exported="true"
+            android:label="AntiGem fixtures"
+            android:taskAffinity="ai.antidev.fixtures">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
