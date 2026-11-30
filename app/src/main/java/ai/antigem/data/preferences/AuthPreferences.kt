@@ -106,6 +106,7 @@ class AuthPreferences(private val context: Context) {
         val OVERVIEW_PILL_POS_Y = androidx.datastore.preferences.core.floatPreferencesKey("overview_pill_pos_y")
         val PAGE_OVERVIEW_LAYOUT = stringPreferencesKey("page_overview_layout")
         val PAGE_OVERVIEW_KEEP_SCROLL = androidx.datastore.preferences.core.booleanPreferencesKey("page_overview_keep_scroll")
+        val PAGE_OVERVIEW_TWO_FINGER_TAP = androidx.datastore.preferences.core.booleanPreferencesKey("page_overview_two_finger_tap")
         val IS_FLOATING_DIAGNOSTICS_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_floating_diagnostics_enabled")
         val IS_NETWORK_INSPECTOR_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_network_inspector_enabled")
         val IS_FLOATING_NETWORK_INSPECTOR_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_floating_network_inspector_enabled")
@@ -1281,6 +1282,17 @@ class AuthPreferences(private val context: Context) {
     suspend fun savePageOverviewKeepScroll(keep: Boolean) {
         syncPrefs.edit().putBoolean("page_overview_keep_scroll", keep).apply()
         context.dataStore.edit { it[PAGE_OVERVIEW_KEEP_SCROLL] = keep }
+    }
+
+    /** A two-finger tap anywhere opens/closes the page overview (default on; only while the overview is in use). */
+    val pageOverviewTwoFingerTap: Flow<Boolean> = context.dataStore.data
+        .map { it[PAGE_OVERVIEW_TWO_FINGER_TAP] ?: true }
+
+    fun getPageOverviewTwoFingerTapSync(): Boolean = syncPrefs.getBoolean("page_overview_two_finger_tap", true)
+
+    suspend fun savePageOverviewTwoFingerTap(on: Boolean) {
+        syncPrefs.edit().putBoolean("page_overview_two_finger_tap", on).apply()
+        context.dataStore.edit { it[PAGE_OVERVIEW_TWO_FINGER_TAP] = on }
     }
 
     val isFloatingDiagnosticsEnabled: Flow<Boolean> = context.dataStore.data

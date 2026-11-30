@@ -59,6 +59,44 @@ class MainActivity : ComponentActivity() {
 
     private val chatViewModel: ChatViewModel by lazy { ChatViewModelHolder.get(application) }
 
+    /** A two-finger tap anywhere opens/closes the page overview (only while the overview is in use, see setContent). */
+    private val twoFingerTaps = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    @Volatile private var twoFingerTapEnabled = false
+    private val twoFingerTapDetector by lazy {
+        ai.antigem.ui.components.TwoFingerTapDetector(android.view.ViewConfiguration.get(this).scaledTouchSlop.toFloat())
+    }
+
+    // The first finger of a two-finger tap was lifted: the page got a cancel, the rest of this touch is kept from it
+    private var twoFingerTapSwallowing = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) twoFingerTapSwallowing = false
+        val tap = twoFingerTapDetector.onTouch(ev)
+        if (twoFingerTapSwallowing) {
+            if (tap) twoFingerTaps.tryEmit(Unit)
+            val action = ev.actionMasked
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                twoFingerTapSwallowing = false
+            }
+            return true
+        }
+        // The first lift of a two-finger tap: the page gets a cancel instead, before any lift reaches it. Each finger
+        // can be on a different button or card, and the one under the first lifted finger would take it as its tap.
+        // Off in Settings; TalkBack owns multi-finger gestures (both checked only here, not on every touch).
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_POINTER_UP && twoFingerTapDetector.isTapCandidate(ev) &&
+            twoFingerTapEnabled && chatViewModel.authPreferences.getPageOverviewTwoFingerTapSync() &&
+            (getSystemService(ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)
+                ?.isTouchExplorationEnabled != true
+        ) {
+            val cancel = android.view.MotionEvent.obtain(ev).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(cancel)
+            cancel.recycle()
+            twoFingerTapSwallowing = true
+            return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     /** The app text size this activity started with (Settings → Appearance → App text size), and the saved one then. */
     private var appFontScale = 1f
     private var appFontScaleSaved = 1f
@@ -329,6 +367,8 @@ class MainActivity : ComponentActivity() {
 
             // Any page change (a pill's icon panel, a notification, a screen's own button) closes the page overview
             LaunchedEffect(currentViewMode) { showPageOverview = false }
+            // A two-finger tap opens the overview only while it is in use (Settings: the switcher pill or its own pill)
+            SideEffect { twoFingerTapEnabled = switcherTapOpensOverview || overviewPillEnabled }
             // Overview turned off in Settings: free its page pictures
             LaunchedEffect(switcherTapOpensOverview, overviewPillEnabled) {
                 if (!switcherTapOpensOverview && !overviewPillEnabled) {
@@ -846,6 +886,9 @@ class MainActivity : ComponentActivity() {
                                         showPageOverview = true
                                     }
                                 }
+                                // A two-finger tap anywhere (see dispatchTouchEvent): same as a tap on the pill
+                                val currentTogglePageOverview by rememberUpdatedState(togglePageOverview)
+                                LaunchedEffect(Unit) { twoFingerTaps.collect { currentTogglePageOverview() } }
                                 val openPageFromOverview: (String) -> Unit = { id ->
                                     val mode = when (id) {
                                         "chat" -> AppViewMode.CHAT

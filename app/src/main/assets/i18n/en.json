@@ -8586,6 +8586,8 @@
     "privateSpace.overview.notSetUp": "Not set up",
     "settings.switcherOverviewSettings.keepScrollPosition": "Remember scroll position",
     "settings.switcherOverviewSettings.keepScrollPositionHint": "Opens where you left it. Off: it always opens at the top.",
+    "settings.switcherOverviewSettings.twoFingerTap": "Two-finger tap",
+    "settings.switcherOverviewSettings.twoFingerTapHint": "Tap anywhere with two fingers to open or close the overview. Off while TalkBack is on.",
     "settings.updateSettings.youreOnABetaVVersionname": "You're on a beta (v{versionName}). You get each new beta, then the next stable release. Once that stable version is installed, beta updates turn off by themselves.",
     "settings.updateSettings.youGetEachNewBetaUntil": "You get each new beta until the next stable release. Once that stable version is installed, beta updates turn off by themselves; turn them on again here to get the betas after it.",
     "settings.updateSettings.betaUpdatesTurnedOffByThemselves": "Beta updates turned off by themselves when this stable version (v{versionName}) was installed. Turn them on again to get the next betas.",
