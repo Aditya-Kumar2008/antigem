@@ -7630,7 +7630,6 @@
     "local.chatUi.contextShort": "Context {short}",
     "local.chatUi.downloadModels": "Download models",
     "local.chatUi.loadingValueIntoValue2MemoryThe": "Loading {value} into {value2} memory… The first load can take up to a minute. Stop cancels it.",
-    "local.chatUi.readingTheChat": "Reading the chat…",
     "local.chatUi.compactThisChat": "Compact this chat?",
     "local.chatUi.theModelWritesAShortSummary": "The model writes a short summary of the chat so far. From then on it sees only that summary and the new messages, which frees most of the context. Your messages stay on screen. This can't be undone.",
     "local.chatUi.cancel": "Cancel",

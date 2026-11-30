@@ -160,7 +160,7 @@ class LocalChatBackend(
                     _availableModels.value = installed.map { m ->
                         AiModel(
                             id = m.id, displayName = m.name, description = m.description.orEmpty(),
-                            supportsThinking = m.thinking, supportsImages = false, contextLimit = m.context
+                            supportsThinking = m.thinking, supportsImages = m.images, contextLimit = m.context
                         )
                     }
                     if (installed.none { it.id == _selectedModelId.value }) {

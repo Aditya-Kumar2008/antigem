@@ -90,7 +90,12 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         ai.antigem.ui.browser.WebViewDataDir.choose(this)
     }
 
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate() {
+        // Compose 1.13 smart selection (long-press grows to the whole phone number / address / link) writes the
+        // phone's suggested range into the selection unchecked: a reversed range crashed drawing the highlight
+        // ("Start(69) or End(34) is out of range"). Off before any Compose code loads; plain select / copy stay.
+        androidx.compose.foundation.ComposeFoundationFlags.isSmartSelectionEnabled = false
         super.onCreate()
         // a crash opens the crash screen (with the report) instead of the app just vanishing
         ai.antigem.crash.CrashHandler.install(this)

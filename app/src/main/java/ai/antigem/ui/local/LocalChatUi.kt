@@ -109,11 +109,10 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     var confirmCompact by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
-        // what the model is doing before its first word: loading into memory (slow the first time), then reading the chat
-        val waiting = streaming && messages.lastOrNull()?.let { it.isStreaming && it.content.isEmpty() && it.thoughtText.isNullOrEmpty() } == true
+        // loading the model into memory is slow the first time: say so (the chat's own spinner covers the rest)
         val line = notice
             ?: engine.loading?.let { L.local.chatUi.loadingValueIntoValue2MemoryThe(it, (status?.backend ?: "gpu").uppercase()) }
-            ?: if (waiting) L.local.chatUi.readingTheChat else null
+
         line?.let {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.5.dp, color = LocalAccent)
