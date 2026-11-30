@@ -50,6 +50,18 @@ class TrajectoryEngine {
         /** An MCP result whose picture the hub saved to a file: "[Resource offloaded to file:///…/media_0.png]". */
         private val OFFLOADED_IMAGE = Regex("\\[Resource offloaded to (file://[^\\]\\s]+\\.(?:png|jpe?g|webp|gif))\\]", RegexOption.IGNORE_CASE)
         private val IMAGE_PATH = Regex(".*\\.(?:png|jpe?g|webp|gif)$", RegexOption.IGNORE_CASE)
+
+        /** A background task's id as the hub names the sender of its result. */
+        private val TASK_ID = Regex("task-\\d+")
+
+        /** Steps the agent keeps for itself. */
+        private val INTERNAL_STEP_TYPES = setOf(
+            CortexStepType.CORTEX_STEP_TYPE_EPHEMERAL_MESSAGE, CortexStepType.CORTEX_STEP_TYPE_FINISH,
+            CortexStepType.CORTEX_STEP_TYPE_SUGGESTED_RESPONSES, CortexStepType.CORTEX_STEP_TYPE_PLAN_INPUT,
+            CortexStepType.CORTEX_STEP_TYPE_DUMMY, CortexStepType.CORTEX_STEP_TYPE_CIDER_AGENT_DUMMY,
+            CortexStepType.CORTEX_STEP_TYPE_CONVERSATION_HISTORY, CortexStepType.CORTEX_STEP_TYPE_KNOWLEDGE_ARTIFACTS,
+            CortexStepType.CORTEX_STEP_TYPE_DIRECTORY_RULES
+        )
     }
 
     /**
@@ -982,7 +994,8 @@ class TrajectoryEngine {
                                 status = "SUCCESS",
                                 output = block.content,
                                 exitCode = 0,
-                                stepIndex = block.stepIndex
+                                stepIndex = block.stepIndex,
+                                linkedConversationId = block.linkedConversationId
                             )
                             toolCalls.add(noticeTool)
                             contentParts.add("<!-- tool_call:$noticeToolId -->")
@@ -1089,9 +1102,17 @@ class TrajectoryEngine {
 
         if (step.type == CortexStepType.CORTEX_STEP_TYPE_SYSTEM_MESSAGE || step.system_message != null) {
             val sysMsg = step.system_message
-            val msgText = sysMsg?.message?.takeIf { it.isNotBlank() } ?: ""
+            val agentMsg = sysMsg?.agent_message
+            val msgText = sysMsg?.message?.takeIf { it.isNotBlank() } ?: agentMsg?.content?.takeIf { it.isNotBlank() } ?: ""
+            // who sent it: a background task ("task-3") or another chat (a subagent's reply)
+            val sender = agentMsg?.sender?.takeIf { it.isNotBlank() }
+            val otherChat = agentMsg?.source_metadata?.conversation_id
+                ?.takeIf { it.isNotBlank() && it != conversationId && it != trajectoryId }
             val renderTitle = sysMsg?.render_info?.title?.takeIf { it.isNotBlank() && it != "System" }
-                ?: sysMsg?.agent_message?.render_details?.message_title?.takeIf { it.isNotBlank() }
+                ?: agentMsg?.render_details?.message_title?.takeIf { it.isNotBlank() }
+                ?: sender?.takeIf { TASK_ID.matches(it) }?.let { L.chat.trajectoryEngine.taskResult(it) }
+                ?: otherChat?.let { L.chat.trajectoryEngine.subagentReply }
+                ?: agentMsg?.source_metadata?.tool?.title?.takeIf { it.isNotBlank() }
                 ?: extractTitleFromSystemMessage(msgText)
             val isHidden = sysMsg?.render_info?.hidden == true || sysMsg?.agent_message?.hide_from_user == true
 
@@ -1104,7 +1125,8 @@ class TrajectoryEngine {
                     TurnBlock.SystemNotice(
                         stepIndex = stepIndex,
                         title = renderTitle,
-                        content = msgText
+                        content = msgText,
+                        linkedConversationId = otherChat
                     )
                 )
             }
@@ -1171,10 +1193,119 @@ class TrajectoryEngine {
             return
         }
 
+        // steps the agent keeps for itself (no card), and steps that are not tools at all (a row, or their own card)
+        if (isInternalStep(step)) return
+        specialStepBlock(step, stepIndex)?.let {
+            blocks.add(it)
+            return
+        }
+
         val toolCall = extractToolCallFromStep(step, stepIndex)
         if (toolCall != null) {
             blocks.add(TurnBlock.Tool(stepIndex = stepIndex, toolCall = toolCall))
         }
+    }
+
+    /** Bookkeeping steps of the agent: never a card ("Ran unknown tool" before). */
+    private fun isInternalStep(step: Step): Boolean =
+        step.type in INTERNAL_STEP_TYPES || step.ephemeral_message != null || step.finish != null ||
+            step.suggested_responses != null || step.plan_input != null ||
+            step.generic?.result?.step_render_info?.hidden == true
+
+    private fun fileName(uri: String): String = uri.removePrefix("file://").let { p -> p.substringAfterLast('/').ifBlank { p } }
+
+    /**
+     * Steps that are not plain tools: a task boundary, a notice to the user, a wait or a code review answer become a
+     * System row; terminal, file-view, file-change and subagent steps get the card of their kind. Null: a normal tool.
+     */
+    private fun specialStepBlock(step: Step, stepIndex: Int): TurnBlock? {
+        fun notice(title: String, content: String) =
+            TurnBlock.SystemNotice(stepIndex = stepIndex, title = title, content = content.ifBlank { title })
+        step.task_boundary?.let { t ->
+            val body = listOf(t.task_status, t.task_summary.ifBlank { t.delta_summary }).filter { it.isNotBlank() }.joinToString("\n\n")
+            return notice(L.chat.trajectoryEngine.taskBoundary(t.task_name.ifBlank { "…" }), body)
+        }
+        step.notify_user?.let { n ->
+            val files = n.review_absolute_uris.joinToString("\n") { "• " + fileName(it) }
+            return notice(L.chat.trajectoryEngine.agentNotice, listOf(n.notification_content, files).filter { it.isNotBlank() }.joinToString("\n\n"))
+        }
+        step.wait?.let { w ->
+            return notice(L.chat.trajectoryEngine.waited(formatWait(w.duration_ms)), "")
+        }
+        step.code_acknowledgement?.let { c ->
+            val title = if (c.is_accept) L.chat.trajectoryEngine.changesAccepted else L.chat.trajectoryEngine.changesRejected
+            return notice(title, c.written_feedback)
+        }
+        // the rest are tool cards: the base card (status, time, pictures) with their own command and output
+        val base = extractToolCallFromStep(step, stepIndex) ?: return null
+        fun card(name: String, type: ToolType, command: String, output: String, exitCode: Int? = null,
+                 createdFile: Boolean = false, linked: String? = null) =
+            TurnBlock.Tool(stepIndex = stepIndex, toolCall = base.copy(
+                name = name, toolType = type, command = command.ifBlank { name }, output = output,
+                exitCode = exitCode, createdFile = createdFile, linkedConversationId = linked
+            ))
+        step.command_status?.let { c ->
+            val out = c.combined.ifBlank { listOf(c.stdout, c.stderr).filter { it.isNotBlank() }.joinToString("\n") }
+            val done = c.status == CortexStepStatus.CORTEX_STEP_STATUS_DONE
+            return card("command_status", ToolType.BASH, L.chat.trajectoryEngine.commandStatus(c.command_id), out, if (done) c.exit_code else null)
+        }
+        step.send_command_input?.let { c ->
+            val cmd = if (c.terminate) L.chat.trajectoryEngine.terminateCommand(c.command_id) else c.input.trim()
+            val out = c.output?.let { o -> o.full.ifBlank { o.truncated } }.orEmpty()
+            return card("send_command_input", ToolType.BASH, cmd, out, if (!c.running && out.isNotBlank()) c.exit_code else null)
+        }
+        step.read_terminal?.let { t ->
+            return card("read_terminal", ToolType.BASH, t.name.ifBlank { t.process_id }, t.contents)
+        }
+        step.view_file_outline?.let { v ->
+            val out = v.outline_items.joinToString("\n").ifBlank { v.contents }
+            return card("view_file_outline", ToolType.VIEW_FILE, L.chat.trajectoryEngine.fileOutline(fileName(v.absolute_path_uri)), out)
+        }
+        step.view_code_item?.let { v ->
+            return card("view_code_item", ToolType.VIEW_FILE, fileName(v.absolute_uri) + v.node_paths.takeIf { it.isNotEmpty() }?.joinToString(", ", " · ").orEmpty(), base.output)
+        }
+        step.view_content_chunk?.let { v ->
+            return card("view_content_chunk", ToolType.VIEW_FILE, v.document_id + " #" + v.position, base.output)
+        }
+        step.file_change?.let { f ->
+            val created = f.file_change_type == exa.language_server_pb.FileChangeType.FILE_CHANGE_TYPE_CREATE
+            return card("file_change", ToolType.EDIT_FILE, fileName(f.absolute_path_uri), signedDiff(f.diff?.unified_diff) ?: f.instruction, createdFile = created)
+        }
+        step.invoke_subagent?.let { a ->
+            val spec = a.subagents.firstOrNull()
+            val who = listOfNotNull(spec?.role, spec?.type_name, a.subagent_name).firstOrNull { it.isNotBlank() }.orEmpty()
+            val prompt = a.prompt.ifBlank { spec?.initial_prompt.orEmpty() }
+            val linked = a.results.firstNotNullOfOrNull { it.conversation_id.takeIf { id -> id.isNotBlank() } } ?: a.conversation_id.takeIf { it.isNotBlank() }
+            return card("invoke_subagent", ToolType.UNKNOWN, who, prompt.ifBlank { base.output }, linked = linked)
+        }
+        step.browser_subagent?.let { b ->
+            val out = listOf(b.result, b.task_summary).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { b.task }
+            return card("browser_subagent", ToolType.UNKNOWN, b.task_name.ifBlank { b.task.take(80) }, out)
+        }
+        return null
+    }
+
+    private fun formatWait(ms: Long): String = when {
+        ms >= 60_000 -> "${ms / 60_000}m ${(ms % 60_000) / 1000}s"
+        ms >= 1000 -> "${ms / 1000}s"
+        else -> "${ms}ms"
+    }
+
+    /**
+     * A diff of the hub as the edit cards show it: each line with its "+" / "-" / " " mark. The hub keeps the kind of a
+     * line apart from its text; when every text already starts with its mark it is used as it is.
+     */
+    private fun signedDiff(diff: exa.language_server_pb.UnifiedDiff?): String? {
+        val lines = diff?.lines?.takeIf { it.isNotEmpty() } ?: return null
+        fun mark(t: exa.language_server_pb.UnifiedDiffLineType) = when (t) {
+            exa.language_server_pb.UnifiedDiffLineType.UNIFIED_DIFF_LINE_TYPE_INSERT -> "+"
+            exa.language_server_pb.UnifiedDiffLineType.UNIFIED_DIFF_LINE_TYPE_DELETE -> "-"
+            exa.language_server_pb.UnifiedDiffLineType.UNIFIED_DIFF_LINE_TYPE_UNCHANGED -> " "
+            else -> null
+        }
+        val typed = lines.filter { mark(it.type) != null }
+        val alreadyMarked = typed.isNotEmpty() && typed.all { it.text.startsWith(mark(it.type)!!) }
+        return lines.joinToString("\n") { l -> if (alreadyMarked) l.text else (mark(l.type) ?: "") + l.text }
     }
 
     /** A step that ran a tool (as opposed to a planner reply, a message or an error report). */
@@ -1293,7 +1424,7 @@ class TrajectoryEngine {
                     ?: "").removePrefix("file://")
                 val fileName = rawPath.substringAfterLast('/').ifBlank { rawPath }
                 val codeContent = argsMap["CodeContent"] ?: ""
-                val diff = codeAct?.action_result?.edit?.diff?.unified_diff?.lines?.joinToString("\n") { it.text }
+                val diff = signedDiff(codeAct?.action_result?.edit?.diff?.unified_diff)
                 command = if (fileName.isNotBlank()) fileName else if (meta?.tool_summary?.isNotBlank() == true) meta.tool_summary else "write_to_file"
                 output = if (!diff.isNullOrBlank()) diff else codeContent
             }
@@ -1307,7 +1438,7 @@ class TrajectoryEngine {
                 val endLine = argsMap["EndLine"]?.toIntOrNull() ?: codeAct?.action_spec?.command?.line_range?.end_line?.takeIf { it > 0 }
                 val lineRange = if (startLine != null && endLine != null) " (lines $startLine-$endLine)" else ""
                 command = if (fileName.isNotBlank()) "$fileName$lineRange" else if (meta?.tool_summary?.isNotBlank() == true) meta.tool_summary else "replace_file_content"
-                val diff = codeAct?.action_result?.edit?.diff?.unified_diff?.lines?.joinToString("\n") { it.text }
+                val diff = signedDiff(codeAct?.action_result?.edit?.diff?.unified_diff)
                 output = if (!diff.isNullOrBlank()) diff else run {
                     val target = argsMap["TargetContent"] ?: ""
                     val replacement = argsMap["ReplacementContent"] ?: ""
@@ -1323,7 +1454,7 @@ class TrajectoryEngine {
                     ?: "").removePrefix("file://")
                 val fileName = rawPath.substringAfterLast('/').ifBlank { rawPath }
                 command = if (fileName.isNotBlank()) "$fileName (multi-replace)" else if (meta?.tool_summary?.isNotBlank() == true) meta.tool_summary else "multi_replace_file_content"
-                val diff = codeAct?.action_result?.edit?.diff?.unified_diff?.lines?.joinToString("\n") { it.text }
+                val diff = signedDiff(codeAct?.action_result?.edit?.diff?.unified_diff)
                 output = if (!diff.isNullOrBlank()) diff else (argsMap["ReplacementChunks"] ?: "")
             }
             "list_dir" -> {
