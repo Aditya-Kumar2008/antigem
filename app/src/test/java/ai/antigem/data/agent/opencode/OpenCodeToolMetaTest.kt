@@ -68,7 +68,7 @@ class OpenCodeToolMetaTest {
             tool("e1", "edit", "completed", """{"path":"/tmp/a.py"}""", """[{"type":"text","text":"Edited a.py (1 replacement)"}]""",
                 """{"files":[{"file":"a.py","patch":"$patch"}]}"""),
             tool("e2", "apply_patch", "completed", """{"patchText":"x"}""", """[{"type":"text","text":"ok"}]""",
-                """{"files":[{"file":"a.py","patch":"$patch"},{"file":"b.py","patch":"@@ -1 +1 @@\\n-b\\n+c\\n"}]}"""),
+                """{"files":[{"file":"a.py","patch":"$patch"},{"file":"b.py","patch":"@@ -1 +1 @@\n-b\n+c\n"}]}"""),
             tool("w1", "write", "completed", """{"path":"/tmp/S.md","content":"# S\nline\n"}""", """[{"type":"text","text":"Created file successfully: S.md"}]""", "{}")
         )
         assertEquals("@@ -1,2 +1,2 @@\n keep\n-x = 1\n+x = 2", tools["e1"]!!.output)

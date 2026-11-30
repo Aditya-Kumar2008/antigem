@@ -89,6 +89,9 @@ class TrajectoryToolImagesTest {
         assertEquals("unexpected end of JSON input", tools[0].output)
         assertEquals(L.chat.trajectoryEngine.invalidToolCall, tools[1].output)
         assertEquals(listOf("FAILED", "FAILED"), tools.map { it.status })
+        // an MCP call that returned nothing: no "[Result at ]" with an empty address
+        val empty = run(mcp(CortexStepStatus.CORTEX_STEP_STATUS_DONE, CortexStepMcpTool(server_name = "demo", tool_call = ChatToolCall(name = "quiet")))).single()
+        assertEquals("", empty.output)
     }
 
     @Test

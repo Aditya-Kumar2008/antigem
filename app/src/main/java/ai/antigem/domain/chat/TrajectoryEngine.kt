@@ -1238,7 +1238,8 @@ class TrajectoryEngine {
         }
 
         val toolId = stepIndex.toString()
-        val fullOutputUri = step.generic?.result?.full_output_uri
+        // proto strings are "" when unset: an empty uri is no uri (else cards said "[Output at ]")
+        val fullOutputUri = step.generic?.result?.full_output_uri?.takeIf { it.isNotBlank() }
 
         val runCmd = step.run_command
         val codeAct = step.code_action
@@ -1418,7 +1419,7 @@ class TrajectoryEngine {
                 val metaSummary = meta?.tool_summary ?: ""
                 command = if (sName.isNotBlank() && tName.isNotBlank()) "$sName / $tName" else if (tName.isNotBlank()) tName else if (metaSummary.isNotBlank()) metaSummary else "call_mcp_tool"
                 output = mcp?.result_string?.takeIf { it.isNotBlank() }
-                    ?: mcp?.result_uri?.let { "[Result at $it]" }
+                    ?: mcp?.result_uri?.takeIf { it.isNotBlank() }?.let { "[Result at $it]" }
                     ?: ""
             }
             "ask_choices", "ask_question", "user_choice" -> {
