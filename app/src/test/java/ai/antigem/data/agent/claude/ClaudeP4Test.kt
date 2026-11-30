@@ -39,4 +39,23 @@ class ClaudeP4Test {
         val content = Json.parseToJsonElement("""[{"type":"tool_reference","tool_name":"WebSearch"}]""")
         assertEquals("Loaded: WebSearch", ClaudeTranscript.contentText(content))
     }
+
+    @Test
+    fun readsGetLineNumbersAndBackgroundResultsTheirCard() {
+        val t = ClaudeTranscript()
+        t.reset("11111111-2222-3333-4444-555555555555")
+        listOf(
+            """{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"text","text":"go"}]}}""",
+            """{"type":"assistant","uuid":"a1","message":{"id":"m1","role":"assistant","model":"claude-fable-5-2","content":[{"type":"tool_use","id":"rd","name":"Read","input":{"file_path":"/p/a.kt","offset":40,"limit":2}},{"type":"tool_use","id":"bg","name":"Bash","input":{"command":"sleep 20"}}]}}""",
+            """{"type":"user","uuid":"r1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"rd","content":"    40→val a = 1\n    41→val b = 2"}]},"toolUseResult":{"type":"text","file":{"filePath":"/p/a.kt","content":"val a = 1\nval b = 2\n","numLines":2,"startLine":40,"totalLines":90}}}""",
+            """{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"bg","content":"Command running in background"}]}}""",
+            """{"type":"user","uuid":"n1","message":{"role":"user","content":"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>bg</tool-use-id>\n<status>completed</status>\n<summary>Background command \"sleep\" completed (exit code 0)</summary>\n</task-notification>"}}"""
+        ).forEach { t.applyHistory(Json.parseToJsonElement(it).jsonObject) }
+        t.finishHistory()
+        val tools = t.toChatMessages().flatMap { it.toolCalls }.associateBy { it.id }
+        assertEquals("val a = 1\nval b = 2", tools["rd"]!!.output)
+        assertEquals(40, tools["rd"]!!.firstLine)
+        assertEquals("a.kt (lines 40-41)", tools["rd"]!!.command)
+        assertTrue(tools["bg"]!!.output, tools["bg"]!!.output.endsWith("── Result when the task ended ──\nBackground command \"sleep\" completed (exit code 0)"))
+    }
 }

@@ -119,6 +119,11 @@ class ClaudeTranscript {
         var durationMs: Long? = null
         /** Pictures in the tool's result (an image Read, an MCP screenshot). */
         var images: List<ChatAttachment> = emptyList()
+        /** A Read: the number of its first line, and " (lines a-b)" when only a part of the file was read. */
+        var firstLine: Int? = null
+        var lineRange: String = ""
+        /** How the background task this call started ended (from its task notification). */
+        var backgroundResult: String? = null
         /** A Write that made a new file (its result says type "create"). */
         var createdFile = false
         /** The subagent chat an Agent / Task call ran in ("agent-<id>"). */
@@ -698,6 +703,7 @@ class ClaudeTranscript {
         }
         permission?.let { tool.permission = permissionText(it) }
         tool.output = toolOutput(tool, text, structured)
+        if (tool.name == "Read" && !isError && tool.images.isEmpty()) readLines(tool, structured as? JsonObject)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
         // new text are not kept for the rest of the chat)
         tool.input = slimInput(tool.name, tool.input)
@@ -720,6 +726,19 @@ class ClaudeTranscript {
         touch(tool.turn)
     }
 
+    /** A Read's text without its line numbers (kept as [ToolState.firstLine]), and the range when a part was read. */
+    private fun readLines(tool: ToolState, structured: JsonObject?) {
+        val file = structured?.get("file") as? JsonObject
+        val raw = (file?.get("content") as? JsonPrimitive)?.contentOrNull
+        val start = (file?.get("startLine") as? JsonPrimitive)?.intOrNull
+        val (first, body) = if (raw != null && start != null) start to raw.trimEnd('\n')
+            else ai.antigem.domain.chat.NumberedLines.strip(tool.output) ?: return
+        tool.firstLine = first
+        tool.output = body
+        val partial = tool.input?.let { it["offset"] != null || it["limit"] != null } == true
+        if (partial) tool.lineRange = ai.antigem.domain.chat.NumberedLines.range(first, body.count { it == '\n' } + 1)
+    }
+
     private fun addNotice(text: String) {
         val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
         turn.parts.add(Part.Text(StringBuilder("_${text}_")))
@@ -730,6 +749,11 @@ class ClaudeTranscript {
     private fun addSystemCard(raw: String) {
         val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
         val (title, body) = systemCardText(raw)
+        // a background task's notification: its outcome also goes on the card of the call that started the task
+        TOOL_USE_ID.find(raw)?.groupValues?.get(1)?.trim()?.let { tools[it] }?.let { started ->
+            started.backgroundResult = title
+            touch(started.turn)
+        }
         val id = "sys_${turn.parts.size}_${stepCounter}"
         val tool = ToolState(id, SYSTEM_TOOL, JsonObject(mapOf("description" to JsonPrimitive(title))), stepCounter++, turn)
         tool.status = "SUCCESS"
@@ -868,12 +892,12 @@ class ClaudeTranscript {
             name == "TodoWrite" -> todoChecklist(obj)
             name == "ExitPlanMode" -> (obj["plan"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             else -> progress.orEmpty()
-        }
+        }.let { out -> backgroundResult?.let { r -> listOf(out, L.agent.claudeTranscript.backgroundResultHeader + "\n" + r).filter { it.isNotBlank() }.joinToString("\n\n") } ?: out }
         return ToolCall(
             id = id,
             name = name,
             toolType = toolTypeFor(name),
-            command = describeTool(name, obj),
+            command = describeTool(name, obj) + lineRange,
             status = status,
             output = shownOutput,
             exitCode = exitCode,
@@ -885,7 +909,8 @@ class ClaudeTranscript {
             createdFile = createdFile,
             linkedConversationId = linkedConversationId,
             permission = permission,
-            filePath = toolPath(name, obj)
+            filePath = toolPath(name, obj),
+            firstLine = firstLine
         )
     }
 
@@ -896,6 +921,7 @@ class ClaudeTranscript {
         /** The name of the cards made from task notifications and subagent reports (see addSystemCard). */
         const val SYSTEM_TOOL = "system_notice"
         private val TOOL_USE_ERROR_TAG = Regex("</?tool_use_error>")
+        private val TOOL_USE_ID = Regex("<tool-use-id>(.*?)</tool-use-id>", RegexOption.DOT_MATCHES_ALL)
         private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
         private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
 
