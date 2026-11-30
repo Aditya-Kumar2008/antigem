@@ -933,7 +933,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val partialRead = p.toolInput["offset"] != null || p.toolInput["limit"] != null
         val notes = buildList {
             // it waited (for an approval, or for the calls before it) before it ran
-            p.waitedMs?.takeIf { it >= 1000 }?.let { add(L.agent.openCodeTranscript.waitedBeforeRunning(formatWait(it))) }
+            // (not above a diff: a note line there would be read as a line of the file)
+            p.waitedMs?.takeIf { it >= 3000 && meta?.diff == null && !created }?.let { add(L.agent.openCodeTranscript.waitedBeforeRunning(formatWait(it))) }
             meta?.signal?.let { add(L.agent.openCodeTranscript.endedBySignal(it)) }
             if (status == "SUCCESS") meta?.backgroundShell?.let { shell ->
                 add(if (shell in shellResults) L.agent.openCodeTranscript.ranInBackground(shell) else L.agent.openCodeTranscript.runningInBackground(shell))
@@ -1112,6 +1113,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         internal fun toolText(tool: String, output: String, meta: ToolMeta?): String {
             val name = tool.lowercase()
             if (name == "skill") SKILL_TAG.find(output)?.let { return it.groupValues[1] }
+            // a shell sent to the background: the card's own note says so; OpenCode's lines to the model are left out
+            if (meta?.backgroundShell != null && output.startsWith("Command moved to the background")) return ""
             if (name in SUBAGENT_TOOLS) BACKGROUND_SUBAGENT.find(output)?.let { m ->
                 return L.agent.openCodeTranscript.subagentInBackground(meta?.childSession ?: m.groupValues[1])
             }
