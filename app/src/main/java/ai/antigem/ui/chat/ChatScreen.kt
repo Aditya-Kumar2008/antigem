@@ -1023,9 +1023,15 @@ fun ChatScreen(
     val mentionTrigger by remember {
         derivedStateOf {
             val text = inputState.text
-            val index = text.lastIndexOf('@')
-            if (index >= 0 && !text.subSequence(index + 1, text.length).contains(' ')) {
-                MentionTrigger(index, text.subSequence(index + 1, text.length).toString())
+            // The word being typed at the cursor (not just the end of the text), with nothing selected. Its @ must start
+            // the text or follow a space, so an email address (user@example.com) is no mention.
+            val selection = inputState.selection
+            val cursor = selection.end
+            val index = if (selection.collapsed) text.subSequence(0, cursor).lastIndexOf('@') else -1
+            if (index >= 0 && (index == 0 || text[index - 1].isWhitespace()) &&
+                text.subSequence(index + 1, cursor).none { it.isWhitespace() }
+            ) {
+                MentionTrigger(index, cursor, text.subSequence(index + 1, cursor).toString())
             } else null
         }
     }
@@ -2972,6 +2978,7 @@ fun ChatScreen(
                     // Floating File Autocomplete Suggestions when user types @
                     val mention = mentionTrigger
                     val atIndex = mention?.index ?: -1
+                    val atEnd = mention?.end ?: -1
                     val isAtMentioning = mention != null
                     val atQuery = mention?.query ?: ""
 
@@ -2998,7 +3005,8 @@ fun ChatScreen(
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().semantics { paneTitle = L.common.files },
+                            // TalkBack announces the list and how many it has (and again when that changes)
+                            modifier = Modifier.fillMaxWidth().semantics { paneTitle = "${L.common.files}, ${fileSuggestions.size}" },
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
@@ -3015,9 +3023,16 @@ fun ChatScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 48.dp) // touch target size for accessibility
                                             .clickable(role = Role.Button) {
-                                                val newText = inputState.text.substring(0, atIndex) + "@${file.path} "
-                                                inputState.setTextAndPlaceCursorAtEnd(newText)
+                                                // replaces only the "@query" at the cursor: text after it stays
+                                                val inserted = "@${file.path} "
+                                                inputState.edit {
+                                                    if (atIndex in 0..atEnd && atEnd <= length) {
+                                                        replace(atIndex, atEnd, inserted)
+                                                        placeCursorBeforeCharAt(atIndex + inserted.length)
+                                                    }
+                                                }
                                             }
                                             .padding(horizontal = 12.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -4568,8 +4583,9 @@ data class PendingMessageAction(val type: MessageActionType, val message: ChatMe
 /** A `/command` being typed (no space after it yet): where its `/` is, the text after it, and whether only blanks precede it. */
 private data class SlashTrigger(val index: Int, val query: String, val nothingBefore: Boolean)
 
-/** An `@file` mention being typed (no space after it yet): where its `@` is and the text after it. */
-private data class MentionTrigger(val index: Int, val query: String)
+/** An `@file` mention being typed at the cursor (no space in it yet): where its `@` is, where it ends (the cursor) and
+ * the text between. */
+private data class MentionTrigger(val index: Int, val end: Int, val query: String)
 
 /**
  * A file link from a chat as a full path: a relative one ([Foo.kt](src/Foo.kt), as VS Code chats write them) is a file
