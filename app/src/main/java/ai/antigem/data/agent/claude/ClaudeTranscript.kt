@@ -921,6 +921,7 @@ class ClaudeTranscript {
         /** The name of the cards made from task notifications and subagent reports (see addSystemCard). */
         const val SYSTEM_TOOL = "system_notice"
         private val TOOL_USE_ERROR_TAG = Regex("</?tool_use_error>")
+        private val NOTIFICATION_HIDDEN = setOf("summary", "tool-use-id", "note")
         private val TOOL_USE_ID = Regex("<tool-use-id>(.*?)</tool-use-id>", RegexOption.DOT_MATCHES_ALL)
         private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
         private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
@@ -944,7 +945,15 @@ class ClaudeTranscript {
             // the status only when the summary doesn't already say it ("… completed (exit code 0)")
             val status = fields["status"]?.takeIf { !summary.contains(it, ignoreCase = true) }
             val title = listOfNotNull(summary, status).joinToString(" · ")
-            val body = fields.entries.filter { it.key != "summary" }.joinToString("\n") { "${it.key}: ${it.value}" }
+            // ids and notes meant for the model are left out; a subagent's usage becomes one readable line
+            val body = fields.entries.filter { it.key !in NOTIFICATION_HIDDEN && !(it.key == "result" && it.value.startsWith("This agent's report was delivered")) }
+                .joinToString("\n") { (k, v) ->
+                    if (k != "usage") "$k: $v" else "usage: " + listOfNotNull(
+                        Regex("<subagent_tokens>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
+                        Regex("<tool_uses>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentToolUses(it) },
+                        Regex("<duration_ms>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { String.format(java.util.Locale.US, "%.1fs", it / 1000.0) }
+                    ).joinToString(" · ").ifBlank { v }
+                }
             return title to body.ifBlank { raw }
         }
 
