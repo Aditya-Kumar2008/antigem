@@ -62,7 +62,26 @@ class OpenCodeTranscript(var sessionId: String = "") {
         var awaitingPermission = false
         /** The question tool's answers, one list per question (its result's metadata.answers). */
         var toolAnswers: List<List<String>>? = null
+        /** What the tool's metadata tells beyond its text (stored and live alike): see [ToolMeta]. */
+        var toolMeta: ToolMeta? = null
+        /** Pictures in the result (an image read), kept as files. */
+        var toolImages: List<ai.antigem.domain.model.ChatAttachment> = emptyList()
     }
+
+    /**
+     * A tool's metadata, as far as the card shows it: the signal that killed a shell, the id of a shell left running in
+     * the background, a code-mode run (execute) that failed although its status says completed, a cut output (and
+     * where the whole of it is), the calls a code-mode run made, and an edit's diff (metadata.files[].patch).
+     */
+    class ToolMeta(
+        val signal: String?,
+        val backgroundShell: String?,
+        val failed: Boolean,
+        val truncated: Boolean,
+        val truncatedPath: String?,
+        val innerCalls: List<String>,
+        val diff: String?
+    )
 
     class Msg(val id: String, val role: String, var created: Long) {
         // user
@@ -268,6 +287,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             state.o("error")?.let { p.toolError = it.str("message"); if (p.toolStatus == "RUNNING") p.toolStatus = "FAILED" }
                             state.o("metadata").long("exit")?.let { p.exitCode = it.toInt() }
                             p.toolAnswers = answersOf(state.o("metadata"))
+                            p.toolMeta = toolMetaOf(state.o("metadata"))
+                            p.toolImages = contentImages(state.a("content"), p.key)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
                             p.endedAt = co.o("time").long("completed")
                             msg.parts.add(p)
@@ -422,6 +443,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         part.toolOutput = contentText(d.a("content")).ifBlank { part.toolOutput }
                         d.o("metadata").long("exit")?.let { part.exitCode = it.toInt() }
                         answersOf(d.o("metadata"))?.let { part.toolAnswers = it }
+                        toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
+                        contentImages(d.a("content"), part.key).takeIf { it.isNotEmpty() }?.let { part.toolImages = it }
                         part.endedAt = System.currentTimeMillis()
                     }
                     "session.tool.failed" -> {
@@ -429,6 +452,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         part.awaitingPermission = false
                         part.toolError = d.o("error").str("message")
                         part.toolOutput = contentText(d.a("content")).ifBlank { part.toolOutput }
+                        toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
                         part.endedAt = System.currentTimeMillis()
                     }
                 }
@@ -681,6 +705,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 mixLong(p.startedAt ?: -1L); mixLong(p.endedAt ?: -1L); mixInt(p.exitCode ?: Int.MIN_VALUE)
                 mixBool(p.awaitingPermission)
                 mixRef(p.toolAnswers)
+                mixRef(p.toolMeta); mixRef(p.toolImages)
             }
         }
         return h
@@ -781,9 +806,34 @@ class OpenCodeTranscript(var sessionId: String = "") {
             else -> p.toolStatus
         }
         if (p.toolName == "question") questionToolCall(p, status)?.let { return it }
+        val meta = p.toolMeta
+        val done = status == "SUCCESS" || status == "FAILED"
+        // the metadata knows better than "completed": a shell killed by a signal stopped, a code-mode run that threw failed
+        val shownStatus = when {
+            done && meta?.signal != null -> "TERMINATED"
+            status == "SUCCESS" && meta?.failed == true -> "FAILED"
+            else -> status
+        }
+        // a new file (OpenCode's write says "Created file…"): its contents as added lines
+        val created = p.toolName.equals("write", true) && status == "SUCCESS" && p.toolOutput.startsWith("Created file")
+        val body = when {
+            meta?.diff != null -> meta.diff
+            created -> p.toolInput.str("content")?.takeIf { it.isNotEmpty() }?.trimEnd('\n')?.lines()?.joinToString("\n") { "+$it" } ?: p.toolOutput
+            else -> p.toolOutput
+        }
+        val notes = buildList {
+            meta?.signal?.let { add(L.agent.openCodeTranscript.endedBySignal(it)) }
+            if (status == "SUCCESS") meta?.backgroundShell?.let { add(L.agent.openCodeTranscript.runningInBackground(it)) }
+            if (meta?.truncated == true) add(meta.truncatedPath?.let { L.agent.openCodeTranscript.outputTruncatedAt(it) } ?: L.agent.openCodeTranscript.outputTruncated)
+            if (meta != null && meta.innerCalls.isNotEmpty()) {
+                add(L.agent.openCodeTranscript.innerToolCalls(meta.innerCalls.size) + "\n" + meta.innerCalls.joinToString("\n"))
+            }
+        }
         val output = buildString {
-            append(p.toolOutput)
-            p.toolError?.takeIf { it.isNotBlank() && !p.toolOutput.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
+            // notes first: they say how the call really ended, before its (possibly long) output
+            if (notes.isNotEmpty()) append(notes.joinToString("\n"))
+            if (body.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(body) }
+            p.toolError?.takeIf { it.isNotBlank() && !body.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
             if (isEmpty() && p.toolName.equals("todowrite", true)) append(todoChecklist(p.toolInput))
         }
         return ToolCall(
@@ -791,11 +841,13 @@ class OpenCodeTranscript(var sessionId: String = "") {
             name = p.toolName.ifBlank { "tool" },
             toolType = toolTypeFor(p.toolName),
             command = describeTool(p.toolName, p.toolInput),
-            status = status,
+            status = shownStatus,
             output = output,
             exitCode = p.exitCode,
             durationMs = p.startedAt?.let { s -> p.endedAt?.let { e -> (e - s).coerceAtLeast(0) } },
-            interactionType = "opencode"
+            interactionType = "opencode",
+            images = p.toolImages,
+            createdFile = created
         )
     }
 
@@ -928,6 +980,63 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
         fun contentText(content: JsonArray?): String =
             content.orEmpty().mapNotNull { c -> c.obj()?.takeIf { it.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
+
+        /** The pictures of a tool result: its `file` items with an image type (a data uri, or a file / web address). */
+        fun contentImages(content: JsonArray?, idBase: String): List<ai.antigem.domain.model.ChatAttachment> =
+            content.orEmpty().mapIndexedNotNull { i, c ->
+                val o = c.obj() ?: return@mapIndexedNotNull null
+                if (o.str("type") != "file") return@mapIndexedNotNull null
+                val uri = o.str("uri").orEmpty()
+                val mime = o.str("mime") ?: uri.removePrefix("data:").substringBefore(';')
+                if (!mime.startsWith("image/")) return@mapIndexedNotNull null
+                val name = o.str("name")?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "image_${i + 1}"
+                val id = safeId("${idBase}_img_$i")
+                when {
+                    uri.startsWith("data:") && uri.contains(";base64,") -> ai.antigem.data.media.InlineMediaStore.stored(
+                        ai.antigem.domain.model.ChatAttachment(
+                            id = id, name = name, path = "", isImage = true, mimeType = mime, base64 = uri.substringAfter(";base64,")
+                        )
+                    )
+                    uri.startsWith("file://") || uri.startsWith("http://") || uri.startsWith("https://") ->
+                        ai.antigem.domain.model.ChatAttachment(id = id, name = name, path = "", isImage = true, mimeType = mime, localUri = uri)
+                    uri.startsWith("/") ->
+                        ai.antigem.domain.model.ChatAttachment(id = id, name = name, path = "", isImage = true, mimeType = mime, localUri = "file://$uri")
+                    else -> null
+                }
+            }
+
+        /** What the card shows of a tool's metadata (see [ToolMeta]); null when there is nothing. */
+        fun toolMetaOf(md: JsonObject?): ToolMeta? {
+            if (md == null) return null
+            val signal = md.str("signal")?.takeIf { it.isNotBlank() }
+            // a shell sent to the background: its call completed while the shell itself keeps running
+            val background = md.str("shellID")?.takeIf { md.str("status") == "running" && it.isNotBlank() }
+            val failed = md.bool("error") == true
+            val truncated = md.bool("truncated") == true
+            val inner = md.a("toolCalls").orEmpty().mapNotNull { it.obj() }.map { c ->
+                "↳ ${c.str("tool") ?: c.str("name") ?: "?"} (${c.str("status") ?: "?"})"
+            }
+            val diff = diffOfFiles(md.a("files"))
+            if (signal == null && background == null && !failed && !truncated && inner.isEmpty() && diff == null) return null
+            return ToolMeta(signal, background, failed, truncated, md.str("outputPath")?.takeIf { truncated }, inner, diff)
+        }
+
+        /**
+         * An edit's diff from metadata.files[]: each file's patch from its first hunk on (the "Index:", "====", "---" and
+         * "+++" header lines dropped), with the file's name above it when several files changed.
+         */
+        fun diffOfFiles(files: JsonArray?): String? {
+            val list = files.orEmpty().mapNotNull { it.obj() }.filter { !it.str("patch").isNullOrBlank() }
+            if (list.isEmpty()) return null
+            val parts = list.mapNotNull { f ->
+                val lines = f.str("patch").orEmpty().trimEnd('\n').lines()
+                val firstHunk = lines.indexOfFirst { it.startsWith("@@") }
+                if (firstHunk < 0) return@mapNotNull null
+                val body = lines.drop(firstHunk).joinToString("\n")
+                if (list.size > 1) "▸ ${f.str("file").orEmpty()}\n$body" else body
+            }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        }
 
         fun toolTypeFor(name: String): ToolType = when (name.lowercase()) {
             "shell", "bash", "pty", "terminal" -> ToolType.BASH
