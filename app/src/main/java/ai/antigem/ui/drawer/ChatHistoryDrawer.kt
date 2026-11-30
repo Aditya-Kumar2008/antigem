@@ -1639,7 +1639,14 @@ private fun ChatHistoryItemRow(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.CallSplit,
                     contentDescription = L.drawer.chatHistoryDrawer.subagent,
-                    tint = if (isSelected) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    // a selected subagent keeps its agent's colour (white for Antigravity)
+                    tint = if (!isSelected) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f) else when (conv.agent) {
+                        ai.antigem.domain.model.AgentKind.CLAUDE -> ai.antigem.ui.components.ClaudeAccent
+                        ai.antigem.domain.model.AgentKind.OPENCODE -> ai.antigem.ui.components.OpenCodeAccent
+                        ai.antigem.domain.model.AgentKind.CODEX -> ai.antigem.ui.components.CodexAccent
+                        ai.antigem.domain.model.AgentKind.LOCAL -> ai.antigem.ui.components.LocalAccent
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
                     modifier = Modifier.size(15.dp)
                 )
                 if (statusDotColor != null) {
@@ -1672,7 +1679,8 @@ private fun ChatHistoryItemRow(
                         isOpenCodeChat -> ai.antigem.ui.components.OpenCodeAccent.copy(alpha = if (isSelected) 1f else 0.85f)
                         isCodexChat -> ai.antigem.ui.components.CodexAccent.copy(alpha = if (isSelected) 1f else 0.85f)
                         isLocalChat -> ai.antigem.ui.components.LocalAccent.copy(alpha = if (isSelected) 1f else 0.85f)
-                        isSelected -> ClaudeTerracotta
+                        // an Antigravity chat stays white when selected (the theme accent read as another agent's colour)
+                        isSelected -> MaterialTheme.colorScheme.onSurface
                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     },
                     modifier = Modifier.size(17.dp)
