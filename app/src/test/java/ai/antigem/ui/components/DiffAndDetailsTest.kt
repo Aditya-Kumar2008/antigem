@@ -61,6 +61,16 @@ class DiffAndDetailsTest {
     }
 
     @Test
+    fun textAfterTheBlockDoesNotRepeatTheReplysToolCards() {
+        val tool = ai.antigem.domain.model.ToolCall(id = "t1", name = "Read", command = "a.txt", status = "SUCCESS")
+        val blocks = parseMarkdownBlocks(
+            "<!-- tool_call:t1 -->\n\n<details><summary>S</summary>\nbody\n</details> after\n\nend", listOf(tool)
+        )
+        assertEquals(1, blocks.count { it is MarkdownBlock.AgentTool })
+        assertTrue(blocks.filterIsInstance<MarkdownBlock.Paragraph>().any { it.text.contains("after") })
+    }
+
+    @Test
     fun tagsInCodeDoNotEndOrNestTheBlock() {
         val d = details(
             "<details>\n<summary>Code inside</summary>\n\n```html\n</details>\n```\n\nUse `<details>` for this.\n</details>\n\nafter"

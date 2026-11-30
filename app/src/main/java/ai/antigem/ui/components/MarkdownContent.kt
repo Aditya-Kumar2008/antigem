@@ -3339,8 +3339,9 @@ fun parseMarkdownBlocks(
             val details = parseDetailsAt(lines, i)
             result.add(details.block)
             i = details.next
-            // text after </details> on its line is markdown of its own
-            if (details.trailing.isNotBlank()) result.addAll(parseMarkdownBlocks(details.trailing, toolCalls))
+            // text after </details> on its line is markdown of its own (without the reply's tool calls: that parse would
+            // add every card it did not place again)
+            if (details.trailing.isNotBlank()) result.addAll(parseMarkdownBlocks(details.trailing))
             continue
         }
 

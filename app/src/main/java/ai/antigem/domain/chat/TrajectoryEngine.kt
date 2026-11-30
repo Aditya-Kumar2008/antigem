@@ -1275,8 +1275,9 @@ class TrajectoryEngine {
                     ?: viewF?.absolute_path_uri
                     ?: "").removePrefix("file://")
                 val fileName = rawPath.substringAfterLast('/').ifBlank { rawPath }
-                val startLine = argsMap["StartLine"]?.toIntOrNull() ?: viewF?.start_line
-                val endLine = argsMap["EndLine"]?.toIntOrNull() ?: viewF?.end_line
+                // 0 is an unset proto field, not a line ("checker.png (lines 0-0)")
+                val startLine = argsMap["StartLine"]?.toIntOrNull() ?: viewF?.start_line?.takeIf { it > 0 }
+                val endLine = argsMap["EndLine"]?.toIntOrNull() ?: viewF?.end_line?.takeIf { it > 0 }
                 val lineRange = if (startLine != null && endLine != null) " (lines $startLine-$endLine)"
                     else if (endLine != null) " (lines 1-$endLine)"
                     else ""
@@ -1302,8 +1303,8 @@ class TrajectoryEngine {
                     ?: codeAct?.action_result?.edit?.absolute_uri
                     ?: "").removePrefix("file://")
                 val fileName = rawPath.substringAfterLast('/').ifBlank { rawPath }
-                val startLine = argsMap["StartLine"]?.toIntOrNull() ?: codeAct?.action_spec?.command?.line_range?.start_line
-                val endLine = argsMap["EndLine"]?.toIntOrNull() ?: codeAct?.action_spec?.command?.line_range?.end_line
+                val startLine = argsMap["StartLine"]?.toIntOrNull() ?: codeAct?.action_spec?.command?.line_range?.start_line?.takeIf { it > 0 }
+                val endLine = argsMap["EndLine"]?.toIntOrNull() ?: codeAct?.action_spec?.command?.line_range?.end_line?.takeIf { it > 0 }
                 val lineRange = if (startLine != null && endLine != null) " (lines $startLine-$endLine)" else ""
                 command = if (fileName.isNotBlank()) "$fileName$lineRange" else if (meta?.tool_summary?.isNotBlank() == true) meta.tool_summary else "replace_file_content"
                 val diff = codeAct?.action_result?.edit?.diff?.unified_diff?.lines?.joinToString("\n") { it.text }

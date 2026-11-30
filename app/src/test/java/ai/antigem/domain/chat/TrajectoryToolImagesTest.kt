@@ -73,6 +73,8 @@ class TrajectoryToolImagesTest {
         )
         assertEquals(listOf(1, 1, 1, 1), tools.map { it.images.size })
         assertEquals("shot.png", tools[0].images[0].name)
+        // a viewed file without a line range: no "(lines 0-0)"
+        assertEquals("a.png", tools[2].command)
         assertEquals("/data/steps/4/media_0.png", tools[3].images[0].path)
         // a step without pictures has none
         assertTrue(run(mcp(CortexStepStatus.CORTEX_STEP_STATUS_DONE, CortexStepMcpTool(server_name = "d", result_string = "text"))).single().images.isEmpty())
