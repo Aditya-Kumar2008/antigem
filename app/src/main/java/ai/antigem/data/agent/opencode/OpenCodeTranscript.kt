@@ -1095,10 +1095,12 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
         private val READ_TOOLS = setOf("read", "view")
         private val READ_HEADER = Regex("^Read file [^\\n]*\\n")
+        /** "[Output truncated. Continue reading with offset: 61]" after a part of a file. */
+        private val READ_FOOTER = Regex("\\n\\[[^\\n\\]]*]\\s*$")
 
         /** A read's numbered text as (first line number, text); null when it is not numbered lines. */
         internal fun readLines(output: String): Pair<Int, String>? =
-            ai.antigem.domain.chat.NumberedLines.strip(output.replace(READ_HEADER, ""))
+            ai.antigem.domain.chat.NumberedLines.strip(output.replace(READ_HEADER, "").replace(READ_FOOTER, ""))
 
         private val SKILL_TAG = Regex("(?s)^\\s*<skill_content[^>]*>\\s*(.*?)\\s*(?:</skill_content>\\s*)?$")
         private val BACKGROUND_SUBAGENT = Regex("^The subagent is working in the background \\(sessionID: ([^)\\s]+)\\)")

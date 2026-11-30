@@ -41,7 +41,7 @@ class OpenCodeP4Test {
         val calls = load(
             """{"id":"msg_u1","type":"user","time":{"created":2000},"text":"go"}""",
             """{"id":"msg_a1","type":"assistant","time":{"created":2001,"completed":9000},"tokens":{"input":10,"output":4,"reasoning":0,"cache":{"read":0,"write":0}},"content":[""" +
-                """{"type":"tool","id":"r1","name":"read","state":{"status":"completed","input":{"path":"/p/a.py","offset":5,"limit":2},"content":[{"type":"text","text":"Read file /p/a.py, lines 5-6\n5: x = 1\n6: y = 2"}]}},""" +
+                """{"type":"tool","id":"r1","name":"read","state":{"status":"completed","input":{"path":"/p/a.py","offset":5,"limit":2},"content":[{"type":"text","text":"Read file /p/a.py, lines 5-6\n5: x = 1\n6: y = 2\n[Output truncated. Continue reading with offset: 7]"}]}},""" +
                 """{"type":"tool","id":"sa1","name":"subagent","state":{"status":"completed","input":{"description":"Count"},"content":[],"metadata":{"sessionID":"ses_c","status":"running"}}}""" +
                 """]}""",
             """{"id":"msg_syn","type":"synthetic","time":{"created":9500},"metadata":{"source":"subagent","childID":"ses_c","agent":"Explore","state":"completed"},"text":"<background-result kind=\"subagent\">\nnotes.py: 30\n</background-result>"}"""
