@@ -1653,7 +1653,22 @@ fun ChatScreen(
                         scope.launch { drawerState.close() }
                     }
                 } else {
-                    android.widget.Toast.makeText(context, L.chat.screen.thisConversationDoesntExist, android.widget.Toast.LENGTH_SHORT).show()
+                    // not in the chat list (yet): a subagent's chat, opened from its tool card. Its agent follows from the
+                    // id (Claude "agent-<id>", OpenCode "ses_…") or, for Antigravity, from the chat it was opened in.
+                    val kind = when {
+                        cleanId.startsWith("agent-") -> ai.antigem.domain.model.AgentKind.CLAUDE
+                        cleanId.startsWith("ses_") -> ai.antigem.domain.model.AgentKind.OPENCODE
+                        currentConv?.agent == ai.antigem.domain.model.AgentKind.AGY && cleanId.matches(Regex("[0-9a-fA-F-]{16,}")) ->
+                            ai.antigem.domain.model.AgentKind.AGY
+                        else -> null
+                    }
+                    if (kind != null) {
+                        currentConv?.id?.takeIf { it.isNotBlank() }?.let { conversationBackStack.add(it) }
+                        viewModel.selectConversation(cleanId, kind)
+                        if (drawerState.isOpen) scope.launch { drawerState.close() }
+                    } else {
+                        android.widget.Toast.makeText(context, L.chat.screen.thisConversationDoesntExist, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         )

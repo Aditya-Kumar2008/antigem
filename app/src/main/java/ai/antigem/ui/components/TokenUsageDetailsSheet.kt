@@ -25,6 +25,10 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Upload
@@ -123,6 +127,8 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                     val rows = buildList<Triple<ImageVector, Pair<String, String>, Color>> {
                         add(Triple(Icons.Outlined.Download, L.components.tokenUsageDetails.inputTokens to grouped(usage.promptTokens), c.info))
                         add(Triple(Icons.Outlined.Upload, L.components.tokenUsageDetails.outputTokens to grouped(usage.outputTokens), c.success))
+                        // the thinking part of the output, when the agent counts it apart
+                        if (usage.reasoningTokens > 0) add(Triple(Icons.Outlined.Psychology, L.components.tokenUsageDetails.reasoningTokens to grouped(usage.reasoningTokens), c.success))
                         if (usage.cachedTokens > 0) {
                             val pct = if (usage.promptTokens + usage.cachedTokens > 0)
                                 (usage.cachedTokens * 100.0 / (usage.promptTokens + usage.cachedTokens)).toInt() else 0
@@ -134,6 +140,12 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                         add(Triple(Icons.Outlined.Functions, L.components.tokenUsageDetails.total to grouped(total), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         if (usage.durationMs > 0) add(Triple(Icons.Outlined.Timer, L.components.tokenUsageDetails.time to durationText(usage.durationMs), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to String.format(java.util.Locale.US, "$%.4f", it), c.accentTeal)) }
+                        // how the reply ended and was made (Claude history)
+                        val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        usage.stopReason?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Flag, L.components.tokenUsageDetails.stopReason to it, muted)) }
+                        usage.permissionMode?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Shield, L.components.tokenUsageDetails.permissionMode to it, muted)) }
+                        if (usage.requestIds.isNotEmpty()) add(Triple(Icons.Outlined.Tag, L.components.tokenUsageDetails.apiRequests to
+                            (usage.requestIds.size.toString() + " · " + usage.requestIds.last()), muted))
                     }
                     rows.forEachIndexed { i, (icon, kv, color) ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))

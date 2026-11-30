@@ -2985,6 +2985,64 @@ private val SUMMARY_BLOCK = Regex("^<summary(?:\\s[^>]*)?>([\\s\\S]*?)</summary>
 private val SUMMARY_LINE = Regex("^<summary(?:\\s[^>]*)?>(.*)", RegexOption.IGNORE_CASE)
 private val INLINE_HTML_TAG = Regex("</?[a-zA-Z][^>]*>")
 
+private val FOOTNOTE_DEF = Regex("^\\[\\^([^\\]\\s]+)\\]:\\s?(.*)$")
+private val FOOTNOTE_REF = Regex("\\[\\^([^\\]\\s]+)\\](?!:)")
+private const val SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+/**
+ * Markdown footnotes: each `[^label]: text` definition (with its indented continuation lines) leaves the text, each
+ * `[^label]` reference becomes a superscript number (in order of first use), and the definitions follow at the end as
+ * a numbered list under a rule. Code fences are left as they are; text without definitions comes back unchanged.
+ */
+internal fun resolveFootnotes(text: String): String {
+    if (!text.contains("[^")) return text
+    val defs = LinkedHashMap<String, StringBuilder>()
+    val body = ArrayList<String>()
+    var inFence = false
+    var current: StringBuilder? = null
+    for (line in text.lines()) {
+        if (line.trimStart().startsWith("```")) {
+            inFence = !inFence
+            current = null
+            body.add(line)
+            continue
+        }
+        if (!inFence) {
+            val def = FOOTNOTE_DEF.find(line)
+            if (def != null) {
+                current = StringBuilder(def.groupValues[2].trim()).also { defs[def.groupValues[1]] = it }
+                continue
+            }
+            if (current != null && line.isNotBlank() && (line.startsWith("    ") || line.startsWith("\t"))) {
+                current.append(' ').append(line.trim())
+                continue
+            }
+            current = null
+        }
+        body.add(line)
+    }
+    if (defs.isEmpty()) return text
+    val order = ArrayList<String>()
+    inFence = false
+    val out = body.map { line ->
+        when {
+            line.trimStart().startsWith("```") -> { inFence = !inFence; line }
+            inFence -> line
+            else -> FOOTNOTE_REF.replace(line) { r ->
+                val label = r.groupValues[1]
+                if (label !in defs) r.value
+                else {
+                    if (label !in order) order.add(label)
+                    (order.indexOf(label) + 1).toString().map { SUPERSCRIPT_DIGITS[it - '0'] }.joinToString("")
+                }
+            }
+        }
+    }
+    defs.keys.filter { it !in order }.forEach { order.add(it) }
+    return out.joinToString("\n").trimEnd() + "\n\n---\n\n" +
+        order.mapIndexed { n, label -> "${n + 1}. ${defs[label]}" }.joinToString("\n")
+}
+
 /** [s] with the text inside `inline code` blanked (same length, so positions still match). */
 private fun maskInlineCode(s: String): String {
     if (s.indexOf('`') < 0) return s
@@ -3068,7 +3126,8 @@ fun parseMarkdownBlocks(
         rawText.replace(CHAT_TITLE_REGEX, "").replace(INFLIGHT_CHAT_TITLE_REGEX, "")
     } else rawText
 
-    val lines = cleanedText.lines()
+    // footnotes: [^1] references become superscript numbers, their definitions a numbered list at the end
+    val lines = resolveFootnotes(cleanedText).lines()
     var i = 0
 
     while (i < lines.size) {

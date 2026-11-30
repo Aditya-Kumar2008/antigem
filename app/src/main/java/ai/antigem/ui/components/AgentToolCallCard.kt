@@ -498,6 +498,33 @@ fun AgentToolCallCard(
                 }
             }
 
+        // The chat a subagent call ran in (or a subagent's reply came from): opens it
+        toolCall.linkedConversationId?.takeIf { it.isNotBlank() }?.let { linked ->
+            val links = LocalFileLinkHandler.current
+            Row(
+                modifier = Modifier
+                    .padding(start = 24.dp, bottom = 2.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(role = Role.Button) { links.onOpenConversation(linked) }
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Forum,
+                    contentDescription = null,
+                    tint = ClaudeTerracotta,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = L.components.agentToolCallCard.openSubagentChat,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ClaudeTerracotta
+                )
+            }
+        }
+
         // Pictures the tool returned (an image read, a screenshot): always visible, like a generated image
         if (toolCall.images.isNotEmpty()) {
             Box(
@@ -583,6 +610,16 @@ fun AgentToolCallCard(
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
+
+                    // how the call was allowed (Claude history: "Allowed · config · classifier")
+                    toolCall.permission?.takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = L.components.agentToolCallCard.permissionLine(it),
+                            fontSize = 10.5.sp,
+                            color = Color.Gray,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                    }
 
                     if (toolCall.output.isEmpty()) {
                         val emptyMessage = when {

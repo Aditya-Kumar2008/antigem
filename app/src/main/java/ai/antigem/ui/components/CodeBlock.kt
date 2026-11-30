@@ -871,6 +871,16 @@ private val FUNCTION_PATTERN = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)(?=\\
  * Fast regex-based lexical tokenizer for syntax highlighting with precompiled patterns and zero allocations.
  */
 private fun highlightSyntax(code: String, lang: String): AnnotatedString {
+    // a ```diff block: coloured like a file edit's card (added green, removed red)
+    if (lang == "diff" || lang == "patch" || lang == "udiff") {
+        return highlightDiff(code, DiffColors(
+            addedText = ai.antigem.theme.AppColors.editorAddedText,
+            addedBg = ai.antigem.theme.AppColors.editorAddedBg,
+            removedText = ai.antigem.theme.AppColors.editorRemovedText,
+            removedBg = ai.antigem.theme.AppColors.editorRemovedBg,
+            hunk = ai.antigem.theme.ClaudeTerracotta
+        ), fileHeaders = true)
+    }
     val builder = AnnotatedString.Builder(code)
 
     data class Span(val start: Int, val end: Int, val style: SpanStyle)

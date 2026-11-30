@@ -45,10 +45,22 @@ internal fun diffLineKind(line: String): DiffLineKind = when {
     else -> DiffLineKind.OTHER
 }
 
-/** [text] (a diff) with each added / removed / hunk line coloured. */
-internal fun highlightDiff(text: String, colors: DiffColors): AnnotatedString = buildAnnotatedString {
+/** A full diff's file header line ("diff --git", "index …", "--- a/x", "+++ b/x"): not an added / removed line. */
+internal fun isDiffFileHeader(line: String): Boolean =
+    line.startsWith("diff --git ") || line.startsWith("index ") || line.startsWith("+++ ") || line.startsWith("--- ") ||
+        line.startsWith("new file mode") || line.startsWith("deleted file mode")
+
+/**
+ * [text] (a diff) with each added / removed / hunk line coloured. [fileHeaders]: the text is a whole diff (a ```diff
+ * block) whose file header lines stay plain (bold).
+ */
+internal fun highlightDiff(text: String, colors: DiffColors, fileHeaders: Boolean = false): AnnotatedString = buildAnnotatedString {
     text.split('\n').forEachIndexed { i, line ->
         if (i > 0) append('\n')
+        if (fileHeaders && isDiffFileHeader(line)) {
+            withStyle(SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)) { append(line) }
+            return@forEachIndexed
+        }
         when (diffLineKind(line)) {
             DiffLineKind.ADDED -> withStyle(SpanStyle(color = colors.addedText, background = colors.addedBg)) { append(line) }
             DiffLineKind.REMOVED -> withStyle(SpanStyle(color = colors.removedText, background = colors.removedBg)) { append(line) }

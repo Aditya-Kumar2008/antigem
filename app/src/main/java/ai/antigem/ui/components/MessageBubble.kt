@@ -1021,6 +1021,18 @@ fun TokenUsageTelemetryPill(
                     softWrap = false
                 )
             }
+            // what the reply cost, when the agent reports it (OpenCode, Claude)
+            usage.costUsd?.takeIf { it > 0 }?.let { cost ->
+                Text(
+                    text = "$" + String.format(java.util.Locale.US, if (cost < 0.01) "%.4f" else "%.2f", cost),
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = ai.antigem.theme.AppColors.accentTeal,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
             usage.model?.takeIf { it.isNotBlank() }?.let { model ->
                 Text(
                     text = shortModelName(model),

@@ -46,7 +46,11 @@ data class ToolCall(
     /** Pictures the tool returned (an image read, a screenshot), drawn under the card's header. */
     val images: List<ChatAttachment> = emptyList(),
     /** A file edit that made a new file: the card says "Created file" instead of "Edited file". */
-    val createdFile: Boolean = false
+    val createdFile: Boolean = false,
+    /** The chat a subagent call ran in (Claude "agent-<id>", an OpenCode child session, an Antigravity subagent conversation). */
+    val linkedConversationId: String? = null,
+    /** How the call was allowed or denied, when the agent records it ("Allowed · config · classifier"). */
+    val permission: String? = null
 )
 
 @Serializable
@@ -60,7 +64,15 @@ data class TokenUsage(
     val isEstimated: Boolean = false,
     val costUsd: Double? = null,
     /** The model that produced the reply, when the agent reports it (Claude). */
-    val model: String? = null
+    val model: String? = null,
+    /** Thinking tokens, when the agent counts them apart (OpenCode; already part of [outputTokens]). */
+    val reasoningTokens: Int = 0,
+    /** Why the model stopped ("end_turn", "tool_use", "max_tokens"…), when known. */
+    val stopReason: String? = null,
+    /** The API requests that made the reply (Claude history). */
+    val requestIds: List<String> = emptyList(),
+    /** The permission mode the prompt was sent in (Claude: "auto", "acceptEdits", "plan"…). */
+    val permissionMode: String? = null
 )
 
 @Serializable
