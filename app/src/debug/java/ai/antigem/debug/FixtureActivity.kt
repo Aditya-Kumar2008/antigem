@@ -90,7 +90,12 @@ private fun FixtureScreen() {
         )
         if (l != null) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
-                items(l.messages) { msg -> MessageBubble(message = msg, isDevModeEnabled = true) }
+                items(l.messages) { msg ->
+                    // the chat screen draws the thought once (ChatFeedCache): a message whose content already holds the
+                    // thought markers must not also pass thoughtText, or MessageBubble shows it twice
+                    val shown = if (msg.content.contains("<!-- thought")) msg.copy(thoughtText = null) else msg
+                    MessageBubble(message = shown, isDevModeEnabled = true)
+                }
             }
         }
     }

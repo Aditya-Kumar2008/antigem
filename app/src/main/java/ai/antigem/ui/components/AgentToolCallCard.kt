@@ -349,17 +349,19 @@ fun AgentToolCallCard(
                     )
                 }
             } else if (toolCall.exitCode != null && !isRunning && !isPendingApproval && !isRejected) {
+                // green only for exit 0: a command that ran but exited non-zero is not a success
+                val exitOk = isSuccess && toolCall.exitCode == 0
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
-                        .background(if (isSuccess) QuotaGreen.copy(alpha = 0.12f) else Color.Red.copy(alpha = 0.12f))
+                        .background(if (exitOk) QuotaGreen.copy(alpha = 0.12f) else Color.Red.copy(alpha = 0.12f))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "exit ${toolCall.exitCode}",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isSuccess) QuotaGreen else Color.Red
+                        color = if (exitOk) QuotaGreen else Color.Red
                     )
                 }
             }
