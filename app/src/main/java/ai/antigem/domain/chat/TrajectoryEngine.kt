@@ -993,7 +993,8 @@ class TrajectoryEngine {
                                 command = block.title.ifBlank { L.chat.trajectoryEngine.systemNotification },
                                 status = "SUCCESS",
                                 output = block.content,
-                                exitCode = 0,
+                                // a notice is no command: no "exit 0" badge
+                                exitCode = null,
                                 stepIndex = block.stepIndex,
                                 linkedConversationId = block.linkedConversationId
                             )
