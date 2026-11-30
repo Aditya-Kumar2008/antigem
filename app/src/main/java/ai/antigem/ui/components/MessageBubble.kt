@@ -398,6 +398,10 @@ fun UserMessageBubble(
     var previewImageUrl by remember { mutableStateOf<String?>(null) }
     // the prompt as it was sent, hidden parts included (for debugging)
     var showFullPrompt by remember { mutableStateOf(false) }
+    // how many hidden blocks AntiGem added to this prompt (memory, app context, an expanded command)
+    val contextBlocks = remember(message.sentContent) {
+        message.sentContent?.let { Regex("<antigem-expansion\\b").findAll(it).count() } ?: 0
+    }
     if (showFullPrompt) {
         FullPromptDialog(prompt = fullPromptOf(message), attachmentCount = message.attachments.size, onDismiss = { showFullPrompt = false })
     }
@@ -573,22 +577,6 @@ fun UserMessageBubble(
                         }
                     }
                 }
-                // what AntiGem added to the prompt (memory, app context, an expanded command): a tap shows all of it
-                val contextBlocks = remember(message.sentContent) {
-                    message.sentContent?.let { Regex("<antigem-expansion\\b").findAll(it).count() } ?: 0
-                }
-                if (contextBlocks > 0) {
-                    Text(
-                        text = L.components.messageBubble.contextSent(contextBlocks),
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clip(RoundedCornerShape(50))
-                            .clickable(role = Role.Button) { showFullPrompt = true }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
-                }
                 // what the voice said while handing the request to the agent
                 if (message.viaVoice && !message.voiceLine.isNullOrBlank()) {
                     Text(
@@ -666,8 +654,24 @@ fun UserMessageBubble(
                     Icon(
                         imageVector = Icons.Outlined.Visibility,
                         contentDescription = L.components.messageBubble.viewFullPrompt,
-                        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                        // coloured when AntiGem added context to this prompt
+                        tint = if (contextBlocks > 0) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+                // "+2": the hidden blocks sent along (the eye shows them)
+                if (contextBlocks > 0) {
+                    Text(
+                        text = L.components.messageBubble.contextSent(contextBlocks),
+                        fontSize = 10.5.sp,
+                        color = ClaudeTerracotta,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Button, onClickLabel = L.components.messageBubble.viewFullPrompt) {
+                                showFullPrompt = true
+                                showUserActions = false
+                            }
+                            .padding(horizontal = 3.dp, vertical = 2.dp)
                     )
                 }
 

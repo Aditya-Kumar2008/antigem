@@ -2489,7 +2489,7 @@
     "components.messageBubble.showLess": "Show less ▲",
     "components.messageBubble.showMoreLinecountLines": "Show more ({lineCount} lines) ▼",
     "components.messageBubble.restorePoint": "Restore point",
-    "components.messageBubble.contextSent": "＋ AntiGem context sent ({n}) · view",
+    "components.messageBubble.contextSent": "+{n} context",
     "components.messageBubble.viewFullPrompt": "View full prompt",
     "components.messageBubble.undoAndEditPrompt": "Undo and edit prompt",
     "components.messageBubble.restoreToBeforeThisMessage": "Restore to before this message",
