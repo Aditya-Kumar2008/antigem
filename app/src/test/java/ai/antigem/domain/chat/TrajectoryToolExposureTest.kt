@@ -81,5 +81,7 @@ class TrajectoryToolExposureTest {
             tool("write_file", CortexStepStatus.CORTEX_STEP_STATUS_DONE, result = "ok")
         )
         assertEquals(listOf(ToolType.VIEW_FILE, ToolType.EDIT_FILE), tools.map { it.toolType })
+        // the card names the file, not the tool
+        assertEquals(listOf("a.txt", "a.txt"), tools.map { it.command })
     }
 }

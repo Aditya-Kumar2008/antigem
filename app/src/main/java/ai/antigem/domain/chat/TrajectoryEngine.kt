@@ -1467,7 +1467,10 @@ class TrajectoryEngine {
                 }
             }
             else -> {
-                command = meta?.tool_action?.takeIf { it.isNotBlank() }
+                // read_file / write_file (agy CLI tools): the file name, like the other file cards
+                val filePath = if (rawName == "read_file" || rawName == "write_file") argsMap["Path"] ?: argsMap["AbsolutePath"] else null
+                command = filePath?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: meta?.tool_action?.takeIf { it.isNotBlank() }
                     ?: meta?.tool_summary?.takeIf { it.isNotBlank() }
                     ?: rawName
                 // the tool's own text result ("Command exited with code N.", file contents, a reply…)
