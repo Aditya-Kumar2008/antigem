@@ -866,19 +866,9 @@ func (m *HubManager) Stop() {
 			_ = exec.Command("pkill", "-9", "-f", `agy(\.va39)? --hub`).Run()
 			fmt.Println("⚠️  AGY Hub force terminated.")
 		}
-
-		// Auto-unpatch binary back to standard header once process has exited and lock is released
-		if m.AgyBinPath != "" {
-			patchTarget := ResolvePatchTarget(m.AgyBinPath)
-			if patchTarget != "" {
-				restored, elapsed, err := security.UnpatchAgyHeader(patchTarget)
-				if err == nil {
-					log.Printf("\033[1;32m[Security]\033[0m Auto-unpatched AGY binary (%s) back to '%s' in %v", patchTarget, restored, elapsed)
-				} else {
-					log.Printf("\033[1;33m[Security Warning]\033[0m Could not auto-unpatch AGY binary: %v", err)
-				}
-			}
-		}
+		// agy keeps the app's header after the hub stops (`--unpatch` restores agy's standard one by hand). Restoring
+		// it here broke the next start: the app often kills the bridge during shutdown, and a rewrite cut off half-way
+		// left agy with both headers, so the next hub accepted only agy's standard one ("missing CSRF token").
 	}
 
 	m.setStatus(HubStatusStopped, "")

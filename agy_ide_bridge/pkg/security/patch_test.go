@@ -60,3 +60,25 @@ func TestPatchAgyHeaderSkipsWriteWhenPatched(t *testing.T) {
 		t.Fatalf("second patch opened the file for writing: %v", err)
 	}
 }
+
+// A file left half-way (a bridge killed while it rewrote the copies) is repaired: the standard copy before ours, and
+// another token's copy, are both rewritten. Before, the patch stopped at the first copy that was already ours and the
+// hub kept accepting agy's standard header ("missing CSRF token" in the app).
+func TestPatchAgyHeaderRepairsMixedFile(t *testing.T) {
+	ours := BuildFramedHeader("abcdefghijkl")
+	cases := [][]string{
+		{DefaultHeader, ours, ours},
+		{ours, DefaultHeader},
+		{BuildFramedHeader("zzzzzzzzzzzz"), ours, DefaultHeader},
+	}
+	for i, parts := range cases {
+		p := writeBin(t, parts...)
+		if _, _, err := PatchAgyHeader(p, "abcdefghijkl"); err != nil {
+			t.Fatalf("case %d: %v", i, err)
+		}
+		fi, _ := os.Stat(p)
+		if !alreadyPatched(p, int(fi.Size()), []byte(ours)) {
+			t.Errorf("case %d: a copy was left unpatched", i)
+		}
+	}
+}

@@ -126,8 +126,6 @@ func PatchAgyHeader(binaryPath string, token string) (string, time.Duration, err
 
 	newHeaderStr := BuildFramedHeader(token)
 	newHeader := []byte(newHeaderStr)
-	prefixBytes := []byte(Prefix)
-	suffixBytes := []byte(Suffix)
 
 	// Already patched for this token: nothing to write. Checked read-only first because Linux refuses to open a file
 	// for writing while a process runs it ("text file busy"): an agy hub still exiting after a restart, or agy open in
@@ -146,53 +144,9 @@ func PatchAgyHeader(binaryPath string, token string) (string, time.Duration, err
 	data, mmapErr := syscall.Mmap(int(file.Fd()), 0, fileSize, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
 	if mmapErr == nil {
 		defer syscall.Munmap(data)
-
-		var oldHeader []byte
-		pos := 0
-		for {
-			idx := bytes.Index(data[pos:], prefixBytes)
-			if idx == -1 {
-				break
-			}
-			absIdx := pos + idx
-			if absIdx+HeaderLen <= len(data) && bytes.Equal(data[absIdx+16:absIdx+20], suffixBytes) {
-				oldHeader = make([]byte, HeaderLen)
-				copy(oldHeader, data[absIdx:absIdx+HeaderLen])
-				break
-			}
-			pos = absIdx + 1
-		}
-
-		if oldHeader == nil {
-			if bytes.Contains(data, []byte(DefaultHeader)) {
-				oldHeader = []byte(DefaultHeader)
-			}
-		}
-
-		if oldHeader == nil {
-			if bytes.Contains(data, newHeader) {
-				// Already patched with the current active token
-				return newHeaderStr, time.Since(t0), nil
-			}
+		if _, found := setAllHeaders(data, newHeader); !found {
 			return "", 0, errors.New("cannot locate CSRF header anchor in AGY binary")
 		}
-
-		if bytes.Equal(oldHeader, newHeader) {
-			return newHeaderStr, time.Since(t0), nil
-		}
-
-		// Replace all occurrences in-place
-		pos = 0
-		for {
-			idx := bytes.Index(data[pos:], oldHeader)
-			if idx == -1 {
-				break
-			}
-			absIdx := pos + idx
-			copy(data[absIdx:absIdx+HeaderLen], newHeader)
-			pos = absIdx + HeaderLen
-		}
-
 		return newHeaderStr, time.Since(t0), nil
 	}
 
@@ -201,42 +155,49 @@ func PatchAgyHeader(binaryPath string, token string) (string, time.Duration, err
 	if err != nil {
 		return "", 0, fmt.Errorf("failed to read binary: %w", err)
 	}
-
-	var oldHeader []byte
-	pos := 0
-	for {
-		idx := bytes.Index(buf[pos:], prefixBytes)
-		if idx == -1 {
-			break
-		}
-		absIdx := pos + idx
-		if absIdx+HeaderLen <= len(buf) && bytes.Equal(buf[absIdx+16:absIdx+20], suffixBytes) {
-			oldHeader = make([]byte, HeaderLen)
-			copy(oldHeader, buf[absIdx:absIdx+HeaderLen])
-			break
-		}
-		pos = absIdx + 1
-	}
-
-	if oldHeader == nil && bytes.Contains(buf, []byte(DefaultHeader)) {
-		oldHeader = []byte(DefaultHeader)
-	}
-
-	if oldHeader == nil {
-		if bytes.Contains(buf, newHeader) {
-			return newHeaderStr, time.Since(t0), nil
-		}
+	changed, found := setAllHeaders(buf, newHeader)
+	if !found {
 		return "", 0, errors.New("cannot locate CSRF header anchor in AGY binary")
 	}
-
-	if !bytes.Equal(oldHeader, newHeader) {
-		buf = bytes.ReplaceAll(buf, oldHeader, newHeader)
+	if changed > 0 {
 		if err := os.WriteFile(binaryPath, buf, fi.Mode().Perm()); err != nil {
 			return "", 0, fmt.Errorf("failed to write patched binary: %w", err)
 		}
 	}
 
 	return newHeaderStr, time.Since(t0), nil
+}
+
+// setAllHeaders writes newHeader over every CSRF header name in data, in place: agy's standard one and every framed
+// one (this token's or another's). Every copy, not only those equal to the first one found: a file can hold a mix (a
+// bridge killed while it rewrote the copies), and one copy left standard made the hub accept agy's standard header and
+// reject the app ("missing CSRF token"). Reports how many copies it changed and whether data holds a header at all.
+func setAllHeaders(data, newHeader []byte) (changed int, found bool) {
+	suffix := []byte(Suffix)
+	for _, anchor := range [][]byte{[]byte(DefaultHeader), []byte(Prefix)} {
+		for pos := 0; ; {
+			idx := bytes.Index(data[pos:], anchor)
+			if idx == -1 {
+				break
+			}
+			at := pos + idx
+			if at+HeaderLen > len(data) {
+				break
+			}
+			h := data[at : at+HeaderLen]
+			if !bytes.Equal(h[HeaderLen-len(Suffix):], suffix) && !bytes.Equal(h, []byte(DefaultHeader)) {
+				pos = at + 1
+				continue
+			}
+			found = true
+			if !bytes.Equal(h, newHeader) {
+				copy(h, newHeader)
+				changed++
+			}
+			pos = at + HeaderLen
+		}
+	}
+	return changed, found
 }
 
 // alreadyPatched reports whether the file at path (size bytes) holds newHeader and neither agy's standard header nor
