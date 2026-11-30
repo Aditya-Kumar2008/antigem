@@ -120,6 +120,26 @@ object AgyCloud {
 
     fun projectName(id: String?): String? = id?.let { pid -> _projects.value.firstOrNull { it.id == pid }?.name }
 
+    /**
+     * agy is signed in as [email]. Cloud projects (and the one picked for new chats) belong to an account, so when
+     * another account is signed in (switched in the app, in a terminal, or while the app was closed) the previous
+     * account's projects, picked project and error are dropped. Returns true when the account changed; the caller then
+     * reloads the cloud parts (only while cloud agents are on). The first account seen is just remembered.
+     */
+    fun onSignedIn(email: String): Boolean {
+        val account = email.trim().lowercase()
+        val p = sp ?: return false
+        if (account.isBlank()) return false
+        val before = p.getString("account", null)
+        if (before == account) return false
+        p.edit().putString("account", account).apply()
+        if (before == null) return false
+        select(null)
+        _projects.value = emptyList()
+        _error.value = null
+        return true
+    }
+
     // ------------------------------------------------------------------------------------------------ projects
 
     /**
@@ -166,6 +186,21 @@ object AgyCloud {
         }
     }
 
+    /**
+     * [call], asked again while the hub answers "cloud conversations are not enabled" (it is starting, or reloading after
+     * an account switch: its cloud switch comes back within about a minute). Other refusals return at once.
+     */
+    private suspend fun <T> whenCloudReady(call: suspend () -> Result<T>): Result<T> {
+        var res = call()
+        var tries = 0
+        while (res.isFailure && res.exceptionOrNull()?.message.orEmpty().contains("not enabled", true) && tries < 20 && _enabled.value) {
+            kotlinx.coroutines.delay(3_000L)
+            tries++
+            res = call()
+        }
+        return res
+    }
+
     private suspend fun read(id: String): CloudProject? {
         val p = AgyLanguageService.ReadProject().executeSafely(ReadProjectRequest(id = id)).getOrNull()?.project ?: return null
         return CloudProject(p.id.ifBlank { id }, p.name.ifBlank { L.agent.agyCloud.cloudProject }, repos(p), p)
@@ -185,7 +220,7 @@ object AgyCloud {
             backend_type = BACKEND,
             project_resources = Resources(resources = repos.map { Resource(remote_resource = it) })
         )
-        AgyLanguageService.CreateProject().executeSafely(CreateProjectRequest(project = project, backend = BACKEND))
+        whenCloudReady { AgyLanguageService.CreateProject().executeSafely(CreateProjectRequest(project = project, backend = BACKEND)) }
             .getOrElse { return@withContext Result.failure(Exception(friendlyError(it.message))) }
         refreshProjects()
         Result.success(project.id)
@@ -221,7 +256,7 @@ object AgyCloud {
 
     /** The GitHub repos the account connected (on antigravity.google.com); [GitHubNotConnected] before that. */
     suspend fun githubRepos(): Result<List<RemoteResource>> = withContext(Dispatchers.IO) {
-        AgyLanguageService.ListAvailableResources().executeSafely(ListAvailableResourcesRequest(backend = BACKEND, type = "github"))
+        whenCloudReady { AgyLanguageService.ListAvailableResources().executeSafely(ListAvailableResourcesRequest(backend = BACKEND, type = "github")) }
             .map { r -> r.resources.sortedBy { it.display_name.lowercase() } }
             .recoverCatching { e ->
                 val m = e.message.orEmpty()
@@ -232,7 +267,7 @@ object AgyCloud {
     }
 
     suspend fun plugins(): Result<List<CloudPlugin>> = withContext(Dispatchers.IO) {
-        AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND))
+        whenCloudReady { AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND)) }
             .map { r ->
                 r.plugins.map { p ->
                     val live = p.connections.firstOrNull { it.state == RemoteAgentProxyPluginconnection_State.REMOTEAGENTPROXYPLUGINCONNECTION_STATE_CONNECTED }

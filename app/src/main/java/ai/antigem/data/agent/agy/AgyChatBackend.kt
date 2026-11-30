@@ -705,6 +705,16 @@ class AgyChatBackend(
                 checkAgyAuthStatus(userInitiated = false, accountChanged = true)
             }
         }
+        // Another agy account signed in (by any path): cloud projects and cloud chats are the account's, so the previous
+        // account's are dropped and, while cloud agents are on, loaded again for the new one. Off: nothing to reload.
+        backendScope.launch {
+            _agyAuthInfo.map { info -> info.email.trim().takeIf { info.isLoggedIn && it.isNotBlank() } }
+                .filterNotNull()
+                .distinctUntilChanged { a, b -> a.equals(b, ignoreCase = true) }
+                .collect { email ->
+                    if (AgyCloud.onSignedIn(email) && AgyCloud.enabled.value) reloadCloudForNewAccount()
+                }
+        }
         ai.antigem.data.remote.AgyAccounts.replyRunning = {
             _activeInstances.value.isNotEmpty() || _conversations.value.any { it.isRunning }
         }
@@ -824,6 +834,26 @@ class AgyChatBackend(
      * for an account or hub without cloud agents.
      */
     @Volatile private var cloudSyncHealthy = false
+
+    /**
+     * After an agy account switch, with cloud agents on: the previous account's cloud chats leave the list (the open one
+     * stays until left), an unsent chat set to start in a cloud project starts on the hub's machine instead (that
+     * project was the other account's), and the cloud chat list and projects are asked for again. Restarting the list
+     * also brings it back when the previous account had no cloud agents (its stream had stopped asking).
+     */
+    private fun reloadCloudForNewAccount() {
+        val activeId = _currentConversation.value?.id
+        synchronized(summariesLock) {
+            cloudUpdatedAt.clear()
+            val all = _conversations.value
+            if (all.any { it.isCloud && it.id != activeId }) {
+                _conversations.value = all.filter { !it.isCloud || it.id == activeId }
+            }
+        }
+        setNewChatCloudProject(null)
+        syncCloudConversations(force = true)
+        backendScope.launch { AgyCloud.refreshProjects() }
+    }
 
     private fun syncCloudConversations(force: Boolean) {
         // the cloud project list loaded (the hub is ready for cloud calls): restart a cloud list that never got going
