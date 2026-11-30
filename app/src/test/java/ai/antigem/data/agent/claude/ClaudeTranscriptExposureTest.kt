@@ -101,6 +101,20 @@ class ClaudeTranscriptExposureTest {
     }
 
     @Test
+    fun historySkillTextFindsItsSkillCardEvenWhenOtherToolsFollow() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("s1", "Skill", """{"skill":"keybindings-help"}"""), toolUse("b1", "Bash", """{"command":"true"}""")),
+            result("r1", "s1", "Launching skill: keybindings-help", false),
+            """{"type":"user","uuid":"m1","isMeta":true,"sourceToolUseID":"s1","message":{"role":"user","content":[{"type":"text","text":"# Keybindings Skill"}]}}""",
+            result("r2", "b1", "", false)
+        )
+        val tools = tools(t)
+        assertTrue(tools["s1"]!!.output.contains("# Keybindings Skill"))
+        assertFalse(tools["b1"]!!.output.contains("Keybindings"))
+    }
+
+    @Test
     fun unmappedToolsStayUnknownSoTheCardShowsTheirName() {
         assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("Agent"))
         assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("CronCreate"))

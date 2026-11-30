@@ -199,6 +199,8 @@ data class ClaudeUserEvent(
     val isSidechain: Boolean = false,
     val isCompactSummary: Boolean = false,
     val isSynthetic: Boolean = false,
+    /** History rows the CLI wrote for a tool (a loaded skill's instructions): the tool_use id they belong to. */
+    val sourceToolUseID: String? = null,
     val timestamp: String? = null,
     val tool_use_result: JsonElement? = null,
     val toolUseResult: JsonElement? = null

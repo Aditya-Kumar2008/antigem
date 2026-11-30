@@ -448,7 +448,7 @@ class ClaudeTranscript {
         // rows the CLI writes itself: history marks them isMeta, the live stream isSynthetic (a loaded skill's
         // instructions, image size notes). They are never a prompt of the user.
         if (e.isMeta || (e.isSynthetic && !e.isReplay)) {
-            attachMetaText(joined)
+            attachMetaText(joined, e.sourceToolUseID)
             e.uuid?.let { lastEventUuid = it }
             return
         }
@@ -663,14 +663,18 @@ class ClaudeTranscript {
         touch(turn)
     }
 
-    /** A CLI-written row: a skill's instructions go under the Skill card that loaded them; the rest is dropped. */
-    private fun attachMetaText(text: String) {
+    /**
+     * A CLI-written row: a skill's instructions go under the Skill card that loaded them (history names it in
+     * sourceToolUseID; live, it is the latest Skill call of the reply); the rest is dropped.
+     */
+    private fun attachMetaText(text: String, sourceToolUseId: String?) {
         if (text.isBlank() || text.startsWith("[Image: original")) return
-        val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: return
-        val skill = turn.parts.asReversed().firstNotNullOfOrNull { p -> (p as? Part.Tool)?.let { tools[it.toolUseId] } }
-            ?.takeIf { it.name == "Skill" } ?: return
+        val skill = sourceToolUseId?.let { tools[it] }?.takeIf { it.name == "Skill" }
+            ?: (activeTurn ?: (turns.lastOrNull() as? AssistantTurn))?.parts?.asReversed()
+                ?.firstNotNullOfOrNull { p -> (p as? Part.Tool)?.let { tools[it.toolUseId] }?.takeIf { it.name == "Skill" } }
+            ?: return
         skill.output = listOf(skill.output, text).filter { it.isNotBlank() }.joinToString("\n\n")
-        touch(turn)
+        touch(skill.turn)
     }
 
     private fun addLocalCommandOutput(raw: String) {
@@ -814,8 +818,10 @@ class ClaudeTranscript {
             }
             val fields = XML_FIELD.findAll(raw.removePrefix("<task-notification>").substringBeforeLast("</task-notification>"))
                 .associate { it.groupValues[1] to it.groupValues[2].trim() }
-            val title = listOfNotNull(fields["summary"] ?: L.agent.claudeTranscript.taskNotification, fields["status"])
-                .joinToString(" · ")
+            val summary = fields["summary"] ?: L.agent.claudeTranscript.taskNotification
+            // the status only when the summary doesn't already say it ("… completed (exit code 0)")
+            val status = fields["status"]?.takeIf { !summary.contains(it, ignoreCase = true) }
+            val title = listOfNotNull(summary, status).joinToString(" · ")
             val body = fields.entries.filter { it.key != "summary" }.joinToString("\n") { "${it.key}: ${it.value}" }
             return title to body.ifBlank { raw }
         }
