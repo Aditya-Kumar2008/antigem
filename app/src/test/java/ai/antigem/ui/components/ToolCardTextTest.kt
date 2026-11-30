@@ -61,4 +61,24 @@ class ToolCardTextTest {
         assertEquals("/sdcard/DCIM/", commonFolder(listOf("/sdcard/DCIM/a.png", "/sdcard/DCIM/b.png"), null))
         assertEquals(null, commonFolder(listOf("/sdcard/a.png", "/sdcard/DCIM/b.png"), null))
     }
+
+    @Test
+    fun foldingAndLineNumbers() {
+        val text = (1..20).joinToString("\n") { "l$it" }
+        assertEquals("l1\nl2\nl3", headLines(text, 3))
+        assertEquals("l19\nl20", tailLines(text, 2))
+        assertEquals("a\nb", headLines("a\nb", 5))
+        assertEquals(20, lineCount(text))
+        assertEquals(" 9 │ x\n10 │ y" to 5, numberLines("x\ny", 9))
+    }
+
+    @Test
+    fun numberedReadsLoseTheirNumbers() {
+        val strip = ai.antigem.domain.chat.NumberedLines::strip
+        assertEquals(12 to "a\n\nb", strip("    12→a\n    13→\n    14→b"))
+        assertEquals(1 to "x: 1\ny", strip("1: x: 1\n2: y\n"))
+        assertEquals(null, strip("plain text\n2: y"))
+        assertEquals(null, strip("1: a\n3: b"))
+        assertEquals(" (lines 12-14)", ai.antigem.domain.chat.NumberedLines.range(12, 3))
+    }
 }

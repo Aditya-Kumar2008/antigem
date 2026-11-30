@@ -142,3 +142,35 @@ internal fun shellImages(command: String, output: String, home: String?): List<C
                 }
             )
         }
+
+/** Lines a card shows before "Show all N lines" (an edit's diff gets more: it is what the card was opened for). */
+internal const val CARD_FOLD_LINES = 12
+internal const val CARD_FOLD_DIFF_LINES = 40
+
+/** The first [n] lines of [text] (all of it when it has no more than [n] + 3: folding three lines helps nobody). */
+internal fun headLines(text: String, n: Int): String {
+    var i = -1
+    repeat(n) { i = text.indexOf('\n', i + 1); if (i < 0) return text }
+    return text.substring(0, i)
+}
+
+/** The last [n] lines of [text]: where a failed command says why. */
+internal fun tailLines(text: String, n: Int): String {
+    var i = text.length
+    repeat(n) { i = text.lastIndexOf('\n', i - 1); if (i < 0) return text }
+    return text.substring(i + 1)
+}
+
+internal fun lineCount(text: String): Int = text.count { it == '\n' } + 1
+
+/** [text] with a line-number gutter ("  12 │ code") counting from [first]; the gutter's width comes back too. */
+internal fun numberLines(text: String, first: Int): Pair<String, Int> {
+    val lines = text.split('\n')
+    val width = (first + lines.size - 1).toString().length
+    val out = StringBuilder(text.length + lines.size * (width + 3))
+    lines.forEachIndexed { i, line ->
+        if (i > 0) out.append('\n')
+        out.append((first + i).toString().padStart(width)).append(" │ ").append(line)
+    }
+    return out.toString() to width + 3
+}

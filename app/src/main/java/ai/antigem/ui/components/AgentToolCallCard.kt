@@ -738,8 +738,36 @@ fun AgentToolCallCard(
                             } else null
                         }
                         val preview = remember(shownText, diff) { toolOutputPreview(diff?.text ?: shownText) }
-                        val shownOutput = remember(preview.text, diff, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
-                            if (diff != null) highlightDiffView(preview.text, diff, diffColors) else androidx.compose.ui.text.AnnotatedString(preview.text)
+                        // a long result shows its start (a failed command its end, where the error is) until "Show all"
+                        val foldAt = if (diff != null) CARD_FOLD_DIFF_LINES else CARD_FOLD_LINES
+                        val canFold = preview.shownLines > foldAt + 3
+                        val fromEnd = isFailed && diff == null
+                        val linesOpen = ToolLinesExpansion.open[toolCall.id] == true
+                        val folded = canFold && !linesOpen
+                        val visible = remember(preview.text, folded, fromEnd, foldAt) {
+                            if (!folded) preview.text else if (fromEnd) tailLines(preview.text, foldAt) else headLines(preview.text, foldAt)
+                        }
+                        // a file read: its line numbers as a gutter
+                        val firstNumber = toolCall.firstLine?.takeIf { isViewFile && diff == null }
+                            ?.let { it + if (folded && fromEnd) preview.shownLines - foldAt else 0 }
+                        val shownOutput = remember(visible, diff, firstNumber, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
+                            when {
+                                diff != null -> highlightDiffView(visible, diff, diffColors)
+                                firstNumber != null -> {
+                                    val (text, gutter) = numberLines(visible, firstNumber)
+                                    buildAnnotatedString {
+                                        append(text)
+                                        var at = 0
+                                        while (at < text.length) {
+                                            addStyle(SpanStyle(color = Color.Gray), at, minOf(at + gutter, text.length))
+                                            val next = text.indexOf('\n', at)
+                                            if (next < 0) break
+                                            at = next + 1
+                                        }
+                                    }
+                                }
+                                else -> androidx.compose.ui.text.AnnotatedString(visible)
+                            }
                         }
                         Text(
                             text = shownOutput,
@@ -751,6 +779,24 @@ fun AgentToolCallCard(
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
                         )
+                        if (canFold) {
+                            val more = preview.shownLines - foldAt
+                            Text(
+                                text = when {
+                                    linesOpen -> L.components.agentToolCallCard.showLess
+                                    fromEnd -> L.components.agentToolCallCard.showAllLinesEarlier(preview.shownLines, more)
+                                    else -> L.components.agentToolCallCard.showAllLines(preview.shownLines, more)
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ClaudeTerracotta,
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(role = Role.Button) { ToolLinesExpansion.open[toolCall.id] = !linesOpen }
+                                    .padding(vertical = 4.dp)
+                            )
+                        }
                         if (preview.shortened) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
@@ -834,4 +880,9 @@ private fun Modifier.pathGestures(path: String): Modifier {
             onLongPress = { links.onShowDetails(java.net.URLEncoder.encode(path, "UTF-8")) }
         )
     }
+}
+
+/** Cards whose folded result was opened with "Show all N lines" (kept while the app runs, like the cards' own state). */
+internal object ToolLinesExpansion {
+    val open = androidx.compose.runtime.snapshots.SnapshotStateMap<String, Boolean>()
 }

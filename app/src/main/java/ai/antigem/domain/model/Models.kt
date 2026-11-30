@@ -52,7 +52,9 @@ data class ToolCall(
     /** How the call was allowed or denied, when the agent records it ("Allowed · config · classifier"). */
     val permission: String? = null,
     /** The file or folder the tool worked on, as a full path (the card shows it shortened under its header). */
-    val filePath: String? = null
+    val filePath: String? = null,
+    /** A file read: the number of the first line of [output] (the card draws line numbers from it). */
+    val firstLine: Int? = null
 )
 
 @Serializable

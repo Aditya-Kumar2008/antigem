@@ -573,6 +573,22 @@ fun UserMessageBubble(
                         }
                     }
                 }
+                // what AntiGem added to the prompt (memory, app context, an expanded command): a tap shows all of it
+                val contextBlocks = remember(message.sentContent) {
+                    message.sentContent?.let { Regex("<antigem-expansion\\b").findAll(it).count() } ?: 0
+                }
+                if (contextBlocks > 0) {
+                    Text(
+                        text = L.components.messageBubble.contextSent(contextBlocks),
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .padding(top = 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Button) { showFullPrompt = true }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
+                }
                 // what the voice said while handing the request to the agent
                 if (message.viaVoice && !message.voiceLine.isNullOrBlank()) {
                     Text(
