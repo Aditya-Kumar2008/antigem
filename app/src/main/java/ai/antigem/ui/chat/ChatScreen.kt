@@ -1663,7 +1663,13 @@ fun ChatScreen(
                         else -> null
                     }
                     if (kind != null) {
-                        currentConv?.id?.takeIf { it.isNotBlank() }?.let { conversationBackStack.add(it) }
+                        currentConv?.id?.takeIf { it.isNotBlank() }?.let { currentId ->
+                            // going back lands where the card was tapped, not at the end of the chat
+                            if (linkRows.isNotEmpty()) {
+                                ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
+                            }
+                            conversationBackStack.add(currentId)
+                        }
                         viewModel.selectConversation(cleanId, kind)
                         if (drawerState.isOpen) scope.launch { drawerState.close() }
                     } else {
