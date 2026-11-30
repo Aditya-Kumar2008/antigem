@@ -31,7 +31,18 @@ internal fun looksLikeUnifiedDiff(text: String): Boolean {
         if (line.isEmpty()) continue
         if (line.startsWith("+")) added++ else other++
     }
-    return added > 0 && other == 0
+    if (added > 0 && other == 0) return true
+    // a diff without hunk headers (Antigravity's): every line marked "+", "-" or " ", some of them changes
+    var changed = 0
+    for (line in text.lineSequence()) {
+        if (line.isEmpty()) continue
+        when (line[0]) {
+            '+', '-' -> changed++
+            ' ' -> {}
+            else -> return false
+        }
+    }
+    return changed > 0
 }
 
 /** The kind of each line of a diff, by its first character (see [looksLikeUnifiedDiff]). */

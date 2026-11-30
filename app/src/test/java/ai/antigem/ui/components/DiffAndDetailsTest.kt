@@ -15,6 +15,9 @@ class DiffAndDetailsTest {
         assertTrue(looksLikeUnifiedDiff("+def hello():\n+    return 'hi'\n"))
         assertFalse(looksLikeUnifiedDiff("The file /tmp/a.py has been updated."))
         assertFalse(looksLikeUnifiedDiff("+one\nplain line"))
+        // Antigravity: marked lines without a hunk header
+        assertTrue(looksLikeUnifiedDiff(" class P {\n-    val x = 1\n+    val x = 2\n }"))
+        assertFalse(looksLikeUnifiedDiff(" only\n context"))
         assertFalse(looksLikeUnifiedDiff(""))
         // OpenCode's multi-file diff: a file name line, then hunks
         assertTrue(looksLikeUnifiedDiff("▸ app.py\n@@ -1 +1 @@\n-a\n+b"))
