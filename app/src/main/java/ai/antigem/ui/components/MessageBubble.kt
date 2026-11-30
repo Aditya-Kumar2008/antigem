@@ -1208,8 +1208,9 @@ private fun UserMessageImageItem(
     }
 }
 
+/** Pictures as a grid (one large, two side by side, more in rows of two); also used for a tool card's pictures. */
 @Composable
-private fun UserMessageImagesGrid(
+internal fun UserMessageImagesGrid(
     attachments: List<ai.antigem.domain.model.ChatAttachment>,
     onImageClick: (String) -> Unit
 ) {

@@ -98,7 +98,7 @@ object StepGroups {
                 val t = block.toolCall
                 t.status != "PENDING_APPROVAL" && t.status != "AWAITING_CHOICE" &&
                     t.toolType != ToolType.ASK_CHOICE && t.toolType != ToolType.GENERATE_IMAGE &&
-                    t.toolType != ToolType.SYSTEM_NOTIFICATION && t.name != "system_notice" &&
+                    t.toolType != ToolType.SYSTEM_NOTIFICATION && t.name != "system_notice" && t.images.isEmpty() &&
                     !t.output.startsWith("data:image/") && !(t.output.startsWith("file://") && t.output.matches(IMAGE_FILE))
             }
             else -> false

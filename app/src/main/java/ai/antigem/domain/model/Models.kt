@@ -42,7 +42,11 @@ data class ToolCall(
     val stepIndex: Int? = null,
     val trajectoryId: String? = null,
     val interactionType: String? = null,
-    val questionnaire: ChoiceQuestionnaire? = null
+    val questionnaire: ChoiceQuestionnaire? = null,
+    /** Pictures the tool returned (an image read, a screenshot), drawn under the card's header. */
+    val images: List<ChatAttachment> = emptyList(),
+    /** A file edit that made a new file: the card says "Created file" instead of "Edited file". */
+    val createdFile: Boolean = false
 )
 
 @Serializable

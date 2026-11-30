@@ -2978,6 +2978,85 @@ private fun parseErrorPayloadToBlock(raw: String): MarkdownBlock.AgentError {
     )
 }
 
+private val DETAILS_OPEN_TAG = Regex("^\\s*<details(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+private val DETAILS_TAG = Regex("<(/?)details(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+private val DETAILS_OPEN_ATTR = Regex("(^|\\s)open(\\s|=|$)", RegexOption.IGNORE_CASE)
+private val SUMMARY_BLOCK = Regex("^<summary(?:\\s[^>]*)?>([\\s\\S]*?)</summary>", RegexOption.IGNORE_CASE)
+private val SUMMARY_LINE = Regex("^<summary(?:\\s[^>]*)?>(.*)", RegexOption.IGNORE_CASE)
+private val INLINE_HTML_TAG = Regex("</?[a-zA-Z][^>]*>")
+
+/** [s] with the text inside `inline code` blanked (same length, so positions still match). */
+private fun maskInlineCode(s: String): String {
+    if (s.indexOf('`') < 0) return s
+    val out = StringBuilder(s)
+    var inCode = false
+    for (k in s.indices) {
+        if (s[k] == '`') inCode = !inCode
+        else if (inCode) out.setCharAt(k, ' ')
+    }
+    return out.toString()
+}
+
+/** A `<details>` block read by [parseDetailsAt]: the block, the line after it, and text that followed `</details>`. */
+internal class DetailsParse(val block: MarkdownBlock.Details, val next: Int, val trailing: String)
+
+/**
+ * The `<details>` block opening at [lines][start]. It ends at its own `</details>`: nested blocks are counted (and kept
+ * in the body, which is drawn as markdown again) and tags inside code fences don't count. It is open only when its
+ * tag says `open`. The `<summary>` may share the line with `<details>` or span lines; text after `</details>` on the
+ * same line comes back as [DetailsParse.trailing]. Unclosed (still streaming): the rest of the text is its body.
+ */
+internal fun parseDetailsAt(lines: List<String>, start: Int): DetailsParse {
+    val open = DETAILS_OPEN_TAG.find(lines[start])
+    val defaultOpen = open?.groupValues?.get(1)?.let { DETAILS_OPEN_ATTR.containsMatchIn(it) } == true
+    val inner = mutableListOf<String>()
+    var depth = 1
+    var inFence = false
+    var trailing = ""
+    var i = start
+    var segment = if (open != null) lines[start].substring(open.range.last + 1) else lines[start]
+    while (true) {
+        val fence = segment.trimStart().startsWith("```")
+        if (inFence || fence) {
+            if (fence) inFence = !inFence
+            inner.add(segment)
+        } else {
+            var cut = -1
+            // a tag written as `code` ("use `<details>` for…") is text, not a block
+            for (m in DETAILS_TAG.findAll(maskInlineCode(segment))) {
+                if (m.groupValues[1].isEmpty()) depth++ else depth--
+                if (depth == 0) {
+                    cut = m.range.first
+                    trailing = segment.substring(m.range.last + 1)
+                    break
+                }
+            }
+            if (cut >= 0) {
+                inner.add(segment.substring(0, cut))
+                i++
+                break
+            }
+            inner.add(segment)
+        }
+        i++
+        if (i >= lines.size) break
+        segment = lines[i]
+    }
+    var body = inner.joinToString("\n").trimStart()
+    var summary = L.common.details
+    val block = SUMMARY_BLOCK.find(body)
+    if (block != null) {
+        summary = block.groupValues[1]
+        body = body.substring(block.range.last + 1)
+    } else SUMMARY_LINE.find(body.lineSequence().first())?.let { m ->
+        // an unclosed <summary>: its line is the title
+        summary = m.groupValues[1]
+        body = body.substringAfter('\n', "")
+    }
+    summary = summary.replace(INLINE_HTML_TAG, "").replace(Regex("\\s+"), " ").trim().ifBlank { L.common.details }
+    return DetailsParse(MarkdownBlock.Details(summary = summary, body = body.trim(), defaultOpen = defaultOpen), i, trailing)
+}
+
 fun parseMarkdownBlocks(
     rawText: String,
     toolCalls: List<ai.antigem.domain.model.ToolCall> = emptyList()
@@ -3255,24 +3334,13 @@ fun parseMarkdownBlocks(
             continue
         }
 
-        // 4. <details> and <summary> Collapsible Sections
-        if (line.trimStart().startsWith("<details", ignoreCase = true)) {
-            val isOpen = line.contains("open", ignoreCase = true)
-            var summary = L.common.details
-            val bodyLines = mutableListOf<String>()
-            i++
-
-            while (i < lines.size && !lines[i].trimStart().startsWith("</details>", ignoreCase = true)) {
-                val currLine = lines[i]
-                if (currLine.trimStart().startsWith("<summary>", ignoreCase = true)) {
-                    summary = currLine.replace(Regex("</?summary>", RegexOption.IGNORE_CASE), "").trim()
-                } else {
-                    bodyLines.add(currLine)
-                }
-                i++
-            }
-            result.add(MarkdownBlock.Details(summary = summary, body = bodyLines.joinToString("\n").trim(), defaultOpen = isOpen))
-            i++
+        // 4. <details> and <summary> Collapsible Sections (nested ones stay in the body; see parseDetailsAt)
+        if (DETAILS_OPEN_TAG.containsMatchIn(line)) {
+            val details = parseDetailsAt(lines, i)
+            result.add(details.block)
+            i = details.next
+            // text after </details> on its line is markdown of its own
+            if (details.trailing.isNotBlank()) result.addAll(parseMarkdownBlocks(details.trailing, toolCalls))
             continue
         }
 

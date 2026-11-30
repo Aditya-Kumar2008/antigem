@@ -113,6 +113,8 @@ fun AgentToolCallCard(
     }
     var showFullScreenViewer by remember { mutableStateOf(false) }
     var showFullOutput by remember { mutableStateOf(false) }
+    // a picture the tool returned, opened full screen
+    var toolImagePreview by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(toolCall.output, isImageOutput) {
         if (isImageOutput && toolCall.output.isNotBlank()) {
@@ -156,7 +158,7 @@ fun AgentToolCallCard(
         isSuccess && isReader -> L.components.agentToolCallCard.readPage
         isSuccess && isMath -> L.components.agentToolCallCard.mathEvaluated
         isSuccess && isViewFile -> L.components.agentToolCallCard.readFile
-        isSuccess && isEditFile -> L.components.agentToolCallCard.editedFile
+        isSuccess && isEditFile -> if (toolCall.createdFile) L.components.agentToolCallCard.createdFile else L.components.agentToolCallCard.editedFile
         isSuccess && isListDir -> L.components.agentToolCallCard.listedDirectory
         isSuccess && (isFind || isGrep) -> L.components.agentToolCallCard.searchedCode
         isSuccess && isGenImg -> L.components.agentToolCallCard.generatedImage
@@ -496,6 +498,17 @@ fun AgentToolCallCard(
                 }
             }
 
+        // Pictures the tool returned (an image read, a screenshot): always visible, like a generated image
+        if (toolCall.images.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
+            ) {
+                UserMessageImagesGrid(attachments = toolCall.images, onImageClick = { toolImagePreview = it })
+            }
+        }
+
         // Expanded Terminal / Tool Output
         AnimatedVisibility(
             visible = isExpanded,
@@ -582,6 +595,10 @@ fun AgentToolCallCard(
                             isRunning && isBash -> L.components.agentToolCallCard.runningInTermux
                             isRunning -> L.components.agentToolCallCard.processing
                             isPendingApproval -> L.components.agentToolCallCard.waitingForApproval
+                            // how it ended comes first: a failed or stopped call did not "complete"
+                            isRejected -> L.components.agentToolCallCard.rejectedNoOutput
+                            isTerminated -> L.components.agentToolCallCard.stoppedNoOutput
+                            isFailed -> L.components.agentToolCallCard.failedNoOutput
                             isViewFile -> L.components.agentToolCallCard.fileInspectedByModel
                             isEditFile -> L.components.agentToolCallCard.fileModificationCompleted
                             isListDir -> L.components.agentToolCallCard.directoryContentsScanned
@@ -600,8 +617,20 @@ fun AgentToolCallCard(
                         // a long output shows its start here (laying out all of it would stall the chat); the whole of it
                         // opens in a viewer that only draws the lines on screen
                         val preview = remember(toolCall.output) { toolOutputPreview(toolCall.output) }
+                        // a file edit's diff: added lines green, removed lines red
+                        val diffColors = DiffColors(
+                            addedText = ai.antigem.theme.AppColors.editorAddedText,
+                            addedBg = ai.antigem.theme.AppColors.editorAddedBg,
+                            removedText = ai.antigem.theme.AppColors.editorRemovedText,
+                            removedBg = ai.antigem.theme.AppColors.editorRemovedBg,
+                            hunk = ClaudeTerracotta
+                        )
+                        val isDiff = remember(toolCall.output, isEditFile) { isEditFile && looksLikeUnifiedDiff(toolCall.output) }
+                        val shownOutput = remember(preview.text, isDiff, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
+                            if (isDiff) highlightDiff(preview.text, diffColors) else androidx.compose.ui.text.AnnotatedString(preview.text)
+                        }
                         Text(
-                            text = preview.text,
+                            text = shownOutput,
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
@@ -649,6 +678,14 @@ fun AgentToolCallCard(
             title = toolCall.command,
             output = toolCall.output,
             onDismiss = { showFullOutput = false }
+        )
+    }
+
+    toolImagePreview?.let { url ->
+        FullScreenImageDialog(
+            imageUrl = url,
+            title = toolCall.command,
+            onDismiss = { toolImagePreview = null }
         )
     }
 
