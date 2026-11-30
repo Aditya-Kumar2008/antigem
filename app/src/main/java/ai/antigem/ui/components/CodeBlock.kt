@@ -80,14 +80,19 @@ private val SynPunctuation: Color get() = AppColors.syntaxPunctuation
  */
 fun isPreviewableCode(code: String, language: String): Boolean {
     val lang = language.lowercase().trim()
-    if (lang in listOf("html", "htm", "svg", "xhtml", "web", "webapp", "xml")) return true
-
     val trimmed = code.trim()
-    return trimmed.startsWith("<!DOCTYPE html", ignoreCase = true) ||
+    // a whole page or drawing, or markup with its own script or style: always worth a preview
+    val whole = trimmed.startsWith("<!DOCTYPE html", ignoreCase = true) ||
             trimmed.startsWith("<html", ignoreCase = true) ||
             trimmed.startsWith("<svg", ignoreCase = true) ||
             (trimmed.contains("<script", ignoreCase = true) && trimmed.contains("</script>", ignoreCase = true)) ||
             (trimmed.contains("<style", ignoreCase = true) && trimmed.contains("</style>", ignoreCase = true))
+    if (whole) return true
+    // a short snippet (a tag or two in an explanation) and plain xml (a config, a layout) stay plain code blocks
+    if (lang in listOf("html", "htm", "xhtml", "web", "webapp")) {
+        return trimmed.contains("<body", ignoreCase = true) || trimmed.count { it == '\n' } + 1 >= PREVIEW_MIN_LINES
+    }
+    return false
 }
 
 /**
@@ -775,6 +780,9 @@ fun CodeBlock(
 }
 
 const val CODE_PREVIEW_LINES = 10
+
+/** A tagged html block shorter than this (and without a page's own parts) is a snippet: no Preview tab. */
+const val PREVIEW_MIN_LINES = 8
 
 data class CachedCodeBlock(
     val fullText: AnnotatedString,
