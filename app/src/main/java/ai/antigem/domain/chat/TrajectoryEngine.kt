@@ -63,6 +63,9 @@ class TrajectoryEngine {
         /** Code actions the engine already draws with their own branch (extractToolCallFromStep). */
         private val CODE_ACTION_TOOLS_WITH_CARDS = setOf("write_to_file", "replace_file_content", "multi_replace_file_content")
 
+        /** Cards about a file or folder: they show its path. */
+        private val FILE_TOOL_TYPES = setOf(ToolType.VIEW_FILE, ToolType.EDIT_FILE, ToolType.LIST_DIR, ToolType.GREP_SEARCH, ToolType.FIND)
+
         /** A background task's id as the hub names the sender of its result. */
         private val TASK_ID = Regex("task-\\d+")
 
@@ -1851,8 +1854,23 @@ class TrajectoryEngine {
             interactionType = "permission",
             questionnaire = questionnaire,
             // a generated image is the card's own picture (its output)
-            images = if (toolType == ToolType.GENERATE_IMAGE) emptyList() else toolImages(step, stepIndex)
+            images = if (toolType == ToolType.GENERATE_IMAGE) emptyList() else toolImages(step, stepIndex),
+            filePath = if (toolType in FILE_TOOL_TYPES) stepPath(step, argsMap) else null
         )
+    }
+
+    /** The file or folder a file step worked on, as a plain path ("file://" and %-escapes taken off). */
+    private fun stepPath(step: Step, args: Map<String, String>): String? {
+        val c = step.code_action
+        val raw = listOf(
+            args["AbsolutePath"], args["Path"], args["TargetFile"], args["DirectoryPath"], args["SearchPath"], args["SearchDirectory"],
+            step.view_file?.absolute_path_uri,
+            c?.action_spec?.create_file?.path?.absolute_uri, c?.action_spec?.command?.file_?.absolute_uri, c?.action_result?.edit?.absolute_uri,
+            step.file_change?.absolute_path_uri, step.view_file_outline?.absolute_path_uri, step.view_code_item?.absolute_uri,
+            step.list_directory?.directory_path_uri, step.grep_search?.search_path_uri, step.find?.search_directory
+        ).firstOrNull { !it.isNullOrBlank() } ?: return null
+        val plain = raw.removePrefix("file://")
+        return if ('%' in plain) runCatching { java.net.URLDecoder.decode(plain.replace("+", "%2B"), "UTF-8") }.getOrDefault(plain) else plain
     }
 
     /**
