@@ -92,6 +92,8 @@ class ClaudeTranscript {
         /** Why the model stopped its last message, the API requests it made, the mode its prompt was sent in. */
         var stopReason: String? = null
         val requestIds = LinkedHashSet<String>()
+        /** Each API call's usage, by message id (a message's rows repeat its usage: the last one counts). */
+        val callUsage = LinkedHashMap<String, Pair<ClaudeUsage, String?>>()
         var permissionMode: String? = null
     }
 
@@ -384,6 +386,7 @@ class ClaudeTranscript {
         e.message.usage?.let { u ->
             if (!synthetic) {
                 turn.lastMessageUsage = u
+                turn.callUsage[msgId] = u to (e.requestId ?: turn.callUsage[msgId]?.second)
                 // history: no message_start events, so the cache timer comes from the stored timestamps
                 parseTime(e.timestamp)?.let { recordCache(u, it) }
             }
@@ -680,7 +683,10 @@ class ClaudeTranscript {
         val id = r.tool_use_id ?: return
         val tool = tools[id] ?: return
         // pictures in the result are shown on the card: no "[image]" line for them in the text
-        tool.images = resultImages(r.content, id)
+        tool.images = resultImages(r.content, id).ifEmpty {
+            // a picture the bridge left out of the history: the read file is on this phone, shown from there
+            if (tool.name == "Read") localImage(tool.input?.get("file_path")?.jsonPrimitive?.contentOrNull, id) else emptyList()
+        }
         val text = contentText(r.content, imagePlaceholder = tool.images.isEmpty()).replace(TOOL_USE_ERROR_TAG, "")
         val isError = r.is_error == true
         tool.createdFile = tool.name == "Write" && !isError &&
@@ -837,7 +843,10 @@ class ClaudeTranscript {
             model = turn.model,
             stopReason = turn.stopReason,
             requestIds = turn.requestIds.toList(),
-            permissionMode = turn.permissionMode
+            permissionMode = turn.permissionMode,
+            apiCalls = turn.callUsage.values.takeIf { it.size > 1 }?.map { (u, req) ->
+                ai.antigem.domain.model.ApiCallUsage(u.input_tokens, u.output_tokens, u.cache_read_input_tokens, u.cache_creation_input_tokens, req)
+            }.orEmpty()
         )
         return ChatMessage(
             id = turn.id,
@@ -1004,21 +1013,37 @@ class ClaudeTranscript {
         }
 
         /** A tool result's text; a picture in it is an "[image]" line unless [imagePlaceholder] is false (shown on the card). */
-        /** A tool's permissionDecision as a line: "Allowed · config · classifier", "Denied · user". */
+        /**
+         * A tool's permissionDecision as words: "Allowed by your settings (permission mode)", "Allowed by the auto-mode
+         * check", "You allowed it (once)", "Denied by your settings".
+         */
         fun permissionText(d: JsonObject): String? {
             fun f(k: String) = (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-            val decision = when (f("decision")) {
-                "accept", "allow" -> L.agent.claudeTranscript.permissionAllowed
-                "reject", "deny" -> L.agent.claudeTranscript.permissionDenied
+            val t = L.agent.claudeTranscript
+            val allowed = when (f("decision")) {
+                "accept", "allow" -> true
+                "reject", "deny" -> false
                 null -> return null
-                else -> f("decision")!!
+                else -> return listOfNotNull(f("decision"), f("source")).joinToString(" · ")
             }
-            val source = when (f("source")) {
-                "user_temporary", "user_permanent", "user" -> L.agent.claudeTranscript.permissionByYou
-                else -> f("source")
+            val source = f("source").orEmpty()
+            val reason = f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" }
+            val scope = when (f("grantScope")) {
+                "once" -> t.permOnce
+                "session" -> t.permSession
+                "always", "permanent", "project", "user", "local" -> t.permAlways
+                null -> null
+                else -> "(" + f("grantScope") + ")"
             }
-            return listOfNotNull(decision, source, f("grantScope"), f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" })
-                .joinToString(" · ")
+            val text = when {
+                source.startsWith("user") -> if (allowed) t.permYouAllowed else t.permYouDenied
+                reason == "classifier" -> if (allowed) t.permAllowedClassifier else t.permDeniedClassifier
+                source == "hook" || reason == "hook" -> if (allowed) t.permAllowedHook else t.permDeniedHook
+                reason == "mode" -> if (allowed) t.permAllowedMode else t.permDeniedMode
+                source == "config" || source.isBlank() -> if (allowed) t.permAllowedSettings else t.permDeniedSettings
+                else -> (if (allowed) t.permissionAllowed else t.permissionDenied) + " · " + source
+            }
+            return listOfNotNull(text, scope).joinToString(" ")
         }
 
         /** Two results of one turn added up (a reply the CLI continued on its own after the turn's first result). */
@@ -1040,6 +1065,8 @@ class ClaudeTranscript {
                 when (o["type"]?.jsonPrimitive?.contentOrNull) {
                     "text" -> o["text"]?.jsonPrimitive?.contentOrNull
                     "image" -> if (imagePlaceholder) "[image]" else null
+                    // ToolSearch answers with the tools it loaded
+                    "tool_reference" -> o["tool_name"]?.jsonPrimitive?.contentOrNull?.let { L.agent.claudeTranscript.loadedTool(it) }
                     else -> null
                 }
             }.joinToString("\n")
@@ -1089,15 +1116,78 @@ class ClaudeTranscript {
                     }
                 }
                 "TodoWrite" -> tool.input?.let { return todoChecklist(it) }
-                "Agent", "Task" -> {
-                    // drop the CLI's hand-back preamble so the card shows the subagent's report
-                    if (text.startsWith("[Subagent hand-back]")) {
-                        val body = text.substringAfter("\n\n", text)
-                        return body.trim()
-                    }
-                }
+                "Agent", "Task" -> return agentResultText(text, obj)
+                "WebSearch" -> return webSearchText(text)
             }
             return text
+        }
+
+        private val IMAGE_FILE = Regex(".+\\.(png|jpe?g|webp|gif)$", RegexOption.IGNORE_CASE)
+
+        /** A picture file on this phone as a tool picture (a Read whose picture the history left out). */
+        internal fun localImage(path: String?, toolUseId: String): List<ChatAttachment> {
+            val p = path?.takeIf { it.startsWith("/") && IMAGE_FILE.matches(it) } ?: return emptyList()
+            val ok = runCatching { java.io.File(p).let { it.isFile && it.canRead() && it.length() > 0 } }.getOrDefault(false)
+            if (!ok) return emptyList()
+            return listOf(ChatAttachment(
+                id = "tool_${toolUseId}_local", name = p.substringAfterLast('/'), path = p, isImage = true,
+                localUri = "file://$p",
+                mimeType = when (p.substringAfterLast('.').lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg" }
+            ))
+        }
+
+        private val HANDBACK_NOTE = Regex("(?s)^\\s*This agent's report was delivered to you as a message from.*?(?=\\n\\s*\\n|\\n\\s*\\[Harness note|\\nagentId:|$)")
+        private val HARNESS_NOTE = Regex("(?s)\\[Harness note, not part of the agent's report:.*?]\\s*(?=\\nagentId:|\\n\\s*\\n|$)")
+        private val AGENT_ID_LINE = Regex("(?m)^agentId: .*$")
+        private val USAGE_BLOCK = Regex("(?s)<usage>(.*?)</usage>")
+
+        /**
+         * A subagent's result as the card shows it: its report (the CLI's hand-back notes, its id line and the raw usage
+         * block taken off) and one line of what it used: "20.7k tokens · 2 tool uses · 11.5s".
+         */
+        internal fun agentResultText(text: String, structured: JsonObject?): String {
+            val report = (structured?.get("handbackReport") as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+            var body = if (text.startsWith("[Subagent hand-back]")) text.substringAfter("\n\n", text) else text
+            val usage = USAGE_BLOCK.find(body)?.groupValues?.get(1)
+            body = body.replace(USAGE_BLOCK, "").replace(HANDBACK_NOTE, "").replace(HARNESS_NOTE, "").replace(AGENT_ID_LINE, "")
+                .lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\\n{3,}"), "\n\n").trim()
+            val usageLine = usage?.let { u ->
+                fun num(k: String) = Regex("(?m)^\\s*$k:\\s*(\\d+)").find(u)?.groupValues?.get(1)?.toLongOrNull()
+                listOfNotNull(
+                    (num("subagent_tokens") ?: num("total_tokens"))?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
+                    num("tool_uses")?.let { L.agent.claudeTranscript.agentToolUses(it) },
+                    num("duration_ms")?.let { ms -> if (ms >= 60_000) "${ms / 60_000}m ${(ms % 60_000) / 1000}s" else String.format(java.util.Locale.US, "%.1fs", ms / 1000.0) }
+                ).joinToString(" · ").takeIf { it.isNotBlank() }
+            }
+            return listOfNotNull(report ?: body.takeIf { it.isNotBlank() }, usageLine).joinToString("\n\n").ifBlank { text }
+        }
+
+        private fun compactCount(n: Long): String = when {
+            n >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", n / 1_000_000.0)
+            n >= 1_000 -> String.format(java.util.Locale.US, "%.1fk", n / 1_000.0)
+            else -> n.toString()
+        }
+
+        private val LINKS_LINE = Regex("(?m)^Links: (\\[.*])[ \\t]*$")
+        private val SOURCES_REMINDER = Regex("(?s)\\s*REMINDER: You MUST include the sources above.*$")
+
+        /** WebSearch's result: its links as a list ("• title: url") instead of raw JSON, without the note to the model. */
+        internal fun webSearchText(text: String): String {
+            var out = text.replace(SOURCES_REMINDER, "")
+            LINKS_LINE.find(out)?.let { m ->
+                val links = runCatching { ClaudeJson.parseToJsonElement(m.groupValues[1]) as? JsonArray }.getOrNull()
+                if (links != null) {
+                    val list = links.mapNotNull { el ->
+                        val o = el as? JsonObject ?: return@mapNotNull null
+                        val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val title = o["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        url to title
+                    }.distinctBy { it.first }.joinToString("\n") { (url, title) -> if (title.isBlank()) "• $url" else "• $title: $url" }
+                    out = out.replaceRange(m.range, L.agent.claudeTranscript.searchLinks + "\n" + list)
+                }
+            }
+            return out.trim()
         }
 
         /** A short title for an error of a custom provider ("API Error: 429 …", "Connection refused…"). */

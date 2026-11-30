@@ -31,7 +31,7 @@ class ClaudeP3Test {
         val tools = reply.toolCalls.associateBy { it.id }
         assertEquals("agent-ae76", tools["ag1"]!!.linkedConversationId)
         assertEquals(12_000L, tools["ag1"]!!.durationMs)
-        assertTrue(tools["ag1"]!!.permission!!.contains("classifier"))
+        assertEquals("Allowed by the auto-mode check", tools["ag1"]!!.permission)
         // ToolSearch is no longer hidden
         assertNotNull(tools["ts1"])
         assertNull(tools["ts1"]!!.linkedConversationId)
@@ -75,5 +75,8 @@ class ClaudeP3Test {
         assertTrue(p("""{"decision":"reject","source":"config","reasonCode":"unknown"}""")!!.startsWith("Denied"))
         assertTrue(p("""{"decision":"accept","source":"user_temporary","grantScope":"once"}""")!!.contains("once"))
         assertNull(p("""{"source":"config"}"""))
+        assertEquals("Allowed by your permission mode", p("""{"decision":"accept","source":"config","reasonType":"mode"}"""))
+        assertEquals("Allowed by your settings", p("""{"decision":"accept","source":"config","reasonType":"other"}"""))
+        assertEquals("You allowed it (once)", p("""{"decision":"accept","grantScope":"once","reasonCode":"workingDir","source":"user_temporary"}"""))
     }
 }
