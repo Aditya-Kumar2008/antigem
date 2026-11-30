@@ -43,6 +43,9 @@ class TrajectoryEngine {
 
     companion object {
         const val CLIENT_MSG_TAG_PREFIX = "client_msg:"
+
+        /** A generic tool's result text names a shell command's exit code ("Command exited with code 3."). */
+        private val GENERIC_EXIT_CODE = Regex("Command exited with code (-?\\d+)")
     }
 
     /** Model enum name → display name for the usage pill under a reply (set by the AGY backend from its model list). */
@@ -1111,6 +1114,28 @@ class TrajectoryEngine {
             val code = stepError?.error_code
             val errId = stepError?.error_id ?: ""
 
+            // a tool that failed: keep its card (command, output, exit code) and add the error to it, instead of
+            // replacing the whole card with a generic error notice
+            if (step.type != CortexStepType.CORTEX_STEP_TYPE_ERROR_MESSAGE && isToolStep(step)) {
+                val failed = extractToolCallFromStep(step, stepIndex)
+                if (failed != null) {
+                    val cancelled = shortErr.contains("cancel", ignoreCase = true) ||
+                        userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true)
+                    val errText = listOf(stepError?.user_error_message.orEmpty(), shortErr, fullErr)
+                        .map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")
+                    blocks.add(
+                        TurnBlock.Tool(
+                            stepIndex = stepIndex,
+                            toolCall = failed.copy(
+                                status = if (cancelled) "TERMINATED" else "FAILED",
+                                output = listOf(failed.output, errText).filter { it.isNotBlank() }.joinToString("\n\n")
+                            )
+                        )
+                    )
+                    return
+                }
+            }
+
             val title = when {
                 shortErr.contains("cancel", ignoreCase = true) || userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true) -> L.chat.trajectoryEngine.generationStoppedByUser
                 shortErr.contains("auth", ignoreCase = true) || userMsg.contains("auth", ignoreCase = true) -> L.chat.trajectoryEngine.authenticationRequired
@@ -1140,6 +1165,11 @@ class TrajectoryEngine {
             blocks.add(TurnBlock.Tool(stepIndex = stepIndex, toolCall = toolCall))
         }
     }
+
+    /** A step that ran a tool (as opposed to a planner reply, a message or an error report). */
+    private fun isToolStep(step: Step): Boolean =
+        step.metadata?.tool_call?.name?.isNotBlank() == true || step.generic != null || step.run_command != null ||
+            step.view_file != null || step.code_action != null || step.mcp_tool != null
 
     /**
      * Extracts a domain ToolCall from a typed Step protobuf model without regex.
@@ -1182,8 +1212,8 @@ class TrajectoryEngine {
 
         val toolType = when (rawName) {
             "run_command", "bash", "terminal" -> ToolType.BASH
-            "view_file" -> ToolType.VIEW_FILE
-            "write_to_file", "replace_file_content", "multi_replace_file_content", "edit_file", "code_action", "codeaction" -> ToolType.EDIT_FILE
+            "view_file", "read_file" -> ToolType.VIEW_FILE
+            "write_file", "write_to_file", "replace_file_content", "multi_replace_file_content", "edit_file", "code_action", "codeaction" -> ToolType.EDIT_FILE
             "list_dir", "list_directory" -> ToolType.LIST_DIR
             "grep_search" -> ToolType.GREP_SEARCH
             "find", "find_by_name" -> ToolType.FIND
@@ -1440,7 +1470,10 @@ class TrajectoryEngine {
                 command = meta?.tool_action?.takeIf { it.isNotBlank() }
                     ?: meta?.tool_summary?.takeIf { it.isNotBlank() }
                     ?: rawName
-                output = fullOutputUri?.let { "[Output at $it]" } ?: ""
+                // the tool's own text result ("Command exited with code N.", file contents, a reply…)
+                output = step.generic?.result?.result?.takeIf { it.isNotBlank() }
+                    ?: fullOutputUri?.let { "[Output at $it]" } ?: ""
+                exitCode = GENERIC_EXIT_CODE.find(output.take(300))?.groupValues?.get(1)?.toIntOrNull()
             }
         }
 
@@ -1465,6 +1498,16 @@ class TrajectoryEngine {
                     step.requested_interaction != null -> "REJECTED"
                     else -> "TERMINATED"
                 }
+            }
+            CortexStepStatus.CORTEX_STEP_STATUS_INVALID -> {
+                // the agent made a call the hub could not run (bad tool or arguments)
+                userRespondedStepIndices.remove(stepIndex)
+                "FAILED"
+            }
+            CortexStepStatus.CORTEX_STEP_STATUS_INTERRUPTED,
+            CortexStepStatus.CORTEX_STEP_STATUS_CLEARED -> {
+                userRespondedStepIndices.remove(stepIndex)
+                "TERMINATED"
             }
             CortexStepStatus.CORTEX_STEP_STATUS_WAITING -> {
                 if (toolType == ToolType.ASK_CHOICE) {
