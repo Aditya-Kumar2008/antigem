@@ -956,7 +956,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
             createdFile = created,
             // a subagent call (and a subagent's result notice) opens the child chat
             linkedConversationId = p.linkedSession
-                ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS }
+                ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS },
+            filePath = toolPath(p.toolName, p.toolInput)
         )
     }
 
@@ -1190,6 +1191,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
             "generate_image" -> ToolType.GENERATE_IMAGE
             SYSTEM_TOOL -> ToolType.SYSTEM_NOTIFICATION
             else -> if (name.contains("_") && !name.startsWith("todo")) ToolType.MCP else ToolType.UNKNOWN
+        }
+
+        /** The file or folder a file tool worked on (a read, an edit, the folder a search or listing ran in). */
+        internal fun toolPath(name: String, input: JsonObject): String? {
+            fun s(vararg keys: String) = keys.firstNotNullOfOrNull { input.str(it)?.takeIf { v -> v.isNotBlank() } }
+            return when (name.lowercase()) {
+                "read", "view", "edit", "write", "patch", "multiedit" -> s("filePath", "path", "file_path")
+                "glob", "find", "grep", "search", "list", "ls" -> s("path")
+                else -> null
+            }
         }
 
         fun describeTool(name: String, input: JsonObject): String {
