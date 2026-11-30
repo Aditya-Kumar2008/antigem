@@ -190,8 +190,13 @@ fun ChatInputBar(
     offlineMessage: String = L.components.chatInputBar.serverIsOfflineStartTheServer,
     /** The agent cannot read audio (Claude): the mic records and transcribes to text instead of attaching a file. */
     voiceNotesAsText: Boolean = false,
-    /** The agent has no voice input (OpenCode): no dictation or voice-note buttons; Send stays in their place. */
+    /** The agent has no voice input: no dictation or voice-note buttons; Send stays in their place. */
     voiceEnabled: Boolean = true,
+    /**
+     * The agent's model takes audio (Antigravity): the mic records a voice note it hears. Off: only dictation (the
+     * speech becomes text in the box), and an inactive Send where the mic was.
+     */
+    voiceNotesEnabled: Boolean = true,
     focusRequester: FocusRequester = remember { FocusRequester() },
     /** Messages sent while the agent was working, waiting to be delivered (card above the box). */
     queuedMessages: List<ai.antigem.domain.model.QueuedMessage> = emptyList(),
@@ -1409,8 +1414,8 @@ fun ChatInputBar(
                                     )
                                 }
                             }
-                        } else if (!voiceEnabled) {
-                            // no voice input for this agent: an inactive Send until something is typed
+                        } else if (!voiceEnabled || !voiceNotesEnabled) {
+                            // no voice notes for this agent: an inactive Send until something is typed
                             Surface(
                                 onClick = {},
                                 enabled = false,

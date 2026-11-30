@@ -84,6 +84,11 @@ private val AGENT_OPTIONS get() = listOf(
         AgentKind.CODEX,
         L.common.codex,
         L.agents.setupUi.openaisCodexCliOnThisDevice
+    ),
+    AgentOption(
+        AgentKind.LOCAL,
+        L.common.onDevice,
+        L.agents.setupUi.chatWithAModelThatRuns
     )
 )
 

@@ -290,6 +290,7 @@ object Troubleshoot {
         AgentKind.CLAUDE -> L.common.claudeCode
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.CODEX -> L.common.codex
+        AgentKind.LOCAL -> "On-device"
     }
 
     // ---- network --------------------------------------------------------------------------------------------------
@@ -690,6 +691,8 @@ object Troubleshoot {
                 AgentKind.CLAUDE -> Kind.CLAUDE
                 AgentKind.OPENCODE -> Kind.OPENCODE
                 AgentKind.CODEX -> Kind.CODEX
+                // (not a server agent: never in the list above)
+                AgentKind.LOCAL -> Kind.AGY
             }
             Section(kindOf, agentName(kind), rows, if (logLines.isNotEmpty()) listOf(Lines(T.recentOutput, maskLines(logLines, 60))) else emptyList())
         }

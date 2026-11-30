@@ -117,3 +117,8 @@
     public static **[] values();
     <fields>;
 }
+
+# On-device models (LiteRT-LM): its native library calls back into these classes by name (message callbacks, tools)
+# and the AAR ships no keep rules.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**

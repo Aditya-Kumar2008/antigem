@@ -123,6 +123,8 @@ object MemorySync {
                 AgentKind.CLAUDE -> vm.loadClaudeMessages(c.id)
                 AgentKind.OPENCODE -> vm.loadOpenCodeMessages(c.id)
                 AgentKind.CODEX -> vm.loadCodexMessages(c.id)
+                // on-device chats stay on the phone: never copied to the agents' shared history
+                AgentKind.LOCAL -> emptyList()
                 AgentKind.AGY -> {
                     val steps = hub.getCascadeTrajectorySteps(c.id).getOrNull().orEmpty()
                     ai.antigem.domain.chat.TrajectoryEngine().ingestStepsDirect(steps, c.id)

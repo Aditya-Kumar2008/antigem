@@ -890,6 +890,7 @@ fun ChatHistoryDrawer(
                                 ai.antigem.domain.model.AgentKind.CLAUDE -> L.common.claude
                                 ai.antigem.domain.model.AgentKind.OPENCODE -> L.drawer.chatHistoryDrawer.opencode
                                 ai.antigem.domain.model.AgentKind.CODEX -> L.common.codex
+                                ai.antigem.domain.model.AgentKind.LOCAL -> L.common.onDevice
                             }
                             add(agent to label)
                         }
@@ -1658,6 +1659,7 @@ private fun ChatHistoryItemRow(
                 val isClaudeChat = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
                 val isOpenCodeChat = conv.agent == ai.antigem.domain.model.AgentKind.OPENCODE
                 val isCodexChat = conv.agent == ai.antigem.domain.model.AgentKind.CODEX
+                val isLocalChat = conv.agent == ai.antigem.domain.model.AgentKind.LOCAL
                 if (isJarvis) {
                     ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
                 } else Icon(
@@ -1669,6 +1671,7 @@ private fun ChatHistoryItemRow(
                         isClaudeChat -> ai.antigem.ui.components.ClaudeAccent.copy(alpha = if (isSelected) 1f else 0.85f)
                         isOpenCodeChat -> ai.antigem.ui.components.OpenCodeAccent.copy(alpha = if (isSelected) 1f else 0.85f)
                         isCodexChat -> ai.antigem.ui.components.CodexAccent.copy(alpha = if (isSelected) 1f else 0.85f)
+                        isLocalChat -> ai.antigem.ui.components.LocalAccent.copy(alpha = if (isSelected) 1f else 0.85f)
                         isSelected -> ClaudeTerracotta
                         else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     },

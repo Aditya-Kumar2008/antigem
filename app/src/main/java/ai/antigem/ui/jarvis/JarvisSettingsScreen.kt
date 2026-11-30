@@ -153,6 +153,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
         AgentKind.AGY -> L.common.antigravity
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.CODEX -> L.common.codex
+        AgentKind.LOCAL -> L.common.onDevice
         null -> L.jarvis.settings.theAgent
     }
 

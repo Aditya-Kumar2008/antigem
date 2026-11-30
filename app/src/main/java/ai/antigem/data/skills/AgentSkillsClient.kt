@@ -107,6 +107,8 @@ object AgentSkillsClient {
         AgentKind.CODEX -> "codex"
         AgentKind.AGY -> "agy"
         AgentKind.OPENCODE -> "opencode"
+        // (has no skills; never asked)
+        AgentKind.LOCAL -> "local"
     }
 
     private fun url(path: String) = AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/agent-skills" + path

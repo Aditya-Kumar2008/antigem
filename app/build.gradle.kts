@@ -264,6 +264,11 @@ android {
         // (Big5, EUC-JP, GBK…, 1.1 MB) that regex matching never uses; its Unicode tables (tables/CR_*) stay
         excludes += "tables/Transcoder_*"
       }
+      jniLibs {
+        // On-device models: LiteRT-LM's native library (22 MB) is not in the APK. The bridge downloads it from Google's
+        // Maven when the user turns the feature on, and LocalLlmEngine loads it with System.load (pkg/localllm)
+        excludes += "**/liblitertlm_jni.so"
+      }
     }
 
     testOptions {
@@ -327,6 +332,11 @@ dependencies {
 
   // Pure Java/Kotlin SSH Client (Persistent Termux SSH connection pool)
   implementation("com.github.mwiede:jsch:0.2.20")
+
+  // On-device models (Google AI Edge LiteRT-LM, the engine of AI Edge Gallery): only its Kotlin API is packaged, the
+  // native library is downloaded at runtime (see packaging.jniLibs). Same version as RuntimeVersion in the bridge's
+  // pkg/localllm: change both together.
+  implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.1")
   implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 
   // HTML Parser & Web Content Scraper (Free Web Search & Webpage Reader)

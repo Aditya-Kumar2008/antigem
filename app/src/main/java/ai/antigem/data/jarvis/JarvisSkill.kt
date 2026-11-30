@@ -404,10 +404,13 @@ description: Use when a message comes from the AntiGem Jarvis voice mode (hands-
         AgentKind.AGY -> "~/.gemini/antigravity/skills/$SKILL_NAME"
         AgentKind.OPENCODE -> "~/.config/opencode/skills/$SKILL_NAME"
         AgentKind.CODEX -> "~/.codex/skills/$SKILL_NAME"
+        // (the on-device chat has no skills; Jarvis never drives it)
+        AgentKind.LOCAL -> ""
     }
 
     /** Writes the skill file for [agent]. Returns the path on success. */
     suspend fun install(agent: AgentKind): Result<String> {
+        if (agent == AgentKind.LOCAL) return Result.failure(IllegalArgumentException("The on-device chat has no skills"))
         val dir = skillDir(agent)
         val file = "$dir/SKILL.md"
         return runCatching {
