@@ -884,7 +884,8 @@ class ClaudeTranscript {
             images = images,
             createdFile = createdFile,
             linkedConversationId = linkedConversationId,
-            permission = permission
+            permission = permission,
+            filePath = toolPath(name, obj)
         )
     }
 
@@ -936,6 +937,17 @@ class ClaudeTranscript {
             if (input == null || name in SHOWN_INPUT_TOOLS) return input
             if (input.keys.all { it in DESCRIBED_KEYS }) return input
             return JsonObject(input.filterKeys { it in DESCRIBED_KEYS })
+        }
+
+        /** The file or folder a file tool worked on (a read, an edit, the folder a search ran in). */
+        internal fun toolPath(name: String, input: JsonObject): String? {
+            fun s(k: String) = (input[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            return when (name) {
+                "Read", "Write", "Edit", "MultiEdit" -> s("file_path")
+                "NotebookEdit" -> s("notebook_path")
+                "Glob", "Grep", "LS" -> s("path")
+                else -> null
+            }
         }
 
         fun toolTypeFor(name: String): ToolType = when {
