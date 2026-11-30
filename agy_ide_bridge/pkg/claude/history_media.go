@@ -17,7 +17,8 @@ import (
 //
 //   - an image or document in a prompt is saved once under the chat's attachments folder and its source becomes
 //     {"type":"path","media_type":…,"path":…}: the app shows it through /attachments/raw like any attachment;
-//   - an image inside a tool result becomes {"type":"omitted","media_type":…} (the app shows those as "[image]");
+//   - an image inside a tool result (an image Read, a screenshot) is saved the same way, so the tool's card can show
+//     it; one that can't be saved becomes {"type":"omitted","media_type":…} (the app shows those as "[image]");
 //   - inline data in toolUseResult (an image Read's file.base64, base64 blocks of MCP results) is dropped (the app
 //     never reads it).
 //
@@ -53,7 +54,13 @@ func (m *Manager) historyWithMediaRefs(sessionID string, raw []byte) []byte {
 				case "tool_result":
 					if inner, ok := block["content"].([]interface{}); ok {
 						for _, ic := range inner {
-							if ib, ok := ic.(map[string]interface{}); ok && dropBase64Source(ib) {
+							ib, ok := ic.(map[string]interface{})
+							if !ok {
+								continue
+							}
+							if isUser && ib["type"] == "image" && m.saveInlineMedia(sessionID, ib) {
+								changed = true
+							} else if dropBase64Source(ib) {
 								changed = true
 							}
 						}
@@ -119,7 +126,8 @@ func scrubBase64(v interface{}) bool {
 	return changed
 }
 
-// saveInlineMedia saves a prompt's inline image or document as a file of the chat and points its source at it.
+// saveInlineMedia saves a prompt's (or a tool result's) inline image or document as a file of the chat and points its
+// source at it.
 func (m *Manager) saveInlineMedia(sessionID string, block map[string]interface{}) bool {
 	src, ok := block["source"].(map[string]interface{})
 	if !ok || src["type"] != "base64" {
