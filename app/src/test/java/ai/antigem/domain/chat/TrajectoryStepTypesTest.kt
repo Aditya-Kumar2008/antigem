@@ -97,6 +97,18 @@ class TrajectoryStepTypesTest {
     }
 
     @Test
+    fun aReadFileImageIsNamedAndResultsLoseTheirTimingLines() {
+        val calls = run(
+            """{"type":"CORTEX_STEP_TYPE_VIEW_FILE","status":"$done","metadata":{"tool_call":{"name":"read_file"}},"view_file":{"absolute_path_uri":"file:///sdcard/DCIM/Screenshots/shot.jpg","content":"Created At: 2026-11-30T17:07:32+08:00\nCompleted At: 2026-11-30T17:07:32+08:00\n"}}""",
+            """{"type":"CORTEX_STEP_TYPE_GENERIC","status":"$done","metadata":{"tool_call":{"name":"curl_check"}},"generic":{"result":{"result":"Created At: 2026-11-30T17:08:42+08:00\nCompleted At: 2026-11-30T17:08:43+08:00\nCommand exited with code 0.\n\nCommand output:\n200"}}}"""
+        )
+        assertEquals("shot.jpg", calls[0].command)
+        assertEquals("", calls[0].output)
+        assertTrue(calls[1].output.startsWith("Command exited with code 0."))
+        assertEquals(0, calls[1].exitCode)
+    }
+
+    @Test
     fun systemMessagesNamedAfterTheirSender() {
         val calls = run(
             """{"type":"CORTEX_STEP_TYPE_SYSTEM_MESSAGE","status":"$done","system_message":{"message":"All tests passed.","agent_message":{"sender":"task-3"}}}""",

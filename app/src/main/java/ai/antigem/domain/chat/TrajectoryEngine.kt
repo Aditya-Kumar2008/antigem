@@ -54,6 +54,9 @@ class TrajectoryEngine {
         /** The header the hub puts before an agent message: "[Message] timestamp=… sender=…". */
         private val MESSAGE_HEADER = Regex("^\\[Message\\][^\\n]*\\n?")
 
+        /** The lines a hub result starts with: "Created At: …", "Completed At: …" (and the blank line after). */
+        private val TIMING_HEADER = Regex("^(?:(?:Created|Completed) At: [^\\n]*\\n)+\\n?")
+
         /** "Path" in a tool call's JSON arguments. */
         private val ARG_PATH = Regex("\"Path\"\\s*:\\s*\"([^\"]+)\"")
 
@@ -1463,7 +1466,8 @@ class TrajectoryEngine {
         var exitCode: Int? = null
         var questionnaire: ChoiceQuestionnaire? = null
 
-        when (rawName) {
+        // the CLI's read_file of a whole file or an image comes as a view_file step: drawn like one (file name, lines)
+        when (if (rawName == "read_file" && viewF != null) "view_file" else rawName) {
             "run_command", "bash", "terminal" -> {
                 val cmd = runCmd?.command_line?.takeIf { it.isNotBlank() }
                     ?: runCmd?.proposed_command_line?.takeIf { it.isNotBlank() }
@@ -1706,6 +1710,9 @@ class TrajectoryEngine {
         if (command.isBlank()) {
             command = meta?.tool_action?.ifBlank { meta.tool_summary.ifBlank { rawName } } ?: rawName
         }
+
+        // the hub starts a result with when it was made ("Created At: … / Completed At: …"): the card shows the time
+        output = output.replace(TIMING_HEADER, "")
 
         // a call the hub could not run (unknown tool, arguments that are not valid JSON): say so instead of "no output"
         if (output.isBlank() && step.status == CortexStepStatus.CORTEX_STEP_STATUS_INVALID) {
