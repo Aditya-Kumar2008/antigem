@@ -1,0 +1,110 @@
+package ai.antigem.data.agent.claude
+
+import ai.antigem.domain.model.MessageRole
+import ai.antigem.domain.model.ToolCall
+import ai.antigem.domain.model.ToolType
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Claude Code tool cards show real exit codes and names, and harness rows never become the user's bubbles. */
+class ClaudeTranscriptExposureTest {
+
+    private fun history(vararg lines: String): ClaudeTranscript =
+        ClaudeTranscript().apply {
+            reset("11111111-2222-3333-4444-555555555555")
+            lines.forEach { applyHistory(Json.parseToJsonElement(it).jsonObject) }
+            finishHistory()
+        }
+
+    private fun tools(t: ClaudeTranscript): Map<String, ToolCall> =
+        t.toChatMessages().flatMap { it.toolCalls }.associateBy { it.id }
+
+    private val prompt = """{"type":"user","uuid":"u1","message":{"role":"user","content":[{"type":"text","text":"go"}]}}"""
+
+    private fun assistant(uuid: String, vararg toolUses: String) =
+        """{"type":"assistant","uuid":"$uuid","message":{"id":"m_$uuid","role":"assistant","model":"claude-opus-5-5","content":[${toolUses.joinToString(",")}]}}"""
+
+    private fun toolUse(id: String, name: String, input: String = "{}") =
+        """{"type":"tool_use","id":"$id","name":"$name","input":$input}"""
+
+    private fun result(uuid: String, id: String, content: String, isError: Boolean) =
+        """{"type":"user","uuid":"$uuid","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"$id","content":${JsonPrimitive(content)},"is_error":$isError}]}}"""
+
+    @Test
+    fun bashShowsItsRealExitCodeAndOtherToolsNone() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Bash", """{"command":"exit 3"}"""), toolUse("t2", "Read", """{"file_path":"/tmp/a"}"""), toolUse("t3", "Bash", """{"command":"true"}""")),
+            result("r1", "t1", "Exit code 3\nboom", true),
+            result("r2", "t2", "1\tline", false),
+            result("r3", "t3", "", false)
+        )
+        val tools = tools(t)
+        assertEquals(3, tools["t1"]!!.exitCode)
+        assertEquals("FAILED", tools["t1"]!!.status)
+        assertNull(tools["t2"]!!.exitCode)
+        assertEquals(0, tools["t3"]!!.exitCode)
+    }
+
+    @Test
+    fun toolUseErrorTagsAreStripped() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Edit", """{"file_path":"/tmp/a","old_string":"x","new_string":"y"}""")),
+            result("r1", "t1", "<tool_use_error>String to replace not found in file.</tool_use_error>", true)
+        )
+        val out = tools(t)["t1"]!!.output
+        assertFalse(out.contains("tool_use_error"))
+        assertTrue(out.contains("String to replace not found"))
+    }
+
+    @Test
+    fun taskNotificationAndAgentMessageBecomeSystemCards() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Bash", """{"command":"true"}""")),
+            result("r1", "t1", "", false),
+            """{"type":"user","uuid":"n1","message":{"role":"user","content":"<task-notification>\n<task-id>abc</task-id>\n<status>completed</status>\n<summary>Monitor event: \"x\"</summary>\n</task-notification>"}}""",
+            """{"type":"user","uuid":"n2","message":{"role":"user","content":"<agent-message from=\"ae76\">\n[Subagent hand-back] The report follows:\n  15 lines\n</agent-message>"}}"""
+        )
+        val msgs = t.toChatMessages()
+        assertEquals(1, msgs.count { it.role == MessageRole.USER })
+        val system = msgs.flatMap { it.toolCalls }.filter { it.toolType == ToolType.SYSTEM_NOTIFICATION }
+        assertEquals(2, system.size)
+        assertTrue(system[0].command.contains("Monitor event"))
+        assertTrue(system[0].command.contains("completed"))
+        assertTrue(system[1].command.contains("ae76"))
+        assertEquals("15 lines", system[1].output)
+    }
+
+    @Test
+    fun liveSyntheticSkillTextGoesUnderTheSkillCard() {
+        val t = ClaudeTranscript().apply { reset("11111111-2222-3333-4444-555555555555") }
+        listOf(
+            """{"type":"user","session_id":"s","uuid":"lu1","isReplay":true,"message":{"role":"user","content":[{"type":"text","text":"load a skill"}]}}""",
+            """{"type":"assistant","session_id":"s","uuid":"la1","message":{"id":"lm1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"tool_use","id":"s1","name":"Skill","input":{"skill":"keybindings-help"}}]}}""",
+            """{"type":"user","session_id":"s","uuid":"lu2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"s1","content":"Launching skill: keybindings-help"}]}}""",
+            """{"type":"user","session_id":"s","uuid":"lu3","isSynthetic":true,"message":{"role":"user","content":[{"type":"text","text":"# Keybindings Skill"}]}}""",
+            """{"type":"user","session_id":"s","uuid":"lu4","isSynthetic":true,"message":{"role":"user","content":[{"type":"text","text":"[Image: original 10x10, displayed at 10x10.]"}]}}"""
+        ).forEach { t.applyLive(Json.parseToJsonElement(it).jsonObject) }
+        val msgs = t.toChatMessages()
+        assertEquals(1, msgs.count { it.role == MessageRole.USER })
+        val skill = msgs.flatMap { it.toolCalls }.single { it.name == "Skill" }
+        assertTrue(skill.output.contains("# Keybindings Skill"))
+        assertFalse(msgs.any { it.content.contains("[Image: original") })
+    }
+
+    @Test
+    fun unmappedToolsStayUnknownSoTheCardShowsTheirName() {
+        assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("Agent"))
+        assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("CronCreate"))
+        assertEquals(ToolType.SYSTEM_NOTIFICATION, ClaudeTranscript.toolTypeFor(ClaudeTranscript.SYSTEM_TOOL))
+        assertEquals(ToolType.BASH, ClaudeTranscript.toolTypeFor("Bash"))
+    }
+}

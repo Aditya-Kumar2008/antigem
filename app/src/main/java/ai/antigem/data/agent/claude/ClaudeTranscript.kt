@@ -424,10 +424,15 @@ class ClaudeTranscript {
             e.uuid?.let { lastEventUuid = it }
             return
         }
-        if (e.isMeta) return
-
         val texts = blocks.filter { it.type == "text" }.mapNotNull { it.text }
         val joined = texts.joinToString("\n").trim()
+        // background task results and subagent reports are delivered as user rows: show them as system cards,
+        // not as the user's own bubble (and don't split the reply around them)
+        if (joined.startsWith("<task-notification>") || joined.startsWith("<agent-message ")) {
+            addSystemCard(joined)
+            e.uuid?.let { lastEventUuid = it }
+            return
+        }
         if (joined.startsWith("[Request interrupted by user")) {
             addNotice(L.agent.claudeTranscript.interruptedByUser)
             endTurn()
@@ -440,6 +445,13 @@ class ClaudeTranscript {
             return
         }
         if (joined.startsWith("<local-command-caveat>")) return
+        // rows the CLI writes itself: history marks them isMeta, the live stream isSynthetic (a loaded skill's
+        // instructions, image size notes). They are never a prompt of the user.
+        if (e.isMeta || (e.isSynthetic && !e.isReplay)) {
+            attachMetaText(joined)
+            e.uuid?.let { lastEventUuid = it }
+            return
+        }
 
         val uuid = e.uuid ?: "u_${turns.size}"
         // files sent by path are listed in an <attached-files> block: show them as attachments, not text
@@ -608,7 +620,7 @@ class ClaudeTranscript {
     private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?) {
         val id = r.tool_use_id ?: return
         val tool = tools[id] ?: return
-        val text = contentText(r.content)
+        val text = contentText(r.content).replace(TOOL_USE_ERROR_TAG, "")
         val isError = r.is_error == true
         tool.output = toolOutput(tool, text, structured)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
@@ -621,7 +633,12 @@ class ClaudeTranscript {
                 text.contains("doesn't want to proceed", ignoreCase = true) -> "REJECTED"
             else -> "FAILED"
         }
-        tool.exitCode = if (isError) 1 else 0
+        tool.exitCode = when {
+            // only a shell command has an exit code; other tools get no badge
+            tool.name != "Bash" || tool.status == "REJECTED" -> null
+            !isError -> 0
+            else -> BASH_EXIT_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        }
         tool.durationMs = System.currentTimeMillis() - tool.startedAt
         pending.remove(id)
         touch(tool.turn)
@@ -630,6 +647,29 @@ class ClaudeTranscript {
     private fun addNotice(text: String) {
         val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
         turn.parts.add(Part.Text(StringBuilder("_${text}_")))
+        touch(turn)
+    }
+
+    /** A `<task-notification>` or `<agent-message>` row as a system card in the current (or last) reply. */
+    private fun addSystemCard(raw: String) {
+        val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
+        val (title, body) = systemCardText(raw)
+        val id = "sys_${turn.parts.size}_${stepCounter}"
+        val tool = ToolState(id, SYSTEM_TOOL, JsonObject(mapOf("description" to JsonPrimitive(title))), stepCounter++, turn)
+        tool.status = "SUCCESS"
+        tool.output = body
+        tools[id] = tool
+        turn.parts.add(Part.Tool(id))
+        touch(turn)
+    }
+
+    /** A CLI-written row: a skill's instructions go under the Skill card that loaded them; the rest is dropped. */
+    private fun attachMetaText(text: String) {
+        if (text.isBlank() || text.startsWith("[Image: original")) return
+        val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: return
+        val skill = turn.parts.asReversed().firstNotNullOfOrNull { p -> (p as? Part.Tool)?.let { tools[it.toolUseId] } }
+            ?.takeIf { it.name == "Skill" } ?: return
+        skill.output = listOf(skill.output, text).filter { it.isNotBlank() }.joinToString("\n\n")
         touch(turn)
     }
 
@@ -758,6 +798,28 @@ class ClaudeTranscript {
         /** A Claude Code subagent's transcript id ("agent-<agentId>", listed by the bridge): read-only. */
         fun isSubagentId(id: String?): Boolean = id?.startsWith("agent-") == true
 
+        /** The name of the cards made from task notifications and subagent reports (see addSystemCard). */
+        const val SYSTEM_TOOL = "system_notice"
+        private val TOOL_USE_ERROR_TAG = Regex("</?tool_use_error>")
+        private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
+        private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
+
+        /** Title and body of a system card: a notification's summary and fields, or a subagent's report. */
+        fun systemCardText(raw: String): Pair<String, String> {
+            val agent = Regex("<agent-message from=\"([^\"]+)\">(.*?)(?:</agent-message>|\\z)", RegexOption.DOT_MATCHES_ALL).find(raw)
+            if (agent != null) {
+                val report = agent.groupValues[2].substringAfter("The report follows:", agent.groupValues[2])
+                    .lines().joinToString("\n") { it.removePrefix("  ") }.trim()
+                return L.agent.claudeTranscript.subagentReport(agent.groupValues[1]) to report
+            }
+            val fields = XML_FIELD.findAll(raw.removePrefix("<task-notification>").substringBeforeLast("</task-notification>"))
+                .associate { it.groupValues[1] to it.groupValues[2].trim() }
+            val title = listOfNotNull(fields["summary"] ?: L.agent.claudeTranscript.taskNotification, fields["status"])
+                .joinToString(" · ")
+            val body = fields.entries.filter { it.key != "summary" }.joinToString("\n") { "${it.key}: ${it.value}" }
+            return title to body.ifBlank { raw }
+        }
+
         /** Internal tools that are not interesting to show as cards. */
         private val HIDDEN_TOOLS = setOf("ToolSearch")
 
@@ -784,6 +846,7 @@ class ClaudeTranscript {
             name == "WebSearch" -> ToolType.SEARCH_WEB
             name == "WebFetch" -> ToolType.READ_URL
             name == "AskUserQuestion" -> ToolType.ASK_CHOICE
+            name == SYSTEM_TOOL -> ToolType.SYSTEM_NOTIFICATION
             name.startsWith("mcp__") -> ToolType.MCP
             else -> ToolType.UNKNOWN
         }
@@ -807,6 +870,7 @@ class ClaudeTranscript {
                     L.agent.claudeTranscript.todoListDoneTodoscountDone(done, todos.size)
                 }
                 "ExitPlanMode" -> L.agent.claudeTranscript.planReadyForReview
+                SYSTEM_TOOL -> str("description")
                 "AskUserQuestion" -> (input["questions"] as? JsonArray)?.firstOrNull()?.jsonObject
                     ?.get("question")?.jsonPrimitive?.contentOrNull ?: L.agent.claudeTranscript.question
                 else -> if (name.startsWith("mcp__")) name.removePrefix("mcp__").replace("__", " · ") else name
