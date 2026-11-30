@@ -1155,7 +1155,13 @@ fun ChatScreen(
     }
     // the step pills the user opened (Settings → Appearance → Group Agent Steps): only for this visit of this chat,
     // so another chat (or coming back) starts with every pill closed
-    val openStepGroups = remember(currentConv?.id) { mutableStateMapOf<String, Boolean>() }
+    // (back from a chat opened from this one, the pills that were open are open again: see ChatViewStash)
+    val openStepGroups = remember(currentConv?.id) {
+        mutableStateMapOf<String, Boolean>().apply {
+            ai.antigem.ui.components.ChatViewStash.takeGroups(currentConv?.id)?.forEach { put(it, true) }
+        }
+    }
+    val linkOpenGroups by rememberUpdatedState(openStepGroups)
     val expandedStepGroups = openStepGroups.keys.toSet()
     val convKey = currentConv?.id ?: "empty"
 
@@ -1551,6 +1557,7 @@ fun ChatScreen(
                 if (linkRows.isNotEmpty()) {
                     ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
                 }
+                ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
                 conversationBackStack.add(currentId)
             }
             viewModel.selectConversation(targetId)
@@ -1646,6 +1653,7 @@ fun ChatScreen(
                         if (linkRows.isNotEmpty()) {
                             ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
                         }
+                        ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
                         conversationBackStack.add(currentId)
                     }
                     viewModel.selectConversation(target.id)
@@ -1668,6 +1676,7 @@ fun ChatScreen(
                             if (linkRows.isNotEmpty()) {
                                 ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
                             }
+                            ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
                             conversationBackStack.add(currentId)
                         }
                         viewModel.selectConversation(cleanId, kind)
