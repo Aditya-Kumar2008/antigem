@@ -108,6 +108,10 @@ class ClaudeTranscript {
         var exitCode: Int? = null
         var startedAt = System.currentTimeMillis()
         var durationMs: Long? = null
+        /** Pictures in the tool's result (an image Read, an MCP screenshot). */
+        var images: List<ChatAttachment> = emptyList()
+        /** A Write that made a new file (its result says type "create"). */
+        var createdFile = false
     }
 
     var conversationId: String = ""
@@ -620,8 +624,12 @@ class ClaudeTranscript {
     private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?) {
         val id = r.tool_use_id ?: return
         val tool = tools[id] ?: return
-        val text = contentText(r.content).replace(TOOL_USE_ERROR_TAG, "")
+        // pictures in the result are shown on the card: no "[image]" line for them in the text
+        tool.images = resultImages(r.content, id)
+        val text = contentText(r.content, imagePlaceholder = tool.images.isEmpty()).replace(TOOL_USE_ERROR_TAG, "")
         val isError = r.is_error == true
+        tool.createdFile = tool.name == "Write" && !isError &&
+            ((structured as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull == "create"
         tool.output = toolOutput(tool, text, structured)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
         // new text are not kept for the rest of the chat)
@@ -794,7 +802,9 @@ class ClaudeTranscript {
             durationMs = durationMs,
             stepIndex = stepIndex,
             interactionType = "claude",
-            questionnaire = if (name == "AskUserQuestion") questionnaireFrom(obj) else null
+            questionnaire = if (name == "AskUserQuestion") questionnaireFrom(obj) else null,
+            images = images,
+            createdFile = createdFile
         )
     }
 
@@ -915,18 +925,34 @@ class ClaudeTranscript {
             return ChoiceQuestionnaire(title = header ?: L.agent.claudeTranscript.claudeHasAQuestion, questions = questions)
         }
 
-        fun contentText(content: JsonElement?): String = when (content) {
+        /** A tool result's text; a picture in it is an "[image]" line unless [imagePlaceholder] is false (shown on the card). */
+        fun contentText(content: JsonElement?, imagePlaceholder: Boolean = true): String = when (content) {
             null -> ""
             is JsonPrimitive -> content.contentOrNull.orEmpty()
             is JsonArray -> content.mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
                 when (o["type"]?.jsonPrimitive?.contentOrNull) {
                     "text" -> o["text"]?.jsonPrimitive?.contentOrNull
-                    "image" -> "[image]"
+                    "image" -> if (imagePlaceholder) "[image]" else null
                     else -> null
                 }
             }.joinToString("\n")
             else -> content.toString()
+        }
+
+        /**
+         * The pictures inside a tool result (base64 live; a saved file when the bridge sent the history with
+         * media=refs). One the bridge left out ("omitted") has nothing to show and is skipped.
+         */
+        private fun resultImages(content: JsonElement?, toolUseId: String): List<ChatAttachment> {
+            val items = content as? JsonArray ?: return emptyList()
+            return items.mapIndexedNotNull { i, el ->
+                val o = el as? JsonObject ?: return@mapIndexedNotNull null
+                if ((o["type"] as? JsonPrimitive)?.contentOrNull != "image") return@mapIndexedNotNull null
+                val block = runCatching { ClaudeJson.decodeFromJsonElement<ClaudeContentBlock>(o) }.getOrNull() ?: return@mapIndexedNotNull null
+                block.toAttachment("tool_$toolUseId", i)
+                    ?.takeIf { !it.url.isNullOrBlank() || !it.base64.isNullOrBlank() || !it.localUri.isNullOrBlank() }
+            }
         }
 
         private fun toolOutput(tool: ToolState, text: String, structured: JsonElement?): String {
