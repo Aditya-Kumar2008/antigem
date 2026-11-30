@@ -63,6 +63,13 @@ class ClaudeP3Test {
     }
 
     @Test
+    fun notificationTextIsUnescaped() {
+        val (title, _) = ClaudeTranscript.systemCardText("<task-notification>\n<status>completed</status>\n<summary>Background command \"cd x &amp;&amp; make &gt; log\" completed</summary>\n</task-notification>")
+        assertTrue(title, title.contains("cd x && make > log"))
+        assertEquals("&lt;", ClaudeTranscript.unescapeXml("&amp;lt;"))
+    }
+
+    @Test
     fun permissionLines() {
         fun p(json: String) = ClaudeTranscript.permissionText(Json.parseToJsonElement(json).jsonObject)
         assertTrue(p("""{"decision":"reject","source":"config","reasonCode":"unknown"}""")!!.startsWith("Denied"))

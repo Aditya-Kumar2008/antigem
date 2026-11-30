@@ -889,6 +889,10 @@ class ClaudeTranscript {
         private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
         private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
 
+        /** XML character references back to their characters (&amp; last, so "&amp;lt;" stays "&lt;"). */
+        fun unescapeXml(v: String): String = if ('&' !in v) v else
+            v.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&amp;", "&")
+
         /** Title and body of a system card: a notification's summary and fields, or a subagent's report. */
         fun systemCardText(raw: String): Pair<String, String> {
             val agent = Regex("<agent-message from=\"([^\"]+)\">(.*?)(?:</agent-message>|\\z)", RegexOption.DOT_MATCHES_ALL).find(raw)
@@ -898,7 +902,8 @@ class ClaudeTranscript {
                 return L.agent.claudeTranscript.subagentReport(agent.groupValues[1]) to report
             }
             val fields = XML_FIELD.findAll(raw.removePrefix("<task-notification>").substringBeforeLast("</task-notification>"))
-                .associate { it.groupValues[1] to it.groupValues[2].trim() }
+                // the CLI escapes the values like XML ("cd x &amp;&amp; make"): shown as written
+                .associate { it.groupValues[1] to unescapeXml(it.groupValues[2].trim()) }
             val summary = fields["summary"] ?: L.agent.claudeTranscript.taskNotification
             // the status only when the summary doesn't already say it ("… completed (exit code 0)")
             val status = fields["status"]?.takeIf { !summary.contains(it, ignoreCase = true) }
