@@ -72,7 +72,19 @@ data class TokenUsage(
     /** The API requests that made the reply (Claude history). */
     val requestIds: List<String> = emptyList(),
     /** The permission mode the prompt was sent in (Claude: "auto", "acceptEdits", "plan"…). */
-    val permissionMode: String? = null
+    val permissionMode: String? = null,
+    /** What each API call of the reply used, in order (Claude), when the reply took more than one. */
+    val apiCalls: List<ApiCallUsage> = emptyList()
+)
+
+/** One API call of a reply: its tokens (input without the cache, output, cache read and written). */
+@Serializable
+data class ApiCallUsage(
+    val input: Int = 0,
+    val output: Int = 0,
+    val cacheRead: Int = 0,
+    val cacheWrite: Int = 0,
+    val requestId: String? = null
 )
 
 @Serializable

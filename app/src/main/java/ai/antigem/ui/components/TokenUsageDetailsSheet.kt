@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -154,6 +157,33 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                             Spacer(Modifier.width(10.dp))
                             Text(kv.first, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
                             Text(kv.second, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
+            // each API call of the reply (a reply that ran tools made several)
+            if (usage.apiCalls.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                        Text(L.components.tokenUsageDetails.eachApiCall(usage.apiCalls.size), fontSize = 12.sp, color = muted, modifier = Modifier.padding(bottom = 4.dp))
+                        usage.apiCalls.forEachIndexed { i, call ->
+                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("#${i + 1}", fontSize = 12.sp, color = muted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(34.dp))
+                                Text(
+                                    L.components.tokenUsageDetails.apiCallLine(grouped(call.input), grouped(call.output), grouped(call.cacheRead)) +
+                                        (if (call.cacheWrite > 0) L.components.tokenUsageDetails.apiCallCacheWrite(grouped(call.cacheWrite)) else ""),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
                     }
                 }

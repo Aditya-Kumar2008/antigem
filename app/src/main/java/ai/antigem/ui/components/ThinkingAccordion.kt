@@ -178,16 +178,7 @@ fun ThinkingAccordion(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (!isStreaming && durationMs != null && durationMs > 0) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = L.components.thinkingAccordion.thoughtForFormatduration2(formatDuration(durationMs)),
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                            color = ClaudeTerracotta.copy(alpha = 0.9f)
-                        )
-                    }
+                    // the time is in the header already ("Thought for 3.8s"): not repeated under the thought
                 }
             }
         }

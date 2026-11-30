@@ -99,6 +99,22 @@ fun AgentToolCallCard(
     // a tool the app has no card type for: show its own name instead of passing it off as a shell command
     val isUnknownTool = toolCall.toolType == ToolType.UNKNOWN && !isSystemNotice
     val toolDisplayName = remember(toolCall.name) { readableToolName(toolCall.name) }
+    // the pictures: those the tool returned, or (a shell command) image files it made or looked at on this phone
+    val shownImages = remember(toolCall.images, toolCall.command, toolCall.output, isBash) {
+        toolCall.images.ifEmpty {
+            if (isBash && toolCall.status != "RUNNING") {
+                shellImages(toolCall.command, toolCall.output, ai.antigem.data.local.LocalEnvironmentManager.getHomeDir(context).absolutePath)
+            } else emptyList()
+        }
+    }
+    // the text under the pictures: none when it only says a picture was read; a web page without its blank space
+    val shownText = remember(toolCall.output, shownImages, isReader) {
+        when {
+            shownImages.isNotEmpty() && isImageFiller(toolCall.output) -> ""
+            isReader -> tidyPageText(toolCall.output)
+            else -> toolCall.output
+        }
+    }
 
     val isImageOutput = remember(toolCall.output, isGenImg) {
         isGenImg || toolCall.output.startsWith("data:image/") ||
@@ -325,7 +341,7 @@ fun AgentToolCallCard(
             }
 
             // the tool returned pictures: shown framed when the card is opened
-            if (toolCall.images.isNotEmpty()) {
+            if (shownImages.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
@@ -336,7 +352,7 @@ fun AgentToolCallCard(
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(11.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text(toolCall.images.size.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(shownImages.size.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -617,7 +633,7 @@ fun AgentToolCallCard(
                     Spacer(modifier = Modifier.height(6.dp))
 
                     // the pictures the tool returned, framed so a screenshot of a chat is not read as part of this one
-                    if (toolCall.images.isNotEmpty()) {
+                    if (shownImages.isNotEmpty()) {
                         Surface(
                             shape = RoundedCornerShape(8.dp),
                             color = ai.antigem.theme.AppColors.editorBg,
@@ -629,8 +645,8 @@ fun AgentToolCallCard(
                                     Icon(Icons.Default.Image, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(13.dp))
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
-                                        text = L.components.agentToolCallCard.picturesFromTool(toolCall.images.size) +
-                                            toolCall.images.joinToString(", ", " · ") { it.name },
+                                        text = L.components.agentToolCallCard.picturesFromTool(shownImages.size) +
+                                            shownImages.joinToString(", ", " · ") { pictureLabel(it.name, toolCall.command, shownImages.size) },
                                         fontSize = 10.5.sp,
                                         color = Color.Gray,
                                         maxLines = 1,
@@ -638,7 +654,7 @@ fun AgentToolCallCard(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                UserMessageImagesGrid(attachments = toolCall.images, onImageClick = { toolImagePreview = it })
+                                UserMessageImagesGrid(attachments = shownImages, onImageClick = { toolImagePreview = it })
                             }
                         }
                     }
@@ -653,7 +669,9 @@ fun AgentToolCallCard(
                         )
                     }
 
-                    if (toolCall.output.isEmpty()) {
+                    if (shownText.isEmpty() && shownImages.isNotEmpty() && !isRunning) {
+                        // the pictures are the result
+                    } else if (shownText.isEmpty()) {
                         val emptyMessage = when {
                             isRunning && isViewFile -> L.components.agentToolCallCard.readingFileContents
                             isRunning && isEditFile -> L.components.agentToolCallCard.applyingFileModifications
@@ -693,12 +711,12 @@ fun AgentToolCallCard(
                             removedBg = ai.antigem.theme.AppColors.editorRemovedBg,
                             hunk = ClaudeTerracotta
                         )
-                        val diff = remember(toolCall.output, isEditFile) {
-                            if (isEditFile && looksLikeUnifiedDiff(toolCall.output)) {
-                                diffView(toolCall.output) { n -> L.components.agentToolCallCard.unchangedLines(n) }
+                        val diff = remember(shownText, isEditFile) {
+                            if (isEditFile && looksLikeUnifiedDiff(shownText)) {
+                                diffView(shownText) { n -> L.components.agentToolCallCard.unchangedLines(n) }
                             } else null
                         }
-                        val preview = remember(toolCall.output, diff) { toolOutputPreview(diff?.text ?: toolCall.output) }
+                        val preview = remember(shownText, diff) { toolOutputPreview(diff?.text ?: shownText) }
                         val shownOutput = remember(preview.text, diff, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
                             if (diff != null) highlightDiffView(preview.text, diff, diffColors) else androidx.compose.ui.text.AnnotatedString(preview.text)
                         }
