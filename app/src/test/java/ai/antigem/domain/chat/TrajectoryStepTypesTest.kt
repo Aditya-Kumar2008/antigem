@@ -51,6 +51,34 @@ class TrajectoryStepTypesTest {
     }
 
     @Test
+    fun realHubShapesEditsBackgroundTasksAndSubagentReplies() {
+        val calls = run(
+            // write_file over an existing file, then edit_file: the file and diff live in code_action
+            """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"write_file","arguments_json":"{\"Path\":\"/tmp/x/hello.txt\"}"}},"code_action":{"action_spec":{"create_file":{"path":{"absolute_uri":"file:///tmp/x/hello.txt"},"overwrite":true}},"action_result":{"edit":{"absolute_uri":"file:///tmp/x/hello.txt","diff":{"unified_diff":{"lines":[{"text":"old","type":"UNIFIED_DIFF_LINE_TYPE_DELETE"},{"text":"Line 1","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}""",
+            """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"edit_file"}},"code_action":{"action_spec":{"command":{"is_edit":true,"file":{"absolute_uri":"file:///tmp/x/hello.txt"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"Line 1","type":"UNIFIED_DIFF_LINE_TYPE_UNCHANGED"},{"text":"Line 2","type":"UNIFIED_DIFF_LINE_TYPE_DELETE"},{"text":"Line 2 (updated)","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"},{"type":"UNIFIED_DIFF_LINE_TYPE_UNCHANGED"}]}}}}}}""",
+            """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"write_file"}},"code_action":{"action_spec":{"create_file":{"path":{"absolute_uri":"file:///tmp/x/new.txt"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"a","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}""",
+            // a command sent to the background, and its result
+            """{"type":"CORTEX_STEP_TYPE_RUN_COMMAND","status":"$done","metadata":{"tool_call":{"name":"run_command"}},"task_details":{"id":"conv/task-8","title":"Background sleep task"},"run_command":{"command_line":"sleep 10","exit_code":0,"combined_output":{"full":"Command exited with code 0."}}}""",
+            """{"type":"CORTEX_STEP_TYPE_SYSTEM_MESSAGE","status":"$done","system_message":{"message":"[Message] timestamp=2026-11-30T08:38:12Z sender=conv/task-8\nCommand exited with code 0.","render_info":{"title":"Background sleep task finished"},"agent_message":{"sender":"conv/task-8","source_metadata":{"tool":{"conversation_id":"conv","step_index":8}}}}}""",
+            // a subagent's reply: its chat is named in source_metadata.tool
+            """{"type":"CORTEX_STEP_TYPE_SYSTEM_MESSAGE","status":"$done","system_message":{"message":"[Message] timestamp=2026-11-30T08:38:41Z sender=child-conv\nHere is the list.","render_info":{"title":"Message from File Lister (research)"},"agent_message":{"sender":"child-conv","source_metadata":{"tool":{"conversation_id":"child-conv","step_index":4}}}}}"""
+        )
+        val edits = calls.filter { it.toolType == ToolType.EDIT_FILE }
+        assertEquals(listOf("hello.txt", "hello.txt", "new.txt"), edits.map { it.command })
+        assertEquals("-old\n+Line 1", edits[0].output)
+        assertFalse("an overwrite is no new file", edits[0].createdFile)
+        assertEquals(" Line 1\n-Line 2\n+Line 2 (updated)\n ", edits[1].output)
+        assertTrue(edits[2].createdFile)
+        assertTrue(calls.single { it.name == "run_command" }.output.startsWith("Moved to the background (task-8)"))
+        val task = calls.single { it.command == "Background sleep task finished" }
+        assertEquals("Command exited with code 0.", task.output)
+        assertEquals(null, task.linkedConversationId)
+        val reply = calls.single { it.command.startsWith("Message from File Lister") }
+        assertEquals("child-conv", reply.linkedConversationId)
+        assertEquals("Here is the list.", reply.output)
+    }
+
+    @Test
     fun systemMessagesNamedAfterTheirSender() {
         val calls = run(
             """{"type":"CORTEX_STEP_TYPE_SYSTEM_MESSAGE","status":"$done","system_message":{"message":"All tests passed.","agent_message":{"sender":"task-3"}}}""",

@@ -9366,6 +9366,7 @@
     "chat.trajectoryEngine.commandStatus": "Checked command {id}",
     "chat.trajectoryEngine.terminateCommand": "Stop command {id}",
     "chat.trajectoryEngine.fileOutline": "{file} (outline)",
+    "chat.trajectoryEngine.movedToBackground": "Moved to the background ({task})",
     "models.modelSelectorBottom.thinkingLevelsLevels": "Thinking levels: {levels}",
     "chat.agyChatControls.fullMachine": "Full machine",
     "chat.agyChatControls.turbo": "Turbo",

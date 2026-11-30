@@ -51,6 +51,15 @@ class TrajectoryEngine {
         private val OFFLOADED_IMAGE = Regex("\\[Resource offloaded to (file://[^\\]\\s]+\\.(?:png|jpe?g|webp|gif))\\]", RegexOption.IGNORE_CASE)
         private val IMAGE_PATH = Regex(".*\\.(?:png|jpe?g|webp|gif)$", RegexOption.IGNORE_CASE)
 
+        /** The header the hub puts before an agent message: "[Message] timestamp=… sender=…". */
+        private val MESSAGE_HEADER = Regex("^\\[Message\\][^\\n]*\\n?")
+
+        /** "Path" in a tool call's JSON arguments. */
+        private val ARG_PATH = Regex("\"Path\"\\s*:\\s*\"([^\"]+)\"")
+
+        /** Code actions the engine already draws with their own branch (extractToolCallFromStep). */
+        private val CODE_ACTION_TOOLS_WITH_CARDS = setOf("write_to_file", "replace_file_content", "multi_replace_file_content")
+
         /** A background task's id as the hub names the sender of its result. */
         private val TASK_ID = Regex("task-\\d+")
 
@@ -1104,17 +1113,20 @@ class TrajectoryEngine {
         if (step.type == CortexStepType.CORTEX_STEP_TYPE_SYSTEM_MESSAGE || step.system_message != null) {
             val sysMsg = step.system_message
             val agentMsg = sysMsg?.agent_message
-            val msgText = sysMsg?.message?.takeIf { it.isNotBlank() } ?: agentMsg?.content?.takeIf { it.isNotBlank() } ?: ""
+            val rawText = sysMsg?.message?.takeIf { it.isNotBlank() } ?: agentMsg?.content?.takeIf { it.isNotBlank() } ?: ""
+            // the hub starts an agent message with "[Message] timestamp=… sender=…": the card's title says who sent it
+            val msgText = rawText.replace(MESSAGE_HEADER, "").trim()
             // who sent it: a background task ("task-3") or another chat (a subagent's reply)
             val sender = agentMsg?.sender?.takeIf { it.isNotBlank() }
-            val otherChat = agentMsg?.source_metadata?.conversation_id
+            val source = agentMsg?.source_metadata
+            val otherChat = (source?.conversation_id?.takeIf { it.isNotBlank() } ?: source?.tool?.conversation_id)
                 ?.takeIf { it.isNotBlank() && it != conversationId && it != trajectoryId }
             val renderTitle = sysMsg?.render_info?.title?.takeIf { it.isNotBlank() && it != "System" }
                 ?: agentMsg?.render_details?.message_title?.takeIf { it.isNotBlank() }
-                ?: sender?.takeIf { TASK_ID.matches(it) }?.let { L.chat.trajectoryEngine.taskResult(it) }
+                ?: sender?.let { TASK_ID.find(it)?.value }?.let { L.chat.trajectoryEngine.taskResult(it) }
                 ?: otherChat?.let { L.chat.trajectoryEngine.subagentReply }
                 ?: agentMsg?.source_metadata?.tool?.title?.takeIf { it.isNotBlank() }
-                ?: extractTitleFromSystemMessage(msgText)
+                ?: extractTitleFromSystemMessage(rawText)
             val isHidden = sysMsg?.render_info?.hidden == true || sysMsg?.agent_message?.hide_from_user == true
 
             val isBackgroundStopNotice = msgText.contains("subagents and background tasks have been stopped", ignoreCase = true) ||
@@ -1268,6 +1280,22 @@ class TrajectoryEngine {
         step.view_content_chunk?.let { v ->
             return card("view_content_chunk", ToolType.VIEW_FILE, v.document_id + " #" + v.position, base.output)
         }
+        // the CLI's write_file / edit_file (and other code actions without a card of their own): the file and its diff
+        step.code_action?.let { c ->
+            val name = step.metadata?.tool_call?.name.orEmpty()
+            if (name !in CODE_ACTION_TOOLS_WITH_CARDS) {
+                val uri = c.action_spec?.create_file?.path?.absolute_uri?.takeIf { it.isNotBlank() }
+                    ?: c.action_spec?.command?.file_?.absolute_uri?.takeIf { it.isNotBlank() }
+                    ?: c.action_result?.edit?.absolute_uri?.takeIf { it.isNotBlank() }
+                    ?: step.metadata?.tool_call?.arguments_json?.let { ARG_PATH.find(it)?.groupValues?.get(1) }
+                    ?: ""
+                val diff = signedDiff(c.action_result?.edit?.diff?.unified_diff)
+                // a new file: made by create_file, and nothing of an old one removed (an overwrite shows the old lines go)
+                val created = c.action_spec?.create_file != null && diff?.lines()?.none { it.startsWith("-") } != false
+                return card(name.ifBlank { "code_action" }, ToolType.EDIT_FILE, fileName(uri),
+                    diff ?: c.description.ifBlank { c.code_instruction }, createdFile = created)
+            }
+        }
         step.file_change?.let { f ->
             val created = f.file_change_type == exa.language_server_pb.FileChangeType.FILE_CHANGE_TYPE_CREATE
             return card("file_change", ToolType.EDIT_FILE, fileName(f.absolute_path_uri), signedDiff(f.diff?.unified_diff) ?: f.instruction, createdFile = created)
@@ -1400,6 +1428,11 @@ class TrajectoryEngine {
                 command = cmd
                 output = runCmd?.combined_output?.full?.takeIf { it.isNotBlank() }
                     ?: runCmd?.stdout ?: ""
+                // sent to the background (its result comes later as a "task finished" message)
+                step.task_details?.takeIf { it.id.isNotBlank() }?.let { t ->
+                    val note = L.chat.trajectoryEngine.movedToBackground(t.id.substringAfterLast('/'))
+                    output = if (output.isBlank()) note else note + "\n\n" + output
+                }
                 exitCode = runCmd?.exit_code
             }
             "view_file" -> {
