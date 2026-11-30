@@ -57,6 +57,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         var toolError: String? = null
         var startedAt: Long? = null
         var endedAt: Long? = null
+        /** How long the call waited before it ran (stored chats: time.ran − time.created). */
+        var waitedMs: Long? = null
         var exitCode: Int? = null
         /** Waiting for a permission reply (status shown as such; the request itself is in [pendingPermissions]). */
         var awaitingPermission = false
@@ -158,7 +160,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
     fun reset(id: String) {
         sessionId = id
-        messages.clear()
+        messages.clear(); shellResults.clear()
         made = HashMap()
         pendingPermissions.clear()
         pendingForms.clear()
@@ -179,7 +181,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         // to the answer before it
         val storedIds = items.mapNotNull { it.str("id") }.toHashSet()
         val keep = messages.values.filter { (it.local || it.pending) && it.id !in storedIds }
-        messages.clear()
+        messages.clear(); shellResults.clear()
         val sorted = items.sortedWith(STORED_ORDER)
         for (m in sorted) applyStored(m)
         if (keep.isNotEmpty()) {
@@ -299,6 +301,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             p.toolMeta = toolMetaOf(state.o("metadata"))
                             p.toolImages = contentImages(state.a("content"), p.key)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
+                            p.waitedMs = co.o("time").long("ran")?.let { ran -> co.o("time").long("created")?.let { ran - it } }?.takeIf { it > 0 }
                             p.endedAt = co.o("time").long("completed")
                             msg.parts.add(p)
                         }
@@ -564,6 +567,9 @@ class OpenCodeTranscript(var sessionId: String = "") {
      * A synthetic message: a background shell's or image job's result, a subagent's result (linked to its chat), or a
      * note OpenCode put into the chat (plan-mode reminders, a fork notice, loaded instructions).
      */
+    /** A background shell's result (by shell id), shown on the card of the command that started it too. */
+    private val shellResults = HashMap<String, String>()
+
     private fun syntheticNotice(id: String, created: Long, m: JsonObject): Msg {
         val md = m.o("metadata")
         val description = m.str("description")?.takeIf { it.isNotBlank() }
@@ -583,6 +589,10 @@ class OpenCodeTranscript(var sessionId: String = "") {
             else -> description ?: L.agent.openCodeTranscript.systemNote
         }
         val note = signal?.let { L.agent.openCodeTranscript.endedBySignal(it) + "\n\n" }.orEmpty()
+        if (md.str("source") == "shell") md.str("shellID")?.takeIf { it.isNotBlank() }?.let { shell ->
+            val end = listOfNotNull(exit?.let { L.agent.openCodeTranscript.exitCodeLine(it) }, signal?.let { L.agent.openCodeTranscript.endedBySignal(it) })
+            shellResults[shell] = (end + listOf(body).filter { it.isNotBlank() }).joinToString("\n")
+        }
         return noticeMsg(id, created, title, note + body, status, linked = md.str("childID"), exit = exit)
     }
 
@@ -785,6 +795,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 mixStr(p.toolName); mixStr(p.toolStatus)
                 mixRef(p.toolInput)
                 mixRef(p.toolOutput); mixInt(p.toolOutput.length)
+                mixStr(p.toolMeta?.backgroundShell?.let { shellResults[it] })
                 mixRef(p.toolError)
                 mixLong(p.startedAt ?: -1L); mixLong(p.endedAt ?: -1L); mixInt(p.exitCode ?: Int.MIN_VALUE)
                 mixBool(p.awaitingPermission)
@@ -905,11 +916,15 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val body = when {
             meta?.diff != null -> meta.diff
             created -> p.toolInput.str("content")?.takeIf { it.isNotEmpty() }?.trimEnd('\n')?.lines()?.joinToString("\n") { "+$it" } ?: p.toolOutput
-            else -> p.toolOutput
+            else -> toolText(p.toolName, p.toolOutput, meta)
         }
         val notes = buildList {
+            // it waited (for an approval, or for the calls before it) before it ran
+            p.waitedMs?.takeIf { it >= 1000 }?.let { add(L.agent.openCodeTranscript.waitedBeforeRunning(formatWait(it))) }
             meta?.signal?.let { add(L.agent.openCodeTranscript.endedBySignal(it)) }
-            if (status == "SUCCESS") meta?.backgroundShell?.let { add(L.agent.openCodeTranscript.runningInBackground(it)) }
+            if (status == "SUCCESS") meta?.backgroundShell?.let { shell ->
+                add(if (shell in shellResults) L.agent.openCodeTranscript.ranInBackground(shell) else L.agent.openCodeTranscript.runningInBackground(shell))
+            }
             if (meta?.truncated == true) add(meta.truncatedPath?.let { L.agent.openCodeTranscript.outputTruncatedAt(it) } ?: L.agent.openCodeTranscript.outputTruncated)
             if (meta != null && meta.innerCalls.isNotEmpty()) {
                 add(L.agent.openCodeTranscript.innerToolCalls(meta.innerCalls.size) + "\n" + meta.innerCalls.joinToString("\n"))
@@ -921,6 +936,11 @@ class OpenCodeTranscript(var sessionId: String = "") {
             if (body.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(body) }
             p.toolError?.takeIf { it.isNotBlank() && !body.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
             if (isEmpty() && p.toolName.equals("todowrite", true)) append(todoChecklist(p.toolInput))
+            // the background shell's result, when it came
+            meta?.backgroundShell?.let { shellResults[it] }?.let { r ->
+                if (isNotEmpty()) append("\n\n")
+                append(L.agent.openCodeTranscript.backgroundShellOutput).append("\n").append(r)
+            }
         }
         return ToolCall(
             id = safeId(p.key.removePrefix("tool:")),
@@ -1049,6 +1069,27 @@ class OpenCodeTranscript(var sessionId: String = "") {
         const val SYSTEM_TOOL = "system_notice"
 
         private val SUBAGENT_TOOLS = setOf("subagent", "task", "agent")
+
+        private val SKILL_TAG = Regex("(?s)^\\s*<skill_content[^>]*>\\s*(.*?)\\s*(?:</skill_content>\\s*)?$")
+        private val BACKGROUND_SUBAGENT = Regex("^The subagent is working in the background \\(sessionID: ([^)\\s]+)\\)")
+
+        /**
+         * A tool's text as the card shows it: a skill's instructions without their `<skill_content>` wrapper; a subagent
+         * sent to the background says so (instead of OpenCode's instructions to the model about it).
+         */
+        internal fun toolText(tool: String, output: String, meta: ToolMeta?): String {
+            val name = tool.lowercase()
+            if (name == "skill") SKILL_TAG.find(output)?.let { return it.groupValues[1] }
+            if (name in SUBAGENT_TOOLS) BACKGROUND_SUBAGENT.find(output)?.let { m ->
+                return L.agent.openCodeTranscript.subagentInBackground(meta?.childSession ?: m.groupValues[1])
+            }
+            return output
+        }
+
+        private fun formatWait(ms: Long): String = when {
+            ms >= 60_000 -> "${ms / 60_000}m ${(ms % 60_000) / 1000}s"
+            else -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
+        }
 
         /** The wrapper OpenCode puts around a background result: `<background-result kind=… state=…>` … `</background-result>`. */
         private val BACKGROUND_RESULT_TAG = Regex("</?background-result[^>]*>")
