@@ -86,6 +86,13 @@ class ClaudeTranscript {
         /** The model that wrote this reply, as the API reported it (`assistant.message.model`). */
         var model: String? = null
         var resultUsage: TokenUsage? = null
+        /** History: the first and last row of the reply (its duration when no `result` says it). */
+        var firstAt: Long? = null
+        var lastAt: Long? = null
+        /** Why the model stopped its last message, the API requests it made, the mode its prompt was sent in. */
+        var stopReason: String? = null
+        val requestIds = LinkedHashSet<String>()
+        var permissionMode: String? = null
     }
 
     private sealed class Part {
@@ -112,6 +119,10 @@ class ClaudeTranscript {
         var images: List<ChatAttachment> = emptyList()
         /** A Write that made a new file (its result says type "create"). */
         var createdFile = false
+        /** The subagent chat an Agent / Task call ran in ("agent-<id>"). */
+        var linkedConversationId: String? = null
+        /** How the call was allowed (history: permissionDecision). */
+        var permission: String? = null
     }
 
     var conversationId: String = ""
@@ -157,6 +168,8 @@ class ClaudeTranscript {
         pending.clear()
         taskToTool.clear()
         activeTurn = null
+        resumable = false
+        promptMode = null
         currentStreamMessageId = null
         stepCounter = 0
         afterCompactBoundary = false
@@ -296,12 +309,12 @@ class ClaudeTranscript {
             "message_start" -> {
                 currentStreamMessageId = ev.message?.id
                 ev.message?.usage?.let { recordCache(it, System.currentTimeMillis()) }
-                val turn = activeTurn ?: beginAssistantTurn()
+                val turn = activeTurn ?: resumeOrBeginTurn()
                 turn.isStreaming = true
                 touch(turn)
             }
             "content_block_start" -> {
-                val turn = activeTurn ?: beginAssistantTurn()
+                val turn = activeTurn ?: resumeOrBeginTurn()
                 val key = blockKey(currentStreamMessageId, ev.index ?: return)
                 if (turn.partByKey.containsKey(key)) return
                 val block = ev.content_block ?: return
@@ -350,12 +363,19 @@ class ClaudeTranscript {
         e.uuid?.let { lastEventUuid = it }
         val synthetic = e.message.model == "<synthetic>"
         // a synthetic message outside a turn (e.g. output of a live model switch) is complete on arrival
-        val turn = activeTurn ?: beginAssistantTurn().also {
+        val turn = activeTurn ?: (if (synthetic) beginAssistantTurn() else resumeOrBeginTurn()).also {
             if (synthetic) {
                 it.isStreaming = false
                 activeTurn = null
             }
         }
+        // history: when the reply ran, why it stopped, which API requests made it
+        parseTime(e.timestamp)?.let { t ->
+            if (turn.firstAt == null) turn.firstAt = t
+            turn.lastAt = t
+        }
+        e.message.stop_reason?.let { turn.stopReason = it }
+        e.requestId?.let { turn.requestIds.add(it) }
         if (!synthetic) e.message.model?.let {
             sessionModel = it
             turn.model = it
@@ -390,7 +410,10 @@ class ClaudeTranscript {
                 }
                 "tool_use" -> {
                     val id = block.id ?: continue
-                    ensureTool(id, block.name ?: "tool", block.input, turn)
+                    ensureTool(id, block.name ?: "tool", block.input, turn).also { t ->
+                        // history: the call started when its row was written (its duration ends at its result's row)
+                        if (t.status == "RUNNING") parseTime(e.timestamp)?.let { t.startedAt = it }
+                    }
                     if (existing == null && turn.parts.none { it is Part.Tool && it.toolUseId == id }) {
                         val part = Part.Tool(id)
                         turn.partByKey[key] = part
@@ -424,7 +447,10 @@ class ClaudeTranscript {
         val toolResults = blocks.filter { it.type == "tool_result" }
         if (toolResults.isNotEmpty()) {
             val structured = e.tool_use_result ?: e.toolUseResult
-            for (r in toolResults) applyToolResult(r, if (toolResults.size == 1) structured else null)
+            for (r in toolResults) applyToolResult(
+                r, if (toolResults.size == 1) structured else null,
+                parseTime(e.timestamp), e.permissionDecision?.takeIf { toolResults.size == 1 }
+            )
             e.uuid?.let { lastEventUuid = it }
             return
         }
@@ -470,6 +496,7 @@ class ClaudeTranscript {
             it.isStreaming = false
             touch(it)
         }
+        promptMode = e.permissionMode ?: promptMode
         addUserTurn(uuid, displayText, attachments, createdAt, e.parentUuid ?: lastEventUuid)
         lastEventUuid = uuid
         if (live) beginAssistantTurn() else activeTurn = null
@@ -484,7 +511,8 @@ class ClaudeTranscript {
         }
         if (turn != null) {
             turn.isStreaming = false
-            r.usage?.toTokenUsage(r.duration_ms, turnCost)?.let { turn.resultUsage = it }
+            // a reply continued after its first result (see resumeOrBeginTurn) adds its own result to the turn's
+            r.usage?.toTokenUsage(r.duration_ms, turnCost)?.let { u -> turn.resultUsage = turn.resultUsage?.let { plusUsage(it, u) } ?: u }
             val interrupted = r.terminal_reason?.startsWith("aborted") == true
             if (r.is_error && !interrupted) {
                 val msg = r.errors.joinToString("\n").ifBlank { r.result.orEmpty() }.ifBlank { r.subtype }
@@ -505,6 +533,29 @@ class ClaudeTranscript {
         tools.values.filter { it.turn === turn && (it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE") }
             .forEach { it.status = "TERMINATED" }
         activeTurn = null
+        resumable = turn != null
+    }
+
+    /** The permission mode of the latest prompt (history rows carry it), for the reply's details. */
+    private var promptMode: String? = null
+
+    /** A turn just ended with a `result` and no prompt came since: a reply the CLI starts on its own continues it. */
+    private var resumable = false
+
+    /**
+     * The turn for a reply that starts while none is open. The CLI answers a background task's notification (or a
+     * subagent's report) on its own after the turn's `result`: that reply continues the last turn, as the history shows
+     * it, instead of opening a new one with a footer of its own.
+     */
+    private fun resumeOrBeginTurn(): AssistantTurn {
+        val last = turns.lastOrNull() as? AssistantTurn
+        if (resumable && last != null) {
+            resumable = false
+            last.isStreaming = true
+            activeTurn = last
+            return last
+        }
+        return beginAssistantTurn()
     }
 
     private fun onSystem(s: ClaudeSystemEvent) {
@@ -600,13 +651,17 @@ class ClaudeTranscript {
         var id = base
         var n = 1
         while (turns.any { it is AssistantTurn && it.id == id }) id = "${base}_${n++}"
-        val turn = AssistantTurn(id).also { it.isStreaming = true }
+        val turn = AssistantTurn(id).also {
+            it.isStreaming = true
+            it.permissionMode = promptMode
+        }
         turns.add(turn)
         activeTurn = turn
         return turn
     }
 
     private fun addUserTurn(uuid: String, text: String, attachments: List<ChatAttachment>, createdAt: Long, parentUuid: String?) {
+        resumable = false
         seenUuids.add(uuid)
         turns.add(UserTurn(uuid, text, attachments, createdAt, stepCounter++, parentUuid))
     }
@@ -621,7 +676,7 @@ class ClaudeTranscript {
         return ToolState(id, name, input, stepCounter++, turn).also { tools[id] = it }
     }
 
-    private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?) {
+    private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?, at: Long? = null, permission: JsonObject? = null) {
         val id = r.tool_use_id ?: return
         val tool = tools[id] ?: return
         // pictures in the result are shown on the card: no "[image]" line for them in the text
@@ -630,6 +685,12 @@ class ClaudeTranscript {
         val isError = r.is_error == true
         tool.createdFile = tool.name == "Write" && !isError &&
             ((structured as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull == "create"
+        // a subagent's call links to its chat ("agent-<id>", as the bridge lists subagent chats)
+        if (tool.name == "Agent" || tool.name == "Task") {
+            ((structured as? JsonObject)?.get("agentId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?.let { tool.linkedConversationId = "agent-$it" }
+        }
+        permission?.let { tool.permission = permissionText(it) }
         tool.output = toolOutput(tool, text, structured)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
         // new text are not kept for the rest of the chat)
@@ -647,7 +708,8 @@ class ClaudeTranscript {
             !isError -> 0
             else -> BASH_EXIT_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
         }
-        tool.durationMs = System.currentTimeMillis() - tool.startedAt
+        tool.durationMs = ((at ?: System.currentTimeMillis()) - tool.startedAt).takeIf { it >= 0 }
+        tool.turn.lastAt = maxOf(tool.turn.lastAt ?: 0L, at ?: 0L).takeIf { it > 0 }
         pending.remove(id)
         touch(tool.turn)
     }
@@ -769,7 +831,14 @@ class ClaudeTranscript {
                 }
             }
         }
-        val usage = (turn.resultUsage ?: turn.lastMessageUsage?.toTokenUsage())?.copy(model = turn.model)
+        // a reopened chat has no `result`: its time comes from the rows' timestamps
+        val rowsTime = turn.firstAt?.let { f -> turn.lastAt?.let { l -> (l - f).takeIf { it > 0 } } } ?: 0L
+        val usage = (turn.resultUsage ?: turn.lastMessageUsage?.toTokenUsage(durationMs = rowsTime))?.copy(
+            model = turn.model,
+            stopReason = turn.stopReason,
+            requestIds = turn.requestIds.toList(),
+            permissionMode = turn.permissionMode
+        )
         return ChatMessage(
             id = turn.id,
             conversationId = conversationId,
@@ -804,7 +873,9 @@ class ClaudeTranscript {
             interactionType = "claude",
             questionnaire = if (name == "AskUserQuestion") questionnaireFrom(obj) else null,
             images = images,
-            createdFile = createdFile
+            createdFile = createdFile,
+            linkedConversationId = linkedConversationId,
+            permission = permission
         )
     }
 
@@ -837,7 +908,8 @@ class ClaudeTranscript {
         }
 
         /** Internal tools that are not interesting to show as cards. */
-        private val HIDDEN_TOOLS = setOf("ToolSearch")
+        // ToolSearch shows as a card of its own now (it was hidden: "which tools got loaded" is worth seeing)
+        private val HIDDEN_TOOLS = emptySet<String>()
 
         /** Tools whose whole input is shown after they ran (a todo list, a plan, questions): kept as it is. */
         private val SHOWN_INPUT_TOOLS = setOf("TodoWrite", "ExitPlanMode", "AskUserQuestion")
@@ -926,6 +998,34 @@ class ClaudeTranscript {
         }
 
         /** A tool result's text; a picture in it is an "[image]" line unless [imagePlaceholder] is false (shown on the card). */
+        /** A tool's permissionDecision as a line: "Allowed · config · classifier", "Denied · user". */
+        fun permissionText(d: JsonObject): String? {
+            fun f(k: String) = (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val decision = when (f("decision")) {
+                "accept", "allow" -> L.agent.claudeTranscript.permissionAllowed
+                "reject", "deny" -> L.agent.claudeTranscript.permissionDenied
+                null -> return null
+                else -> f("decision")!!
+            }
+            val source = when (f("source")) {
+                "user_temporary", "user_permanent", "user" -> L.agent.claudeTranscript.permissionByYou
+                else -> f("source")
+            }
+            return listOfNotNull(decision, source, f("grantScope"), f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" })
+                .joinToString(" · ")
+        }
+
+        /** Two results of one turn added up (a reply the CLI continued on its own after the turn's first result). */
+        private fun plusUsage(a: TokenUsage, b: TokenUsage) = b.copy(
+            promptTokens = a.promptTokens + b.promptTokens,
+            outputTokens = a.outputTokens + b.outputTokens,
+            cachedTokens = a.cachedTokens + b.cachedTokens,
+            cacheCreationTokens = a.cacheCreationTokens + b.cacheCreationTokens,
+            totalTokens = a.totalTokens + b.totalTokens,
+            durationMs = a.durationMs + b.durationMs,
+            costUsd = if (a.costUsd == null && b.costUsd == null) null else (a.costUsd ?: 0.0) + (b.costUsd ?: 0.0)
+        )
+
         fun contentText(content: JsonElement?, imagePlaceholder: Boolean = true): String = when (content) {
             null -> ""
             is JsonPrimitive -> content.contentOrNull.orEmpty()
