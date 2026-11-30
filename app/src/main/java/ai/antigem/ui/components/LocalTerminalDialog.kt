@@ -1165,6 +1165,7 @@ fun LocalTerminalContent(
                 onToggleKeyboard = toggleKeyboard,
                 onRenameSession = { sess, name -> LocalTerminalManager.renameSession(sess.id, name) },
                 onCloseSession = { sessionToClose = it },
+                onCloseAllSessions = { LocalTerminalManager.closeAll() },
                 onOpenSettings = onOpenSettings
             )
         }

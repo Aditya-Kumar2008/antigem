@@ -31,9 +31,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,6 +70,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -264,7 +268,8 @@ fun Modifier.terminalDrawerEdgeSwipe(state: TerminalDrawerState, area: String, t
 
 /**
  * Termux's left drawer: the gear (terminal settings) at the top, the sessions (tap = switch; each row has Rename and
- * Close session icons), and KEYBOARD and NEW SESSION at the bottom. Draw it above the terminal, filling it.
+ * Close session icons), and a row of icons at the bottom: settings (when [onOpenSettings] is set), keyboard, new
+ * session (long press: a Bash one) and close all sessions (asks first). Draw it above the terminal, filling it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -279,10 +284,13 @@ fun TerminalSessionsDrawer(
     onToggleKeyboard: () -> Unit,
     onRenameSession: (LocalPtySession, String) -> Unit,
     onCloseSession: (LocalPtySession) -> Unit,
+    /** The stop icon, after the user confirms: closes every session and stops their processes. */
+    onCloseAllSessions: () -> Unit,
     /** The gear; null = no gear (no settings screen where this terminal runs). */
     onOpenSettings: (() -> Unit)?
 ) {
     var renaming by remember { mutableStateOf<LocalPtySession?>(null) }
+    var confirmCloseAll by remember { mutableStateOf(false) }
     val isShown by remember(state) { derivedStateOf { state.isShown } }
 
     if (isShown) {
@@ -350,9 +358,22 @@ fun TerminalSessionsDrawer(
                     }
 
                     HorizontalDivider(thickness = 0.5.dp, color = AppColors.editorText.copy(alpha = 0.15f))
+                    // settings (only where the terminal has a settings screen), keyboard, new session, close all
                     Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                        if (onOpenSettings != null) {
+                            DrawerButton(
+                                icon = Icons.Outlined.Settings,
+                                contentDescription = L.components.terminalSessionsDrawer.terminalSettings,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    state.snapClosed()
+                                    onOpenSettings()
+                                }
+                            )
+                        }
                         DrawerButton(
-                            label = "KEYBOARD",
+                            icon = Icons.Outlined.Keyboard,
+                            contentDescription = L.components.terminalSessionsDrawer.keyboard,
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 state.close()
@@ -360,7 +381,8 @@ fun TerminalSessionsDrawer(
                             }
                         )
                         DrawerButton(
-                            label = "NEW SESSION",
+                            icon = Icons.Outlined.Add,
+                            contentDescription = L.components.terminalSessionsDrawer.newSession,
                             modifier = Modifier.weight(1f),
                             enabled = canCreateSession,
                             onClick = {
@@ -373,6 +395,14 @@ fun TerminalSessionsDrawer(
                                 state.close()
                             }
                         )
+                        DrawerButton(
+                            icon = Icons.Outlined.StopCircle,
+                            contentDescription = L.components.terminalSessionsDrawer.closeAllSessions,
+                            modifier = Modifier.weight(1f),
+                            enabled = sessions.isNotEmpty(),
+                            tint = AppColors.danger,
+                            onClick = { confirmCloseAll = true }
+                        )
                     }
                 }
             }
@@ -384,6 +414,56 @@ fun TerminalSessionsDrawer(
             session = sess,
             onRename = { name -> onRenameSession(sess, name) },
             onDismiss = { renaming = null }
+        )
+    }
+
+    if (confirmCloseAll) {
+        AlertDialog(
+            onDismissRequest = { confirmCloseAll = false },
+            shape = RoundedCornerShape(18.dp),
+            containerColor = AppColors.editorBg,
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.StopCircle,
+                    contentDescription = null,
+                    tint = AppColors.danger,
+                    modifier = Modifier.size(26.dp)
+                )
+            },
+            title = {
+                Text(
+                    L.components.terminalSessionsDrawer.closeAllSessionsQuestion,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White
+                )
+            },
+            text = {
+                Text(
+                    L.components.terminalSessionsDrawer.closeAllSessionsMessage,
+                    fontSize = 13.sp,
+                    color = AppColors.editorText,
+                    lineHeight = 18.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmCloseAll = false
+                        state.snapClosed()
+                        onCloseAllSessions()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.danger),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(L.components.terminalSessionsDrawer.closeAll, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCloseAll = false }, shape = RoundedCornerShape(10.dp)) {
+                    Text(L.common.cancel, color = Color.Gray, fontSize = 13.sp)
+                }
+            }
         )
     }
 }
@@ -447,9 +527,11 @@ private fun DrawerSessionRow(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DrawerButton(
-    label: String,
+    icon: ImageVector,
+    contentDescription: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    tint: Color = ClaudeTerracotta,
     /** What TalkBack calls the long press ("New Bash session" instead of "long press"). */
     onLongClickLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
@@ -458,15 +540,15 @@ private fun DrawerButton(
     Box(
         modifier = modifier
             .fillMaxHeight()
-            .combinedClickable(enabled = enabled, onClick = onClick, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick),
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClickLabel = onLongClickLabel, onLongClick = onLongClick)
+            .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            color = if (enabled) ClaudeTerracotta else Color.Gray,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.6.sp
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) tint else Color.Gray,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
