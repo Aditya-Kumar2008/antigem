@@ -46,7 +46,17 @@ class TrajectoryEngine {
 
         /** A generic tool's result text names a shell command's exit code ("Command exited with code 3."). */
         private val GENERIC_EXIT_CODE = Regex("Command exited with code (-?\\d+)")
+
+        /** An MCP result whose picture the hub saved to a file: "[Resource offloaded to file:///…/media_0.png]". */
+        private val OFFLOADED_IMAGE = Regex("\\[Resource offloaded to (file://[^\\]\\s]+\\.(?:png|jpe?g|webp|gif))\\]", RegexOption.IGNORE_CASE)
+        private val IMAGE_PATH = Regex(".*\\.(?:png|jpe?g|webp|gif)$", RegexOption.IGNORE_CASE)
     }
+
+    /**
+     * The pictures of each tool step, kept while the step is the same object: a chat is rebuilt often, and its
+     * screenshots need not be read (and stored) again each time.
+     */
+    private val toolImageCache = java.util.concurrent.ConcurrentHashMap<Int, Pair<Step, List<ChatAttachment>>>()
 
     /** Model enum name → display name for the usage pill under a reply (set by the AGY backend from its model list). */
     var modelDisplayName: (String) -> String = { it }
@@ -199,6 +209,7 @@ class TrajectoryEngine {
         }
         conversationId = newConversationId
         trajectoryId = ""
+        toolImageCache.clear()
         isRunning = false
         isWaitingInteraction = false
         fullyIdle = true
@@ -1484,6 +1495,14 @@ class TrajectoryEngine {
             command = meta?.tool_action?.ifBlank { meta.tool_summary.ifBlank { rawName } } ?: rawName
         }
 
+        // a call the hub could not run (unknown tool, arguments that are not valid JSON): say so instead of "no output"
+        if (output.isBlank() && step.status == CortexStepStatus.CORTEX_STEP_STATUS_INVALID) {
+            val call = mcp?.tool_call?.takeIf { it.invalid_json_err.isNotBlank() || it.invalid_json_str.isNotBlank() } ?: tcMeta
+            output = call?.invalid_json_err?.takeIf { it.isNotBlank() }
+                ?: call?.invalid_json_str?.takeIf { it.isNotBlank() }?.let { L.chat.trajectoryEngine.invalidArguments(it) }
+                ?: L.chat.trajectoryEngine.invalidToolCall
+        }
+
         val status = when (step.status) {
             CortexStepStatus.CORTEX_STEP_STATUS_DONE -> {
                 userRespondedStepIndices.remove(stepIndex)
@@ -1546,14 +1565,75 @@ class TrajectoryEngine {
             toolType = toolType,
             command = command,
             output = output,
-            status = status,
+            // the user turned the MCP call down
+            status = if (mcp?.user_rejected == true) "REJECTED" else status,
             exitCode = exitCode,
             durationMs = toolDurationMs,
             stepIndex = stepIndex,
             trajectoryId = trajectoryId,
             interactionType = "permission",
-            questionnaire = questionnaire
+            questionnaire = questionnaire,
+            // a generated image is the card's own picture (its output)
+            images = if (toolType == ToolType.GENERATE_IMAGE) emptyList() else toolImages(step, stepIndex)
         )
+    }
+
+    /**
+     * The pictures a tool step returned: a generic tool's media, an MCP tool's images (or the files the hub offloaded
+     * them to), an image file viewed, a browser screenshot. Media known only by a blob reference are skipped (the app
+     * has no way to fetch them). Inline data is kept as a file, like the user's own pictures.
+     */
+    private fun toolImages(step: Step, stepIndex: Int): List<ChatAttachment> {
+        toolImageCache[stepIndex]?.let { (seen, images) -> if (seen === step) return images }
+        val media = ArrayList<exa.language_server_pb.Media>()
+        val imageData = ArrayList<exa.language_server_pb.ImageData>()
+        // where a source has both (newer Media, older ImageData) they are the same pictures: the Media win
+        fun add(m: List<exa.language_server_pb.Media>, d: List<exa.language_server_pb.ImageData>) {
+            if (m.isNotEmpty()) media += m else imageData += d
+        }
+        step.generic?.result?.let { add(it.media, emptyList()) }
+        step.mcp_tool?.let { add(it.media, it.images) }
+        step.view_file?.let { add(listOfNotNull(it.media_data), listOfNotNull(it.binary_data)) }
+        step.capture_browser_screenshot?.let { add(listOfNotNull(it.media_screenshot), listOfNotNull(it.screenshot)) }
+
+        val list = mutableListOf<ChatAttachment>()
+        media.forEachIndexed { i, m ->
+            val path = m.uri.removePrefix("file://")
+            val isImage = m.mime_type.startsWith("image/") || (m.mime_type.isBlank() && path.matches(IMAGE_PATH))
+            val hasData = m.inline_data.size > 0
+            if (!isImage || (!hasData && path.isBlank())) return@forEachIndexed
+            list += ChatAttachment(
+                id = "tool_${stepIndex}_media_$i",
+                name = m.display_name.ifBlank { path.substringAfterLast('/') }.ifBlank { "image_${i + 1}" },
+                path = path,
+                isImage = true,
+                mimeType = m.mime_type.ifBlank { "image/png" },
+                base64 = if (hasData) m.inline_data.base64() else null
+            )
+        }
+        imageData.forEachIndexed { i, d ->
+            val path = d.uri.removePrefix("file://")
+            if (d.base64_data.isBlank() && path.isBlank()) return@forEachIndexed
+            list += ChatAttachment(
+                id = "tool_${stepIndex}_img_$i",
+                name = d.caption.ifBlank { path.substringAfterLast('/') }.ifBlank { "image_${i + 1}" },
+                path = path,
+                isImage = true,
+                mimeType = d.mime_type.ifBlank { "image/png" },
+                base64 = d.base64_data.ifBlank { null }
+            )
+        }
+        if (list.isEmpty()) {
+            step.mcp_tool?.result_string?.let { text ->
+                OFFLOADED_IMAGE.findAll(text).forEachIndexed { i, m ->
+                    val path = m.groupValues[1].removePrefix("file://")
+                    list += ChatAttachment(id = "tool_${stepIndex}_file_$i", name = path.substringAfterLast('/'), path = path, isImage = true)
+                }
+            }
+        }
+        val images = if (list.isEmpty()) emptyList() else ai.antigem.data.media.InlineMediaStore.stored(list)
+        toolImageCache[stepIndex] = step to images
+        return images
     }
 
     /**
