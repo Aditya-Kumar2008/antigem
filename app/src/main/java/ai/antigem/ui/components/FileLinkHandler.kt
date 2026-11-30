@@ -53,6 +53,9 @@ val LocalFileLinkHandler = staticCompositionLocalOf {
     FileLinkHandler()
 }
 
+/** The project folder of the chat on screen (cards show paths inside it relative to it); null when unknown. */
+val LocalChatWorkspace = androidx.compose.runtime.compositionLocalOf<String?> { null }
+
 data class FileDetailsInfo(
     val name: String,
     val fullPath: String,

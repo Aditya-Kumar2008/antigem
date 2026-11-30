@@ -48,16 +48,80 @@ internal fun pictureLabel(name: String, command: String, count: Int): String {
 
 private val IMAGE_PATH_END = Regex("\\.(png|jpe?g|webp|gif|bmp)$", RegexOption.IGNORE_CASE)
 
-/** Absolute image paths in a shell command and its output (a helper script that made or viewed a picture). */
-private val ABS_IMAGE_PATH = Regex("(?<![\\w/~.:-])((?:/|~/)[^\\s'\"`:;|&<>()]+\\.(?:png|jpe?g|webp|gif))(?![\\w.])", RegexOption.IGNORE_CASE)
+/** Absolute image paths (a glob like "*.png" is no file). */
+private val ABS_IMAGE_PATH = Regex("(?<![\\w/~.:-])((?:/|~/)[^\\s'\"`:;|&<>()*?]+\\.(?:png|jpe?g|webp|gif))(?![\\w.])", RegexOption.IGNORE_CASE)
 
-internal fun shellImagePaths(command: String, output: String, home: String?): List<String> =
-    (ABS_IMAGE_PATH.findAll(command) + ABS_IMAGE_PATH.findAll(output))
-        .map { it.groupValues[1] }
+/** Commands that only list, count, search or delete files: the pictures they name were not looked at. */
+private val NO_PICTURE_COMMANDS = setOf(
+    "ls", "find", "du", "stat", "rm", "wc", "file", "grep", "rg", "head", "tail", "sort", "mkdir", "chmod", "chown",
+    "touch", "test", "[", "md5sum", "sha256sum", "basename", "dirname", "realpath", "exiftool", "identify"
+)
+private val SEGMENT_SPLIT = Regex("&&|\\|\\||[;|\\n]")
+private val ENV_ASSIGN = Regex("^[A-Za-z_][A-Za-z0-9_]*=")
+
+/** An output line that says a picture was made: "Saved: /…/cat.png", "wrote …", "→ …". */
+private val SAVED_LINE = Regex("(?i)\\b(saved|wrote|written|created|generated|exported|downloaded|output)\\b|→|->")
+
+/**
+ * The image files a shell command looked at or made: paths in its commands (only the target of a cp or mv; none of a
+ * command that only lists, counts or deletes files) and paths on output lines that say a file was saved. A plain
+ * listing of files ("ls -t" of a screenshots folder) shows no pictures.
+ */
+internal fun shellImagePaths(command: String, output: String, home: String?): List<String> {
+    val fromCommand = command.split(SEGMENT_SPLIT).flatMap { seg ->
+        val words = seg.trim().split(Regex("\\s+")).dropWhile { ENV_ASSIGN.containsMatchIn(it) || it == "sudo" || it == "nohup" }
+        val tool = words.firstOrNull()?.trim('"', '\'')?.substringAfterLast('/').orEmpty()
+        val paths = ABS_IMAGE_PATH.findAll(seg).map { it.groupValues[1] }.toList()
+        when {
+            tool in NO_PICTURE_COMMANDS -> emptyList()
+            tool == "cp" || tool == "mv" -> listOfNotNull(paths.lastOrNull())
+            else -> paths
+        }
+    }
+    val fromOutput = output.lineSequence().filter { SAVED_LINE.containsMatchIn(it) }
+        .flatMap { line -> ABS_IMAGE_PATH.findAll(line).map { it.groupValues[1] } }.toList()
+    return (fromCommand + fromOutput)
         .mapNotNull { p -> if (p.startsWith("~/")) home?.let { it.trimEnd('/') + p.substring(1) } else p }
         .distinct()
-        .take(4)
-        .toList()
+        .take(12)
+}
+
+/** The app's home folder in a path (any app id: the agents run in the main app, this may be the debug one). */
+private val APP_HOME = Regex("^/data/(?:user/\\d+|data)/[^/]+/files/home(?=/|$)")
+
+/**
+ * A path as a card shows it: relative to the chat's project folder when it is inside it, "~/…" in the home folder,
+ * else as it is.
+ */
+internal fun shortPath(path: String, project: String?): String {
+    val p = path.removePrefix("file://").let { if (it.length > 1) it.trimEnd('/') else it }
+    val proj = project?.removePrefix("file://")?.trimEnd('/')?.takeIf { it.isNotBlank() }
+    if (proj != null) {
+        if (p == proj) return "./"
+        if (p.startsWith("$proj/")) return p.removePrefix("$proj/")
+    }
+    APP_HOME.find(p)?.let { return "~" + p.substring(it.value.length) }
+    return p
+}
+
+/** A short path's folder ("~/projects/app/", shortened in the middle when long) and its name. */
+internal fun splitPath(short: String, maxFolder: Int = 40): Pair<String, String> {
+    val i = short.trimEnd('/').lastIndexOf('/')
+    if (i < 0) return "" to short
+    var folder = short.substring(0, i + 1)
+    val name = short.substring(i + 1)
+    if (folder.length > maxFolder) {
+        val parts = folder.trimEnd('/').split('/')
+        if (parts.size > 4) folder = (parts.take(2) + "…" + parts.takeLast(2)).joinToString("/") + "/"
+    }
+    return folder to name
+}
+
+/** The folder all of [paths] are in, shortened like [shortPath]; null when they are in different folders. */
+internal fun commonFolder(paths: List<String>, project: String?): String? {
+    val folders = paths.map { shortPath(it, project).substringBeforeLast('/', "") }.distinct()
+    return folders.singleOrNull()?.takeIf { it.isNotBlank() }?.let { "$it/" }
+}
 
 /** The pictures a shell card shows: images named in it that are files on this phone. */
 internal fun shellImages(command: String, output: String, home: String?): List<ChatAttachment> =

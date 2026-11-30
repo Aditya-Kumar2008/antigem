@@ -38,6 +38,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +111,15 @@ fun AgentToolCallCard(
                 shellImages(toolCall.command, toolCall.output, ai.antigem.data.local.LocalEnvironmentManager.getHomeDir(context).absolutePath)
             } else emptyList()
         }
+    }
+    // the file or folder of a file card, shortened (relative to the chat's project, "~/…" in the home folder)
+    val project = LocalChatWorkspace.current
+    val shownPath = remember(toolCall.filePath, project) {
+        toolCall.filePath?.takeIf { isViewFile || isEditFile || isListDir || isGrep || isFind }?.let { splitPath(shortPath(it, project)) }
+    }
+    val pictureNames = remember(shownImages, toolCall.command) { shownImages.map { pictureLabel(it.name, toolCall.command, shownImages.size) } }
+    val pictureFolder = remember(shownImages, project) {
+        if (shownImages.size > 1) commonFolder(shownImages.mapNotNull { it.path.takeIf { p -> p.startsWith("/") } }.takeIf { it.size == shownImages.size }.orEmpty(), project) else null
     }
     // the text under the pictures: none when it only says a picture was read; a web page without its blank space
     val shownText = remember(toolCall.output, shownImages, isReader) {
@@ -595,14 +609,33 @@ fun AgentToolCallCard(
                             isMcp -> "MCP: ${toolCall.command}"
                             else -> if (isBash) "$ ${toolCall.command}" else toolCall.command
                         }
-                        Text(
-                            text = commandPrefix,
-                            fontFamily = if (isBash || isMcp) FontFamily.Monospace else FontFamily.Default,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.5.sp,
-                            color = ClaudeTerracotta,
-                            modifier = Modifier.weight(1f)
-                        )
+                        if (shownPath != null && (isViewFile || isEditFile || isListDir)) {
+                            // "File: ~/projects/app/ main.kt": the folder dim, the name bold; tap copies the whole path,
+                            // a long press shows the file's details
+                            val (folder, name) = shownPath
+                            val range = remember(toolCall.command) { LINE_RANGE_SUFFIX.find(toolCall.command)?.value.orEmpty() }
+                            Text(
+                                text = buildAnnotatedString {
+                                    append((if (isListDir) L.components.agentToolCallCard.folderLabel else L.components.agentToolCallCard.fileLabel) + " ")
+                                    withStyle(SpanStyle(color = Color.Gray, fontWeight = FontWeight.Normal)) { append(folder) }
+                                    append(name.ifBlank { folder.ifBlank { toolCall.command } })
+                                    if (range.isNotBlank()) withStyle(SpanStyle(color = Color.Gray, fontWeight = FontWeight.Normal)) { append(range) }
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                color = ClaudeTerracotta,
+                                modifier = Modifier.weight(1f).pathGestures(toolCall.filePath.orEmpty())
+                            )
+                        } else {
+                            Text(
+                                text = commandPrefix,
+                                fontFamily = if (isBash || isMcp) FontFamily.Monospace else FontFamily.Default,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp,
+                                color = ClaudeTerracotta,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
 
                         if (toolCall.durationMs != null && toolCall.durationMs > 0) {
                             Text(
@@ -632,34 +665,19 @@ fun AgentToolCallCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // the pictures the tool returned, framed so a screenshot of a chat is not read as part of this one
-                    if (shownImages.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = ai.antigem.theme.AppColors.editorBg,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                        ) {
-                            Column(Modifier.padding(8.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Image, contentDescription = null, tint = Color.Gray, modifier = Modifier.size(13.dp))
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = L.components.agentToolCallCard.picturesFromTool(shownImages.size) +
-                                            shownImages.joinToString(", ", " · ") { pictureLabel(it.name, toolCall.command, shownImages.size) },
-                                        fontSize = 10.5.sp,
-                                        color = Color.Gray,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                UserMessageImagesGrid(attachments = shownImages, onImageClick = { toolImagePreview = it })
-                            }
-                        }
+                    // a search: the folder it ran in
+                    if (shownPath != null && (isGrep || isFind)) {
+                        Text(
+                            text = L.components.agentToolCallCard.searchedIn(shownPath.first + shownPath.second),
+                            fontSize = 10.5.sp,
+                            color = Color.Gray,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(bottom = 4.dp).pathGestures(toolCall.filePath.orEmpty())
+                        )
                     }
 
-                    // how the call was allowed (Claude history: "Allowed · config · classifier")
+                    // how the call was allowed (Claude): about the call, so before its result
                     toolCall.permission?.takeIf { it.isNotBlank() }?.let {
                         Text(
                             text = L.components.agentToolCallCard.permissionLine(it),
@@ -668,6 +686,9 @@ fun AgentToolCallCard(
                             modifier = Modifier.padding(bottom = 4.dp)
                         )
                     }
+
+                    // a read's or an image tool's pictures are its result: first. A shell command's come after its text.
+                    if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder)
 
                     if (shownText.isEmpty() && shownImages.isNotEmpty() && !isRunning) {
                         // the pictures are the result
@@ -759,6 +780,8 @@ fun AgentToolCallCard(
                             }
                         }
                     }
+
+                    if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp))
                 }
             }
         }
@@ -793,3 +816,22 @@ fun AgentToolCallCard(
 /** A tool name as words for the card label: "invoke_subagent" → "invoke subagent", "CronCreate" stays. */
 internal fun readableToolName(name: String): String =
     name.trim().replace('_', ' ').replace(Regex("\\s+"), " ").ifBlank { "tool" }
+
+/** "(lines 3-9)" at the end of a file card's command. */
+private val LINE_RANGE_SUFFIX = Regex("\\s*\\(lines [^)]*\\)$")
+
+/** A path on a card: a tap copies the whole path, a long press shows the file's details. */
+@Composable
+private fun Modifier.pathGestures(path: String): Modifier {
+    if (path.isBlank()) return this
+    val context = LocalContext.current
+    val links = LocalFileLinkHandler.current
+    return this.pointerInput(path) {
+        detectTapGestures(
+            onTap = {
+                if (SafeClipboard.copy(context, "Path", path)) Toast.makeText(context, L.components.agentToolCallCard.pathCopied, Toast.LENGTH_SHORT).show()
+            },
+            onLongPress = { links.onShowDetails(java.net.URLEncoder.encode(path, "UTF-8")) }
+        )
+    }
+}

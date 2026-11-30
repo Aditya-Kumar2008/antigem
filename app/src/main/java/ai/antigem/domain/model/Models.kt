@@ -50,7 +50,9 @@ data class ToolCall(
     /** The chat a subagent call ran in (Claude "agent-<id>", an OpenCode child session, an Antigravity subagent conversation). */
     val linkedConversationId: String? = null,
     /** How the call was allowed or denied, when the agent records it ("Allowed · config · classifier"). */
-    val permission: String? = null
+    val permission: String? = null,
+    /** The file or folder the tool worked on, as a full path (the card shows it shortened under its header). */
+    val filePath: String? = null
 )
 
 @Serializable

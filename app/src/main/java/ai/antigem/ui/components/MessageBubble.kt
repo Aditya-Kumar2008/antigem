@@ -1131,24 +1131,36 @@ private fun formatUserDisplayContent(content: String): String {
     return content.trim()
 }
 
+/** Where a picture attachment is read from: its local copy, its bridge address, or its path. */
+internal fun attachmentRawUri(attachment: ai.antigem.domain.model.ChatAttachment): String {
+    val path = attachment.path
+    return when {
+        !attachment.localUri.isNullOrBlank() -> attachment.localUri
+        !attachment.url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(attachment.url)
+        path.startsWith("data:image/") || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("content://") -> path
+        path.startsWith("file://") -> path
+        path.isNotBlank() -> "file://$path"
+        !attachment.base64.isNullOrBlank() -> "data:${attachment.mimeType ?: "image/jpeg"};base64,${attachment.base64}"
+        else -> ""
+    }
+}
+
+/**
+ * One picture. [contentScale] Crop fills a tile; Fit shows the whole picture (with [imageModifier] sizing it).
+ * [sizePx] loads it no larger than that (thumbnails). [onFailed] says when it cannot be shown (gone, not readable).
+ */
 @Composable
-private fun UserMessageImageItem(
+internal fun UserMessageImageItem(
     attachment: ai.antigem.domain.model.ChatAttachment,
     modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    imageModifier: Modifier = Modifier.fillMaxSize(),
+    sizePx: Int? = null,
+    onFailed: (() -> Unit)? = null,
     onImageClick: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val rawUri = remember(attachment) {
-        val path = attachment.path
-        when {
-            !attachment.localUri.isNullOrBlank() -> attachment.localUri
-            !attachment.url.isNullOrBlank() -> ai.antigem.data.preferences.AuthPreferences.rebaseBridgeUrl(attachment.url)
-            path.startsWith("data:image/") || path.startsWith("http://") || path.startsWith("https://") || path.startsWith("content://") -> path
-            path.startsWith("file://") -> path
-            path.isNotBlank() -> "file://$path"
-            else -> ""
-        }
-    }
+    val rawUri = remember(attachment) { attachmentRawUri(attachment).let { if (it.startsWith("data:") && !attachment.base64.isNullOrBlank()) "" else it } }
     val memKey = remember(rawUri) { HubMediaResolver.normalizeKey(rawUri) }
     var resolvedUri by remember(rawUri) {
         mutableStateOf(if (rawUri.isNotBlank()) HubMediaResolver.getResolvedUriSync(context, rawUri) else "")
@@ -1205,17 +1217,23 @@ private fun UserMessageImageItem(
             AsyncImage(
                 model = coil.request.ImageRequest.Builder(context)
                     .data(coilData)
-                    .memoryCacheKey(memKey.ifBlank { null })
+                    .memoryCacheKey(memKey.ifBlank { null }?.let { k -> sizePx?.let { "$k@$it" } ?: k })
+                    .apply { sizePx?.let { size(it) } }
                     .crossfade(false)
                     .listener(
                         onSuccess = { _, _ -> android.util.Log.d("ANTI_MEDIA", "AsyncImage: Loaded successfully for ${attachment.name}") },
-                        onError = { _, res -> android.util.Log.e("ANTI_MEDIA", "AsyncImage: Failed for ${attachment.name}: ${res.throwable.message}") }
+                        onError = { _, res ->
+                            android.util.Log.e("ANTI_MEDIA", "AsyncImage: Failed for ${attachment.name}: ${res.throwable.message}")
+                            onFailed?.invoke()
+                        }
                     )
                     .build(),
                 contentDescription = attachment.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                contentScale = contentScale,
+                modifier = imageModifier
             )
+        } else {
+            LaunchedEffect(Unit) { onFailed?.invoke() }
         }
     }
 }
