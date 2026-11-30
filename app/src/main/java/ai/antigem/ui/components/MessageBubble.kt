@@ -1044,7 +1044,7 @@ fun TokenUsageTelemetryPill(
             // what the reply cost, when the agent reports it (OpenCode, Claude)
             usage.costUsd?.takeIf { it > 0 }?.let { cost ->
                 Text(
-                    text = "$" + String.format(java.util.Locale.US, if (cost < 0.01) "%.4f" else "%.2f", cost),
+                    text = formatCost(cost),
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -1445,3 +1445,13 @@ private fun UserMessageDocumentItem(
     }
 }
 
+
+/** A cost as money: "$0.22", "$0.0055", tiny ones "$0.000031" instead of "$0.0000". */
+internal fun formatCost(cost: Double): String {
+    val decimals = when {
+        cost >= 0.01 -> 2
+        cost >= 0.0001 -> 4
+        else -> 6
+    }
+    return "$" + String.format(java.util.Locale.US, "%.${decimals}f", cost)
+}

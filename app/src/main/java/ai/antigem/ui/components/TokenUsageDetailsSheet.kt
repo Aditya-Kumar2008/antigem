@@ -142,7 +142,7 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                             ?: (usage.promptTokens + usage.outputTokens + usage.cachedTokens + usage.cacheCreationTokens)
                         add(Triple(Icons.Outlined.Functions, L.components.tokenUsageDetails.total to grouped(total), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         if (usage.durationMs > 0) add(Triple(Icons.Outlined.Timer, L.components.tokenUsageDetails.time to durationText(usage.durationMs), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
-                        usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to String.format(java.util.Locale.US, "$%.4f", it), c.accentTeal)) }
+                        usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to formatCost(it), c.accentTeal)) }
                         // how the reply ended and was made (Claude history)
                         val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                         usage.stopReason?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Flag, L.components.tokenUsageDetails.stopReason to it, muted)) }
