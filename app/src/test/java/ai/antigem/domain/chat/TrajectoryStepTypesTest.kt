@@ -45,7 +45,7 @@ class TrajectoryStepTypesTest {
         val change = calls.single { it.name == "file_change" }
         assertTrue(change.createdFile)
         assertEquals("+package p\n-old\n same", change.output)
-        val sub = calls.single { it.name == "invoke_subagent" }
+        val sub = calls.single { it.name == "subagent" }
         assertEquals("child-conv", sub.linkedConversationId)
         assertEquals("Detective", sub.command)
     }
@@ -69,7 +69,10 @@ class TrajectoryStepTypesTest {
         assertFalse("an overwrite is no new file", edits[0].createdFile)
         assertEquals(" Line 1\n-Line 2\n+Line 2 (updated)\n ", edits[1].output)
         assertTrue(edits[2].createdFile)
-        assertTrue(calls.single { it.name == "run_command" }.output.startsWith("Moved to the background (task-8)"))
+        val bg = calls.single { it.name == "run_command" }
+        assertTrue(bg.output.startsWith("Moved to the background (task-8)"))
+        // the task's result is on the card that started it too
+        assertTrue(bg.output, bg.output.endsWith("── Result when the task ended ──\nCommand exited with code 0."))
         val task = calls.single { it.command == "Background sleep task finished" }
         assertEquals("Command exited with code 0.", task.output)
         assertEquals(null, task.linkedConversationId)
@@ -106,6 +109,21 @@ class TrajectoryStepTypesTest {
         assertEquals("", calls[0].output)
         assertTrue(calls[1].output.startsWith("Command exited with code 0."))
         assertEquals(0, calls[1].exitCode)
+    }
+
+    @Test
+    fun aFailedEditNamesItsFileAndAGenericToolTakesTheHubsTitle() {
+        val calls = run(
+            """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"CORTEX_STEP_STATUS_ERROR","metadata":{"tool_call":{"name":"edit_file"}},"error":{"short_error":"target content not found in the file"},"code_action":{"action_spec":{"command":{"is_edit":true,"file":{"absolute_uri":"file:///tmp/x/style.css"}}}}}""",
+            """{"type":"CORTEX_STEP_TYPE_GENERIC","status":"$done","metadata":{"tool_call":{"name":"manage_task"}},"generic":{"args":{"Action":"kill","TaskId":"conv/task-24"},"result":{"result":"Created At: 2026-11-30T17:59:58+08:00\nCompleted At: 2026-11-30T17:59:59+08:00\nTask \"conv/task-24\" cancelled.","step_render_info":{"title_prefix":"Killed task","title_parts":[{"text":"Start background HTTP server on port 8123"}]}}}}"""
+        )
+        val edit = calls[0]
+        assertEquals("style.css", edit.command)
+        assertEquals(ToolType.EDIT_FILE, edit.toolType)
+        assertEquals("FAILED", edit.status)
+        assertTrue(edit.output.contains("target content not found"))
+        assertEquals("Killed task · Start background HTTP server on port 8123", calls[1].command)
+        assertEquals("Task \"conv/task-24\" cancelled.", calls[1].output)
     }
 
     @Test

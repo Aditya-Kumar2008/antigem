@@ -183,6 +183,7 @@ class TrajectoryEngine {
         if (step.status != CortexStepStatus.CORTEX_STEP_STATUS_DONE) return false
         step.code_action?.let { return it.action_result?.edit?.diff?.unified_diff?.lines.isNullOrEmpty() }
         step.view_file?.let { return it.content.isBlank() && it.media_data == null && it.binary_data == null }
+        step.generic?.result?.let { return it.result.isBlank() && it.full_output_uri.isNotBlank() }
         return false
     }
 
@@ -287,6 +288,8 @@ class TrajectoryEngine {
         fullSteps.clear()
         slimSteps.clear()
         slimStepsAsked.clear()
+        taskResults.clear()
+        taskPatchedTurns = java.util.IdentityHashMap()
         activeTurnStartStep = 0
         userRespondedStepIndices.clear()
         completedTurns.clear()
@@ -779,7 +782,46 @@ class TrajectoryEngine {
     /**
      * Returns the full conversational feed: Completed Turns (cached) + Active Turn (lightweight).
      */
-    fun getTurns(): List<ChatTurn> {
+    fun getTurns(): List<ChatTurn> = withTaskResults(buildTurns())
+
+    /** A background task's result (by task id, "task-24"), shown on the command card that started the task too. */
+    private val taskResults = java.util.concurrent.ConcurrentHashMap<String, String>()
+    @Volatile private var taskResultsVersion = 0
+    @Volatile private var taskPatchedTurns = java.util.IdentityHashMap<ChatTurn, Pair<Int, ChatTurn>>()
+
+    /** The turns with each background task's result added to the card of the command that started it. */
+    private fun withTaskResults(turns: List<ChatTurn>): List<ChatTurn> {
+        if (taskResults.isEmpty()) return turns
+        val version = taskResultsVersion
+        val known = taskPatchedTurns
+        val next = java.util.IdentityHashMap<ChatTurn, Pair<Int, ChatTurn>>()
+        val out = turns.map { t ->
+            val turn = t as? ChatTurn.Assistant ?: return@map t
+            val patched = known[t]?.takeIf { it.first == version }?.second ?: patchTaskCards(turn)
+            next[t] = version to patched
+            patched
+        }
+        taskPatchedTurns = next
+        return out
+    }
+
+    private fun patchTaskCards(turn: ChatTurn.Assistant): ChatTurn {
+        var changed = false
+        val blocks = turn.blocks.map { b ->
+            val tool = (b as? TurnBlock.Tool)?.toolCall ?: return@map b
+            if (tool.toolType != ToolType.BASH) return@map b
+            val (_, result) = taskResults.entries.firstOrNull { (id, _) -> tool.output.contains(L.chat.trajectoryEngine.movedToBackground(id)) }
+                ?.toPair() ?: return@map b
+            changed = true
+            (b as TurnBlock.Tool).copy(toolCall = tool.copy(
+                output = tool.output + "\n\n" + L.chat.trajectoryEngine.backgroundTaskResult + "\n" + result,
+                exitCode = tool.exitCode ?: GENERIC_EXIT_CODE.find(result.take(300))?.groupValues?.get(1)?.toIntOrNull()
+            ))
+        }
+        return if (changed) turn.copy(blocks = blocks) else turn
+    }
+
+    private fun buildTurns(): List<ChatTurn> {
         val baseTurns = if (pendingUserTurn != null && completedTurns.none { it is ChatTurn.User && it.stepIndex == pendingUserTurn!!.stepIndex }) {
             completedTurns + pendingUserTurn!!
         } else {
@@ -1180,6 +1222,12 @@ class TrajectoryEngine {
             val isBackgroundStopNotice = msgText.contains("subagents and background tasks have been stopped", ignoreCase = true) ||
                     msgText.contains("server restart", ignoreCase = true) ||
                     msgText.contains("stopped due to server restart", ignoreCase = true)
+            // a background task's result: also shown on the card of the command that started it
+            if (!isBackgroundStopNotice && msgText.isNotBlank()) {
+                sender?.let { TASK_ID.find(it)?.value }?.let { id ->
+                    if (taskResults.put(id, msgText) != msgText) taskResultsVersion++
+                }
+            }
 
             if (!isHidden && !isBackgroundStopNotice && msgText.isNotBlank()) {
                 blocks.add(
@@ -1211,7 +1259,8 @@ class TrajectoryEngine {
             // a tool that failed: keep its card (command, output, exit code) and add the error to it, instead of
             // replacing the whole card with a generic error notice
             if (step.type != CortexStepType.CORTEX_STEP_TYPE_ERROR_MESSAGE && isToolStep(step)) {
-                val failed = extractToolCallFromStep(step, stepIndex)
+                // the card of its kind when it has one (a failed edit_file names its file, not "code_action")
+                val failed = (specialStepBlock(step, stepIndex) as? TurnBlock.Tool)?.toolCall ?: extractToolCallFromStep(step, stepIndex)
                 if (failed != null) {
                     val cancelled = shortErr.contains("cancel", ignoreCase = true) ||
                         userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true)
@@ -1272,6 +1321,14 @@ class TrajectoryEngine {
         step.type in INTERNAL_STEP_TYPES || step.ephemeral_message != null || step.finish != null ||
             step.suggested_responses != null || step.plan_input != null ||
             step.generic?.result?.step_render_info?.hidden == true
+
+    /** The hub's own title of a step: "Killed task · Start background HTTP server on port 8123". */
+    private fun renderTitle(info: exa.language_server_pb.StepRenderInfo?): String? {
+        info ?: return null
+        val parts = info.title_parts.mapNotNull { p -> p.text.takeIf { it.isNotBlank() } }
+        val title = info.title.takeIf { it.isNotBlank() } ?: parts.joinToString(" ").takeIf { it.isNotBlank() }
+        return listOfNotNull(info.title_prefix.takeIf { it.isNotBlank() }, title).joinToString(" · ").takeIf { it.isNotBlank() }
+    }
 
     private fun fileName(uri: String): String = uri.removePrefix("file://").let { p -> p.substringAfterLast('/').ifBlank { p } }
 
@@ -1353,7 +1410,7 @@ class TrajectoryEngine {
             val who = listOfNotNull(spec?.role, spec?.type_name, a.subagent_name).firstOrNull { it.isNotBlank() }.orEmpty()
             val prompt = a.prompt.ifBlank { spec?.initial_prompt.orEmpty() }
             val linked = a.results.firstNotNullOfOrNull { it.conversation_id.takeIf { id -> id.isNotBlank() } } ?: a.conversation_id.takeIf { it.isNotBlank() }
-            return card("invoke_subagent", ToolType.UNKNOWN, who, prompt.ifBlank { base.output }, linked = linked)
+            return card("subagent", ToolType.UNKNOWN, who, prompt.ifBlank { base.output }, linked = linked)
         }
         step.browser_subagent?.let { b ->
             val out = listOf(b.result, b.task_summary).filter { it.isNotBlank() }.joinToString("\n\n").ifBlank { b.task }
@@ -1697,6 +1754,7 @@ class TrajectoryEngine {
                 // read_file / write_file (agy CLI tools): the file name, like the other file cards
                 val filePath = if (rawName == "read_file" || rawName == "write_file") argsMap["Path"] ?: argsMap["AbsolutePath"] else null
                 command = filePath?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: renderTitle(step.generic?.result?.step_render_info)
                     ?: meta?.tool_action?.takeIf { it.isNotBlank() }
                     ?: meta?.tool_summary?.takeIf { it.isNotBlank() }
                     ?: rawName
