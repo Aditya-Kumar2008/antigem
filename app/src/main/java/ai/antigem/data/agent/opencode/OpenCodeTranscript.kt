@@ -66,6 +66,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         var toolMeta: ToolMeta? = null
         /** Pictures in the result (an image read), kept as files. */
         var toolImages: List<ai.antigem.domain.model.ChatAttachment> = emptyList()
+        /** A notice about another chat (a subagent's result): its card links there. */
+        var linkedSession: String? = null
     }
 
     /**
@@ -80,7 +82,9 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val truncated: Boolean,
         val truncatedPath: String?,
         val innerCalls: List<String>,
-        val diff: String?
+        val diff: String?,
+        /** A subagent call's child session (metadata.sessionID). */
+        val childSession: String? = null
     )
 
     class Msg(val id: String, val role: String, var created: Long) {
@@ -266,6 +270,11 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 msg.finish = m.str("finish")
                 applyTokens(msg, m.o("tokens"), m.dbl("cost"))
                 m.o("error")?.let { setError(msg, it) }
+                // the provider failed and OpenCode tried again: say so (live it was only a passing notice)
+                m.o("retry")?.let { r ->
+                    msg.parts.add(noticePart("retry:$id", L.agent.openCodeTranscript.retriedAttempt(r.long("attempt") ?: 2),
+                        r.o("error").str("message").orEmpty(), "SUCCESS"))
+                }
                 var textN = 0
                 var reasoningN = 0
                 for (c in m.a("content").orEmpty()) {
@@ -303,6 +312,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     m.o("error")?.let { err -> lastAssistant()?.let { setError(it, err) } }
                 }
             }
+            // background results, subagent results, model / agent switches: a System card each (they were dropped)
+            "synthetic" -> messages[id] = syntheticNotice(id, created, m)
+            "system" -> if (m.o("metadata").str("notice") != "instructions") {
+                // instruction updates ("Today's date is…", AGENTS.md changed) come with every prompt: not shown
+                messages[id] = noticeMsg(id, created, m.str("description") ?: L.agent.openCodeTranscript.systemNote, m.str("text").orEmpty())
+            }
+            "model-switched" -> messages[id] = switchNotice(id, created, L.agent.openCodeTranscript.modelSwitched,
+                modelRef(m.o("previous")), modelRef(m.o("model")))
+            "agent-switched" -> messages[id] = switchNotice(id, created, L.agent.openCodeTranscript.agentSwitched,
+                m.str("previous"), m.str("agent"))
             "compaction", "summary" -> {
                 val msg = Msg(id, "summary", created)
                 msg.text = m.str("text") ?: m.str("summary") ?: L.agent.openCodeTranscript.theConversationWasCompacted
@@ -497,9 +516,74 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     f.o("metadata") ?: JsonObject(emptyMap()))
             }
             "form.replied", "form.cancelled" -> pendingForms.remove(d.str("formID") ?: d.str("id") ?: d.o("form").str("id"))
+            // the same notices as the stored ones (the reloaded history replaces them)
+            "session.synthetic" -> {
+                val id = "live_syn_${++liveNotices}"
+                messages[id] = syntheticNotice(id, System.currentTimeMillis(), d)
+            }
+            "session.model.selected" -> {
+                val id = "live_model_${++liveNotices}"
+                messages[id] = switchNotice(id, System.currentTimeMillis(), L.agent.openCodeTranscript.modelSwitched,
+                    modelRef(d.o("previous")), modelRef(d.o("model")) ?: return false)
+            }
+            "session.agent.selected" -> {
+                val id = "live_agent_${++liveNotices}"
+                messages[id] = switchNotice(id, System.currentTimeMillis(), L.agent.openCodeTranscript.agentSwitched,
+                    d.str("previous"), d.str("agent") ?: return false)
+            }
             else -> return false
         }
         return true
+    }
+
+    private var liveNotices = 0
+
+    /** A System card part: [title] on the card, [body] when it is opened. */
+    private fun noticePart(key: String, title: String, body: String, status: String, linked: String? = null, exit: Int? = null): Part =
+        Part(key, Part.Kind.TOOL).also {
+            it.toolName = SYSTEM_TOOL
+            it.toolStatus = status
+            it.toolInput = buildJsonObject { put("description", title) }
+            it.toolOutput = body
+            it.linkedSession = linked
+            it.exitCode = exit
+        }
+
+    /** A message that is only a System card (role "notice": shown with the replies around it). */
+    private fun noticeMsg(id: String, created: Long, title: String, body: String, status: String = "SUCCESS",
+                          linked: String? = null, exit: Int? = null): Msg =
+        Msg(id, "notice", created).also {
+            it.completed = created
+            it.parts.add(noticePart("tool:$id", title, body, status, linked, exit))
+        }
+
+    private fun switchNotice(id: String, created: Long, title: String, from: String?, to: String?): Msg =
+        noticeMsg(id, created, title + ": " + listOfNotNull(from, to).joinToString(" → "), listOfNotNull(from, to).joinToString(" → "))
+
+    /**
+     * A synthetic message: a background shell's or image job's result, a subagent's result (linked to its chat), or a
+     * note OpenCode put into the chat (plan-mode reminders, a fork notice, loaded instructions).
+     */
+    private fun syntheticNotice(id: String, created: Long, m: JsonObject): Msg {
+        val md = m.o("metadata")
+        val description = m.str("description")?.takeIf { it.isNotBlank() }
+        val body = m.str("text").orEmpty().replace(BACKGROUND_RESULT_TAG, "").trim()
+        val state = md.str("state")
+        val signal = md.str("signal")
+        val exit = md.long("exit")?.toInt()
+        val status = when {
+            state == "error" || (exit != null && exit != 0) -> "FAILED"
+            state == "cancelled" || signal != null -> "TERMINATED"
+            else -> "SUCCESS"
+        }
+        val title = when (md.str("source")) {
+            "shell" -> L.agent.openCodeTranscript.backgroundShellResult(description ?: md.str("shellID").orEmpty())
+            "subagent" -> L.agent.openCodeTranscript.subagentResult(md.str("agent") ?: description ?: "subagent")
+            "generate_image" -> L.agent.openCodeTranscript.imageJobResult
+            else -> description ?: L.agent.openCodeTranscript.systemNote
+        }
+        val note = signal?.let { L.agent.openCodeTranscript.endedBySignal(it) + "\n\n" }.orEmpty()
+        return noticeMsg(id, created, title, note + body, status, linked = md.str("childID"), exit = exit)
     }
 
     fun addPermission(p: Permission) {
@@ -705,7 +789,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 mixLong(p.startedAt ?: -1L); mixLong(p.endedAt ?: -1L); mixInt(p.exitCode ?: Int.MIN_VALUE)
                 mixBool(p.awaitingPermission)
                 mixRef(p.toolAnswers)
-                mixRef(p.toolMeta); mixRef(p.toolImages)
+                mixRef(p.toolMeta); mixRef(p.toolImages); mixStr(p.linkedSession)
             }
         }
         return h
@@ -761,7 +845,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 promptTokens = usage.promptTokens + step.inputTokens.toInt(),
                 outputTokens = usage.outputTokens + step.outputTokens.toInt() + step.reasoningTokens.toInt(),
                 cachedTokens = usage.cachedTokens + step.cacheRead.toInt(),
-                cacheCreationTokens = usage.cacheCreationTokens + step.cacheWrite.toInt()
+                cacheCreationTokens = usage.cacheCreationTokens + step.cacheWrite.toInt(),
+                reasoningTokens = usage.reasoningTokens + step.reasoningTokens.toInt()
             )
             cost += step.cost
         }
@@ -779,7 +864,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val first = steps.first()
         val last = steps.last()
         val started = first.created
-        val ended = last.completed
+        // (a notice can come last: the reply ended with its last step that has an end)
+        val ended = steps.mapNotNull { it.completed }.maxOrNull() ?: last.completed
         val total = usage.promptTokens + usage.outputTokens + usage.cachedTokens + usage.cacheCreationTokens
         return ChatMessage(
             id = first.id,
@@ -847,7 +933,10 @@ class OpenCodeTranscript(var sessionId: String = "") {
             durationMs = p.startedAt?.let { s -> p.endedAt?.let { e -> (e - s).coerceAtLeast(0) } },
             interactionType = "opencode",
             images = p.toolImages,
-            createdFile = created
+            createdFile = created,
+            // a subagent call (and a subagent's result notice) opens the child chat
+            linkedConversationId = p.linkedSession
+                ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS }
         )
     }
 
@@ -956,6 +1045,14 @@ class OpenCodeTranscript(var sessionId: String = "") {
     }
 
     companion object {
+        /** The tool name of the System cards made from OpenCode's own messages (see noticeMsg). */
+        const val SYSTEM_TOOL = "system_notice"
+
+        private val SUBAGENT_TOOLS = setOf("subagent", "task", "agent")
+
+        /** The wrapper OpenCode puts around a background result: `<background-result kind=… state=…>` … `</background-result>`. */
+        private val BACKGROUND_RESULT_TAG = Regex("</?background-result[^>]*>")
+
         /** Retries of a busy / rate-limited provider before the app stops the turn (OpenCode itself keeps going). */
         const val MAX_RETRIES = 3
 
@@ -1017,8 +1114,9 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 "↳ ${c.str("tool") ?: c.str("name") ?: "?"} (${c.str("status") ?: "?"})"
             }
             val diff = diffOfFiles(md.a("files"))
-            if (signal == null && background == null && !failed && !truncated && inner.isEmpty() && diff == null) return null
-            return ToolMeta(signal, background, failed, truncated, md.str("outputPath")?.takeIf { truncated }, inner, diff)
+            val child = md.str("sessionID")?.takeIf { it.isNotBlank() }
+            if (signal == null && background == null && !failed && !truncated && inner.isEmpty() && diff == null && child == null) return null
+            return ToolMeta(signal, background, failed, truncated, md.str("outputPath")?.takeIf { truncated }, inner, diff, child)
         }
 
         /**
@@ -1049,6 +1147,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             "webfetch", "fetch", "web_fetch" -> ToolType.READ_URL
             "question" -> ToolType.ASK_CHOICE
             "generate_image" -> ToolType.GENERATE_IMAGE
+            SYSTEM_TOOL -> ToolType.SYSTEM_NOTIFICATION
             else -> if (name.contains("_") && !name.startsWith("todo")) ToolType.MCP else ToolType.UNKNOWN
         }
 
@@ -1071,6 +1170,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     L.agent.openCodeTranscript.todoListValueTodoscountDone(todos.count { it.str("status") == "completed" }, todos.size)
                 }
                 "skill" -> s("name", "id")
+                SYSTEM_TOOL -> s("description")
                 else -> input.entries.firstOrNull { it.value is JsonPrimitive }?.let { (it.value as JsonPrimitive).contentOrNull?.take(80) }.orEmpty()
             }.ifBlank { name }
         }
