@@ -3025,8 +3025,12 @@ fun ChatScreen(
                                             .fillMaxWidth()
                                             .heightIn(min = 48.dp) // touch target size for accessibility
                                             .clickable(role = Role.Button) {
-                                                // replaces only the "@query" at the cursor: text after it stays
-                                                val inserted = "@${file.path} "
+                                                // replaces only the "@query" at the cursor: text after it stays. The path
+                                                // is relative to the chat's project (the agent runs in it), not the whole
+                                                // absolute one; one outside it (shouldn't happen) stays absolute.
+                                                val root = mentionProjectPath?.trimEnd('/').orEmpty()
+                                                val shown = if (root.isNotEmpty() && file.path.startsWith("$root/")) file.path.removePrefix("$root/") else file.path
+                                                val inserted = "@$shown "
                                                 inputState.edit {
                                                     if (atIndex in 0..atEnd && atEnd <= length) {
                                                         replace(atIndex, atEnd, inserted)
