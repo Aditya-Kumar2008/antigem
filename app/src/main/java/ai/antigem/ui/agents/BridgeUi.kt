@@ -228,18 +228,24 @@ fun AgyAccountCard(
             when {
                 entry == null -> Text(L.common.checking, fontSize = 12.5.sp, color = subtle)
                 cli?.installed == false -> Text(L.agents.bridgeUi.installAgyAboveThenSignIn, fontSize = 12.5.sp, color = subtle)
-                entry.isReady -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(auth.displayName.ifBlank { auth.email.ifBlank { L.common.signedIn } }, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                        listOf(auth.email.takeIf { it != auth.displayName }.orEmpty(), auth.userTier.ifBlank { auth.planName })
-                            .filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
-                            ?.let { Text(it, fontSize = 12.sp, color = subtle) }
+                entry.isReady -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(auth.displayName.ifBlank { auth.email.ifBlank { L.common.signedIn } }, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                            listOf(auth.email.takeIf { it != auth.displayName }.orEmpty(), auth.userTier.ifBlank { auth.planName })
+                                .filter { it.isNotBlank() }.joinToString(" · ").takeIf { it.isNotBlank() }
+                                ?.let { Text(it, fontSize = 12.sp, color = subtle) }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        // asks first: this button takes the place of Check the moment the sign-in lands, so a repeated tap hit it
+                        var confirmSignOut by remember { mutableStateOf(false) }
+                        OutlinedButton(onClick = { confirmSignOut = true }) { Text(L.common.signOut, color = MaterialTheme.colorScheme.error) }
+                        if (confirmSignOut) ConfirmSignOutDialog(AgentKind.AGY.label(), auth.email, onConfirm = onSignOut, onDismiss = { confirmSignOut = false })
                     }
-                    Spacer(Modifier.width(8.dp))
-                    // asks first: this button takes the place of Check the moment the sign-in lands, so a repeated tap hit it
-                    var confirmSignOut by remember { mutableStateOf(false) }
-                    OutlinedButton(onClick = { confirmSignOut = true }) { Text(L.common.signOut, color = MaterialTheme.colorScheme.error) }
-                    if (confirmSignOut) ConfirmSignOutDialog(AgentKind.AGY.label(), auth.email, onConfirm = onSignOut, onDismiss = { confirmSignOut = false })
+                    val cloudOn by ai.antigem.data.agent.agy.AgyCloud.enabled.collectAsState()
+                    if (cloudOn && ai.antigem.data.agent.agy.AgyCloud.isMissingRequiredScope(auth.grantedScopes)) {
+                        Text(L.agent.agyCloud.cloudAgentsMissingAicodeScope, fontSize = 11.5.sp, color = Warn)
+                    }
                 }
                 entry.isSignedOut -> {
                     Text(L.agents.bridgeUi.signInWithGoogleToChat, fontSize = 12.5.sp, color = subtle)

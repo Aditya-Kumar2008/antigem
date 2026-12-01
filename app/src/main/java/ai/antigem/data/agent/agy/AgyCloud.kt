@@ -2,8 +2,12 @@ package ai.antigem.data.agent.agy
 
 import android.content.Context
 import android.content.SharedPreferences
+import ai.antigem.data.preferences.AuthPreferences
+import ai.antigem.data.remote.AgyBridgeService
 import ai.antigem.data.remote.services.AgyLanguageService
 import ai.antigem.data.remote.services.executeSafely
+import okhttp3.Request
+import org.json.JSONObject
 import exa.language_server_pb.BackendType
 import exa.language_server_pb.CreateProjectRequest
 import exa.language_server_pb.DeleteProjectRequest
@@ -43,12 +47,22 @@ import ai.antigem.i18n.L
 object AgyCloud {
     private val BACKEND = BackendType.BACKEND_TYPE_REMOTE_AICODE
     const val WEB_URL = "https://antigravity.google.com/remote"
+    const val AICODE_SCOPE = "https://www.googleapis.com/auth/aicode"
+    private const val WARM_UP_WINDOW_MS = 70_000L
 
     /**
      * The biggest file a cloud chat can be sent: the hub copies each file into its temp media (SaveMediaAsArtifact)
      * and inlines that into the message, both capped at 20 MiB a file (agy 1.5.x).
      */
     const val MAX_FILE_BYTES = 20L * 1024 * 1024
+
+    data class HubCloudDiag(
+        val uptimeMs: Long = -1L,
+        val authRefreshed: Boolean = false,
+        val locationBlocked: Boolean = false,
+        val detectedLocation: String = "",
+        val scopeMissing: Boolean = false
+    )
 
     data class CloudProject(val id: String, val name: String, val repos: List<RemoteResource>, val raw: Project)
 
@@ -91,6 +105,47 @@ object AgyCloud {
     /** Called when cloud agents are switched on or off: the chat list adds or drops its cloud part. */
     @Volatile var onEnabledChanged: ((Boolean) -> Unit)? = null
 
+    @Volatile private var missingAicodeScope: Boolean = false
+    @Volatile private var currentEmail: String? = null
+    @Volatile private var hubOnlineAtMs: Long = 0L
+    @Volatile private var lastAuthSwitchMs: Long = 0L
+    @Volatile private var warmUpExhausted: Boolean = false
+    @Volatile private var lastDiag: HubCloudDiag? = null
+
+    fun hasRequiredScope(grantedScopes: List<String>): Boolean =
+        grantedScopes.isEmpty() || grantedScopes.any { it.equals(AICODE_SCOPE, ignoreCase = true) }
+
+    fun isMissingRequiredScope(grantedScopes: List<String>): Boolean =
+        grantedScopes.isNotEmpty() && grantedScopes.none { it.equals(AICODE_SCOPE, ignoreCase = true) }
+
+    fun onHubRestarting() {
+        hubOnlineAtMs = System.currentTimeMillis()
+        lastAuthSwitchMs = 0L
+        warmUpExhausted = false
+        lastDiag = null
+        if (_error.value == L.agent.agyCloud.cloudAgentsStartAboutAMinute) {
+            _error.value = null
+        }
+    }
+
+    fun onHubOnline() {
+        if (hubOnlineAtMs == 0L) {
+            hubOnlineAtMs = System.currentTimeMillis()
+        }
+    }
+
+    fun onSignedOut() {
+        missingAicodeScope = false
+        currentEmail = null
+        hubOnlineAtMs = 0L
+        lastAuthSwitchMs = 0L
+        warmUpExhausted = false
+        lastDiag = null
+        select(null)
+        _projects.value = emptyList()
+        _error.value = null
+    }
+
     fun init(context: Context) {
         if (sp != null) return
         val p = context.applicationContext.getSharedPreferences("agy_cloud", Context.MODE_PRIVATE)
@@ -122,19 +177,29 @@ object AgyCloud {
 
     /**
      * agy is signed in as [email]. Cloud projects (and the one picked for new chats) belong to an account, so when
-     * another account is signed in (switched in the app, in a terminal, or while the app was closed) the previous
-     * account's projects, picked project and error are dropped. Returns true when the account changed; the caller then
-     * reloads the cloud parts (only while cloud agents are on). The first account seen is just remembered.
+     * another account is signed in (switched in the app, in a terminal, or while the app was closed) — or when the
+     * active account re-authenticates ([forceReload]) — the previous state and errors are dropped so the caller reloads
+     * cleanly. Returns true when cloud state should reload; the very first account seen on cold start is just remembered.
      */
-    fun onSignedIn(email: String): Boolean {
-        val account = email.trim().lowercase()
+    fun onSignedIn(
+        email: String,
+        grantedScopes: List<String> = emptyList(),
+        forceReload: Boolean = false
+    ): Boolean {
+        val clean = email.trim()
+        val account = clean.lowercase()
+        currentEmail = clean.ifBlank { null }
+        missingAicodeScope = isMissingRequiredScope(grantedScopes)
         val p = sp ?: return false
         if (account.isBlank()) return false
         val before = p.getString("account", null)
-        if (before == account) return false
-        p.edit().putString("account", account).apply()
-        if (before == null) return false
-        select(null)
+        val changed = before != account
+        if (changed) p.edit().putString("account", account).apply()
+        if (!forceReload && (before == null || !changed)) return false
+        lastAuthSwitchMs = System.currentTimeMillis()
+        warmUpExhausted = false
+        lastDiag = null
+        if (changed) select(null)
         _projects.value = emptyList()
         _error.value = null
         return true
@@ -144,13 +209,33 @@ object AgyCloud {
 
     /**
      * The hub refuses cloud calls with FAILED_PRECONDITION ("cloud conversations are not enabled") for about a minute
-     * after it starts: its account feature switch for cloud agents (`enable-remote-ai`) only turns on with its first
-     * feature-flag poll, ~60 s after start (tested with agy 1.5.3; the hub's own web UI waits the same way).
+     * after it starts when `enable-remote-ai` has not finished polling yet, or permanently if the token lacks `aicode`
+     * scope, the network location is blocked, or the account is ineligible.
      */
     fun isWarmingUp(message: String?): Boolean {
         val m = message.orEmpty()
         return m.contains("FAILED_PRECONDITION", true) || m.contains("not enabled", true) || m.contains("Precondition", true)
     }
+
+    private fun isNotEnabledMessage(message: String?): Boolean {
+        val m = message.orEmpty()
+        return isWarmingUp(m) && m.contains("not enabled", true)
+    }
+
+    private fun effectiveWindowStartMs(): Long = maxOf(hubOnlineAtMs, lastAuthSwitchMs)
+
+    private fun isWarmUpWindowElapsed(): Boolean {
+        if (warmUpExhausted) return true
+        val start = effectiveWindowStartMs()
+        return start > 0L && (System.currentTimeMillis() - start) >= WARM_UP_WINDOW_MS
+    }
+
+    fun shouldRetryWarmUp(message: String?): Boolean =
+        isNotEnabledMessage(message) &&
+            !missingAicodeScope &&
+            lastDiag?.locationBlocked != true &&
+            lastDiag?.scopeMissing != true &&
+            !isWarmUpWindowElapsed()
 
     /** Called when the cloud project list loaded: the chat list may (re)start its cloud part. */
     @Volatile var onAvailable: (() -> Unit)? = null
@@ -159,13 +244,8 @@ object AgyCloud {
         if (!_enabled.value) return@withContext Result.success(emptyList())
         _loading.value = true
         try {
-            // while the hub warms up (about a minute after it starts), try again quietly before showing an error
-            var tries = 0
-            var res = AgyLanguageService.ListProjects().executeSafely(ListProjectsRequest(backend = BACKEND))
-            while (res.isFailure && isWarmingUp(res.exceptionOrNull()?.message) && tries < 30 && _enabled.value) {
-                kotlinx.coroutines.delay(3_000L)
-                tries++
-                res = AgyLanguageService.ListProjects().executeSafely(ListProjectsRequest(backend = BACKEND))
+            val res = callWhenCloudReady {
+                AgyLanguageService.ListProjects().executeSafely(ListProjectsRequest(backend = BACKEND))
             }
             if (!_enabled.value) return@withContext Result.success(emptyList())
             val ids = res
@@ -177,6 +257,7 @@ object AgyCloud {
             _projects.value = list
             val wasFailing = _error.value != null
             _error.value = null
+            warmUpExhausted = false
             if (wasFailing || list.isNotEmpty()) onAvailable?.invoke()
             // a project deleted elsewhere is no longer where new chats start
             if (_selectedProjectId.value != null && list.none { it.id == _selectedProjectId.value }) select(null)
@@ -186,17 +267,62 @@ object AgyCloud {
         }
     }
 
+    private fun fetchHubDiagnostics(): HubCloudDiag? = runCatching {
+        val url = AuthPreferences.currentBridgeHttpUrl.trimEnd('/') + "/api/agy/hub/diag?voice=0"
+        AgyBridgeService.instance.fastClient.newCall(Request.Builder().url(url).get().build()).execute().use { r ->
+            if (!r.isSuccessful) return@runCatching null
+            val root = JSONObject(r.body?.string().orEmpty())
+            val uptimeMs = root.optLong("hub_uptime_ms", -1L)
+            if (uptimeMs >= 0L) {
+                hubOnlineAtMs = System.currentTimeMillis() - uptimeMs
+            }
+            val cloud = root.optJSONObject("cloud")
+            HubCloudDiag(
+                uptimeMs = uptimeMs,
+                authRefreshed = cloud?.optBoolean("auth_refreshed", false) ?: false,
+                locationBlocked = cloud?.optBoolean("location_blocked", false) ?: false,
+                detectedLocation = cloud?.optString("detected_location").orEmpty(),
+                scopeMissing = cloud?.optBoolean("scope_missing", false) ?: false
+            ).also { lastDiag = it }
+        }
+    }.getOrNull()
+
     /**
-     * [call], asked again while the hub answers "cloud conversations are not enabled" (it is starting, or reloading after
-     * an account switch: its cloud switch comes back within about a minute). Other refusals return at once.
+     * Runs [call] and, only while the hub may genuinely still be within its initial warm-up window, retries every 3s
+     * when the hub returns "cloud conversations are not enabled". Stops immediately if the token is missing `aicode`
+     * scope, hub diagnostics show `LOCATION_NOT_ELIGIBLE` / `ACCESS_TOKEN_SCOPE_INSUFFICIENT`, or warm-up elapsed.
      */
-    private suspend fun <T> whenCloudReady(call: suspend () -> Result<T>): Result<T> {
+    private suspend fun <T> callWhenCloudReady(call: suspend () -> Result<T>): Result<T> {
         var res = call()
+        if (res.isSuccess || !isNotEnabledMessage(res.exceptionOrNull()?.message) || missingAicodeScope) {
+            return res
+        }
+        val initialDiag = fetchHubDiagnostics()
+        if (initialDiag?.locationBlocked == true || initialDiag?.scopeMissing == true || isWarmUpWindowElapsed()) {
+            warmUpExhausted = true
+            return res
+        }
+        val startedAt = effectiveWindowStartMs().takeIf { it > 0L }
+            ?: System.currentTimeMillis().also { hubOnlineAtMs = it }
+        val deadlineMs = startedAt + WARM_UP_WINDOW_MS
         var tries = 0
-        while (res.isFailure && res.exceptionOrNull()?.message.orEmpty().contains("not enabled", true) && tries < 20 && _enabled.value) {
+        while (res.isFailure && isNotEnabledMessage(res.exceptionOrNull()?.message) &&
+            _enabled.value && !missingAicodeScope && !warmUpExhausted && System.currentTimeMillis() < deadlineMs
+        ) {
             kotlinx.coroutines.delay(3_000L)
             tries++
             res = call()
+            if (res.isFailure && isNotEnabledMessage(res.exceptionOrNull()?.message) && tries % 5 == 0) {
+                val diag = fetchHubDiagnostics()
+                if (diag?.locationBlocked == true || diag?.scopeMissing == true) {
+                    warmUpExhausted = true
+                    return res
+                }
+            }
+        }
+        if (res.isFailure && isNotEnabledMessage(res.exceptionOrNull()?.message)) {
+            fetchHubDiagnostics()
+            warmUpExhausted = true
         }
         return res
     }
@@ -220,7 +346,7 @@ object AgyCloud {
             backend_type = BACKEND,
             project_resources = Resources(resources = repos.map { Resource(remote_resource = it) })
         )
-        whenCloudReady { AgyLanguageService.CreateProject().executeSafely(CreateProjectRequest(project = project, backend = BACKEND)) }
+        callWhenCloudReady { AgyLanguageService.CreateProject().executeSafely(CreateProjectRequest(project = project, backend = BACKEND)) }
             .getOrElse { return@withContext Result.failure(Exception(friendlyError(it.message))) }
         refreshProjects()
         Result.success(project.id)
@@ -256,18 +382,18 @@ object AgyCloud {
 
     /** The GitHub repos the account connected (on antigravity.google.com); [GitHubNotConnected] before that. */
     suspend fun githubRepos(): Result<List<RemoteResource>> = withContext(Dispatchers.IO) {
-        whenCloudReady { AgyLanguageService.ListAvailableResources().executeSafely(ListAvailableResourcesRequest(backend = BACKEND, type = "github")) }
+        callWhenCloudReady { AgyLanguageService.ListAvailableResources().executeSafely(ListAvailableResourcesRequest(backend = BACKEND, type = "github")) }
             .map { r -> r.resources.sortedBy { it.display_name.lowercase() } }
             .recoverCatching { e ->
                 val m = e.message.orEmpty()
-                // "cloud conversations are not enabled" = the hub is still starting, not a missing GitHub connection
+                // "cloud conversations are not enabled" = not ready/blocked, not a missing GitHub connection
                 if (!m.contains("not enabled", true) && (m.contains("FAILED_PRECONDITION", true) || m.contains("Precondition", true))) throw GitHubNotConnected()
                 throw Exception(friendlyError(m))
             }
     }
 
     suspend fun plugins(): Result<List<CloudPlugin>> = withContext(Dispatchers.IO) {
-        whenCloudReady { AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND)) }
+        callWhenCloudReady { AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND)) }
             .map { r ->
                 r.plugins.map { p ->
                     val live = p.connections.firstOrNull { it.state == RemoteAgentProxyPluginconnection_State.REMOTEAGENTPROXYPLUGINCONNECTION_STATE_CONNECTED }
@@ -285,6 +411,16 @@ object AgyCloud {
             .recoverCatching { throw Exception(friendlyError(it.message)) }
     }
 
+    private fun accountChooserUrl(page: String, email: String?): String {
+        val clean = email?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return page
+        return android.net.Uri.parse("https://accounts.google.com/AccountChooser").buildUpon()
+            .appendQueryParameter("Email", clean)
+            .appendQueryParameter("continue", page)
+            .build().toString()
+    }
+
+    fun webAccountUrl(): String = accountChooserUrl(WEB_URL, currentEmail)
+
     /**
      * Where to connect [pluginId] (e.g. "github"), as the Antigravity app opens it: the plugin's page on
      * antigravity.google.com (the hub's `connect_uri`) through Google's account chooser with the email agy is signed in
@@ -292,7 +428,7 @@ object AgyCloud {
      * instead). Without a page, the service's own sign-in (`authorize_uri`), as the app falls back to.
      */
     suspend fun connectUrl(pluginId: String): Result<String> = withContext(Dispatchers.IO) {
-        AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND))
+        callWhenCloudReady { AgyLanguageService.ListRemotePlugins().executeSafely(ListRemotePluginsRequest(backend = BACKEND)) }
             .map { r ->
                 val p = r.plugins.firstOrNull { it.plugin_id == pluginId } ?: error("The hub doesn't list $pluginId for cloud agents.")
                 val page = p.connect_uri.takeIf { it.startsWith("https://") || it.startsWith("http://") }
@@ -302,11 +438,8 @@ object AgyCloud {
                     val email = AgyLanguageService.GetUserStatus()
                         .executeSafely(exa.language_server_pb.GetUserStatusRequest(metadata = exa.language_server_pb.Metadata()))
                         .getOrNull()?.user_status?.email?.takeIf { it.isNotBlank() && it != "null" }
-                    if (email == null) page
-                    else android.net.Uri.parse("https://accounts.google.com/AccountChooser").buildUpon()
-                        .appendQueryParameter("Email", email)
-                        .appendQueryParameter("continue", page)
-                        .build().toString()
+                        ?: currentEmail
+                    accountChooserUrl(page, email)
                 }
             }
             .recoverCatching { throw Exception(friendlyError(it.message)) }
@@ -347,9 +480,24 @@ object AgyCloud {
     /** Google's limits and refusals in plain words (the hub passes their reason codes through). */
     fun friendlyError(raw: String?): String {
         val m = raw.orEmpty()
+        val diag = lastDiag
         return when {
-            isWarmingUp(m) && m.contains("not enabled", true) ->
-                L.agent.agyCloud.cloudAgentsStartAboutAMinute
+            m.contains("ACCESS_TOKEN_SCOPE_INSUFFICIENT", true) ->
+                L.agent.agyCloud.cloudAgentsMissingAicodeScope
+            m.contains("LOCATION_NOT_ELIGIBLE", true) ->
+                L.agent.agyCloud.cloudAgentsLocationUnavailable
+            isNotEnabledMessage(m) -> when {
+                missingAicodeScope || diag?.scopeMissing == true ->
+                    L.agent.agyCloud.cloudAgentsMissingAicodeScope
+                diag?.locationBlocked == true ->
+                    diag.detectedLocation.takeIf { it.isNotBlank() }
+                        ?.let { L.agent.agyCloud.cloudAgentsLocationNotEligible(it) }
+                        ?: L.agent.agyCloud.cloudAgentsLocationUnavailable
+                isWarmUpWindowElapsed() ->
+                    L.agent.agyCloud.cloudAgentsNotEnabledForAccount
+                else ->
+                    L.agent.agyCloud.cloudAgentsStartAboutAMinute
+            }
             m.contains("REMOTE_AGENT_AT_CAPACITY") -> L.agent.agyCloud.cloudAgentsAreBusyRightNow
             m.contains("REMOTE_AGENT_ENVIRONMENT_TIME_EXHAUSTED") -> L.agent.agyCloud.todaysCloudVmTimeIsUsed
             m.contains("REMOTE_AGENT_ENVIRONMENT_LIMIT") -> L.agent.agyCloud.tooManyCloudEnvironmentsAreRunning
