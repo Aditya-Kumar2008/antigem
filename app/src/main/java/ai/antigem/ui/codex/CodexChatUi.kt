@@ -253,6 +253,7 @@ fun CodexControlsStrip(backend: CodexChatBackend) {
                 color = if (mode == CodexPreferences.MODE_FULL) codexModeColor(mode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                 onClick = { modeSheet = true }
             )
+            ai.antigem.ui.chat.PromptsChip()
         }
     }
     if (effortSheet) {

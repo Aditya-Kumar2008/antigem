@@ -2933,14 +2933,11 @@ fun ChatScreen(
                         }
                     )
 
-                    // The user's prompts: the list (tap the chip) and the previous / next arrows (long press). Only
-                    // listState and feedItems, already used here (this lambda is at its capture limit)
+                    // The user's prompts: the list and the previous / next arrows, opened by the Prompts chip in the
+                    // agent's chip row. Only listState and feedItems, already used here (this lambda is at its capture limit)
                     PromptNavigator(
                         listState = listState,
                         rows = feedItems,
-                        chipModifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = 18.dp, bottom = 60.dp),
                         arrowsModifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 12.dp)

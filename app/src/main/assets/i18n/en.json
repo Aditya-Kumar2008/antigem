@@ -957,6 +957,7 @@
     "chat.screen.jumpToTop": "Jump to Top",
     "chat.screen.jumpToBottom": "Jump to Bottom",
     "chat.promptNav.yourPrompts": "Your prompts",
+    "chat.promptNav.prompts": "Prompts",
     "chat.promptNav.showArrows": "Show previous / next prompt arrows",
     "chat.promptNav.previousPrompt": "Previous prompt",
     "chat.promptNav.nextPrompt": "Next prompt",

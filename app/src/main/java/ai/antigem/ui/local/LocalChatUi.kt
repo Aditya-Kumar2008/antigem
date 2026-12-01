@@ -148,6 +148,7 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
                 )
             }
             ControlChip(text = L.local.chatUi.settings, icon = Icons.Outlined.Tune, onClick = { settingsSheet = true })
+            ai.antigem.ui.chat.PromptsChip()
         }
     }
 

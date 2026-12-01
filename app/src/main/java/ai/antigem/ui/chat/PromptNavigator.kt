@@ -2,22 +2,14 @@ package ai.antigem.ui.chat
 
 import ai.antigem.i18n.L
 import ai.antigem.theme.ClaudeTerracotta
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -89,6 +81,23 @@ internal object PromptJumpHold {
 
     fun release(list: LazyListState) {
         if (held === list) held = null
+    }
+}
+
+/**
+ * The navigator's state, shared with the Prompts chip in the agents' chip rows ([PromptsChip]: they don't have the
+ * chat's list). [PromptNavigator] sets [available] and resets it all when the chat changes or closes.
+ */
+internal object PromptNav {
+    /** The chat on screen has rows: the chip shows only then. */
+    var available by mutableStateOf(false)
+    var listOpen by mutableStateOf(false)
+    var arrowsOn by mutableStateOf(false)
+
+    fun reset() {
+        available = false
+        listOpen = false
+        arrowsOn = false
     }
 }
 
@@ -173,32 +182,35 @@ private fun olderPromptsNotLoaded(): Boolean {
 }
 
 /**
- * The chat's prompt navigator, for every agent (they all draw prompts as [ChatFeedItem.User] rows): a chip that opens
- * the list of the user's prompts (tap) or the previous / next arrows (long press), and the arrows' pill.
+ * The chat's prompt navigator, for every agent (they all draw prompts as [ChatFeedItem.User] rows): the list of the
+ * user's prompts and the previous / next arrows' pill. [PromptsChip] in the agents' chip rows opens them (tap: the
+ * list, long press: the arrows).
  *
  * Costs nothing until used: the prompts are found only when the sheet opens or the arrows are on screen, from the rows
- * already in memory. It keeps all its state itself (ChatScreen's content lambda is at its capture limit).
+ * already in memory. Its state is its own and [PromptNav]'s (ChatScreen's content lambda is at its capture limit).
  */
 @Composable
 fun PromptNavigator(
     listState: LazyListState,
     rows: List<ChatFeedItem>,
-    chipModifier: Modifier,
     arrowsModifier: Modifier
 ) {
     // the rows as they are now, read on a tap (this composable takes every new list, its parts don't)
     val latestRows = rememberUpdatedState(rows)
     val hasRows = rows.isNotEmpty()
     val cache = remember(listState) { PromptRows() }
-    var sheetOpen by remember(listState) { mutableStateOf(false) }
-    var arrowsOn by remember(listState) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val jumpJob = remember(listState) { arrayOfNulls<Job>(1) }
 
-    // leaving the chat: its list must not stay held
+    // leaving the chat (or a new list for it): its list must not stay held, the sheet and arrows close
     DisposableEffect(listState) {
-        onDispose { PromptJumpHold.release(listState) }
+        onDispose {
+            PromptJumpHold.release(listState)
+            PromptNav.reset()
+        }
     }
+    // the Prompts chip shows while the chat has rows (runs only when that changes, after the reset above)
+    LaunchedEffect(listState, hasRows) { PromptNav.available = hasRows }
 
     val jumpToRow: (Int) -> Unit = remember(listState) {
         { row: Int ->
@@ -215,95 +227,62 @@ fun PromptNavigator(
     }
 
     // the arrows close once the user is back at the end of the chat (after having left it)
-    if (arrowsOn) {
+    if (PromptNav.arrowsOn) {
         LaunchedEffect(listState) {
             snapshotFlow { isAtEnd(listState) }.dropWhile { it }.first { it }
-            arrowsOn = false
+            PromptNav.arrowsOn = false
         }
     }
 
-    PromptChip(
-        visible = hasRows,
-        modifier = chipModifier,
-        onOpenList = { sheetOpen = true },
-        onShowArrows = { arrowsOn = true }
-    )
-
-    if (arrowsOn && hasRows) {
+    if (PromptNav.arrowsOn && hasRows) {
         PromptArrows(
             listState = listState,
             rows = latestRows,
             cache = cache,
             modifier = arrowsModifier,
             onJump = jumpToRow,
-            onOpenList = { sheetOpen = true },
-            onClose = { arrowsOn = false }
+            onOpenList = { PromptNav.listOpen = true },
+            onClose = { PromptNav.arrowsOn = false }
         )
     }
 
-    if (sheetOpen) {
+    if (PromptNav.listOpen) {
         PromptListSheet(
             listState = listState,
             rows = latestRows,
             cache = cache,
             onPick = { key ->
-                sheetOpen = false
+                PromptNav.listOpen = false
                 // found by key in the rows as they are now (a row may have moved while the sheet was open)
                 val row = latestRows.value.indexOfFirst { it.key == key }
                 if (row >= 0) {
                     jumpToRow(row)
-                    arrowsOn = true
+                    PromptNav.arrowsOn = true
                 }
             },
-            onDismiss = { sheetOpen = false }
+            onDismiss = { PromptNav.listOpen = false }
         )
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * The Prompts chip in the agents' chip rows (last: rarely used, a swipe away): tap for the list of the user's
+ * prompts, long press for the previous / next arrows. Shown while the chat has rows ([PromptNavigator] says so).
+ */
 @Composable
-private fun PromptChip(
-    visible: Boolean,
-    modifier: Modifier,
-    onOpenList: () -> Unit,
-    onShowArrows: () -> Unit
-) {
+fun PromptsChip() {
+    if (!PromptNav.available) return
     val haptics = LocalHapticFeedback.current
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.8f),
-        exit = fadeOut() + scaleOut(targetScale = 0.8f),
-        modifier = modifier
-    ) {
-        Surface(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .combinedClickable(
-                    role = Role.Button,
-                    onLongClickLabel = L.chat.promptNav.showArrows,
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onShowArrows()
-                    },
-                    onClick = onOpenList
-                ),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                Icon(
-                    imageVector = Icons.Filled.FormatListNumbered,
-                    contentDescription = L.chat.promptNav.yourPrompts,
-                    tint = ClaudeTerracotta,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+    ai.antigem.ui.claude.ControlChip(
+        text = L.chat.promptNav.prompts,
+        icon = Icons.Filled.FormatListNumbered,
+        onClick = { PromptNav.listOpen = true },
+        onLongClickLabel = L.chat.promptNav.showArrows,
+        onLongClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            PromptNav.arrowsOn = true
         }
-    }
+    )
 }
 
 @Composable

@@ -213,6 +213,7 @@ fun OpenCodeControlsStrip(backend: OpenCodeChatBackend) {
                     }
                 )
             }
+            ai.antigem.ui.chat.PromptsChip()
         }
     }
     if (effortSheet) {

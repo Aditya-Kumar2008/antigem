@@ -218,6 +218,9 @@ fun ClaudeControlsStrip(
         limits["five_hour"]?.takeIf { !custom }?.let { w ->
             ControlChip(text = "5h ${(w.utilization * 100).toInt()}%", icon = Icons.Outlined.Bolt, color = usageColor(w.utilization))
         }
+
+        // the user's prompts (last: rarely used): tap for the list, long press for the arrows
+        ai.antigem.ui.chat.PromptsChip()
     }
 
     if (modeMenu) {
