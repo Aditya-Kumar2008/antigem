@@ -34,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -593,7 +592,7 @@ fun AgentToolCallCard(
                     // Command Bar with copy
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         val commandPrefix = when {
                             isSystemNotice -> L.components.agentToolCallCard.notificationCommand(toolCall.command)
@@ -627,25 +626,36 @@ fun AgentToolCallCard(
                                 modifier = Modifier.weight(1f).pathGestures(toolCall.filePath.orEmpty())
                             )
                         } else {
-                            Text(
-                                text = commandPrefix,
-                                fontFamily = if (isBash || isMcp) FontFamily.Monospace else FontFamily.Default,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.5.sp,
-                                color = ClaudeTerracotta,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-
-                        if (toolCall.durationMs != null && toolCall.durationMs > 0) {
-                            Text(
-                                text = "⏱️ ${formatDuration(toolCall.durationMs)}",
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                // TalkBack reads the time, not "stopwatch"
-                                modifier = Modifier.padding(horizontal = 6.dp).clearAndSetSemantics { contentDescription = formatDuration(toolCall.durationMs) }
-                            )
+                            // a long command (a heredoc, a script in one line) shows its first lines until it is opened;
+                            // the time it took is in the card's header
+                            val commandKey = toolCall.id + ":command"
+                            val commandOpen = ToolLinesExpansion.open[commandKey] == true
+                            var commandLong by remember(toolCall.id) { mutableStateOf(false) }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = commandPrefix,
+                                    fontFamily = if (isBash || isMcp) FontFamily.Monospace else FontFamily.Default,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.5.sp,
+                                    color = ClaudeTerracotta,
+                                    maxLines = if (commandOpen) Int.MAX_VALUE else COMMAND_FOLD_LINES,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { if (!commandOpen) commandLong = it.hasVisualOverflow }
+                                )
+                                if (commandLong || commandOpen) {
+                                    Text(
+                                        text = if (commandOpen) L.components.agentToolCallCard.showLess else L.components.agentToolCallCard.showFullCommand,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ClaudeTerracotta.copy(alpha = 0.75f),
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable(role = Role.Button) { ToolLinesExpansion.open[commandKey] = !commandOpen }
+                                            .padding(vertical = 4.dp)
+                                    )
+                                }
+                            }
                         }
 
                         IconButton(
@@ -881,6 +891,9 @@ private fun Modifier.pathGestures(path: String): Modifier {
         )
     }
 }
+
+/** Lines of a card's command shown before "Show full command". */
+private const val COMMAND_FOLD_LINES = 3
 
 /** Cards whose folded result was opened with "Show all N lines" (kept while the app runs, like the cards' own state). */
 internal object ToolLinesExpansion {

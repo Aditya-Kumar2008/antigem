@@ -1852,6 +1852,7 @@
     "components.agentToolCallCard.zoomPicture": "Zoom and share",
     "components.agentToolCallCard.showAllLines": "Show all {n} lines ({more} more) ▼",
     "components.agentToolCallCard.showAllLinesEarlier": "Show all {n} lines ({more} earlier) ▲",
+    "components.agentToolCallCard.showFullCommand": "Show full command ▼",
     "components.agentToolCallCard.showLess": "Show less ▲",
     "components.agentToolCallCard.pathCopied": "Path copied",
     "components.agentToolCallCard.fileLabel": "File:",
