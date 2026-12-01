@@ -195,6 +195,11 @@ class CodexChatBackend(
     /** The chat's history is loading: nothing half loaded goes on screen meanwhile. */
     private var loadingHistory = false
     private var attachedId: String? = null
+    /** Chats whose last full load stopped at its page limit: their older turns are not in the chat (the prompt list says so). */
+    private val olderNotLoaded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether the chat [id] has older turns than the ones loaded (read by the prompt list when it opens). */
+    fun hasOlderHistory(id: String): Boolean = id in olderNotLoaded
     /**
      * The chat the screen asked for last, set at once on the caller's thread. The worker catches up later: a slower load
      * of a chat opened before must not show its result (or end the loading state) for the chat opened after it.
@@ -673,7 +678,11 @@ class CodexChatBackend(
         val meta = client.turnsMeta(id).getOrNull()
         if (attachedId != id || wantedId != id) return
         transcript.model = read.str("model")
-        if (merge) transcript.mergeHistory(turns.asReversed(), active) else transcript.loadHistory(turns.asReversed(), active)
+        if (merge) transcript.mergeHistory(turns.asReversed(), active) else {
+            transcript.loadHistory(turns.asReversed(), active)
+            // the loop stopped at its page limit with pages left: older turns were not read
+            if (cursor != null) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
+        }
         meta?.let { transcript.applyMeta(it) }
         if (restoreChoices) {
             // the picker shows what the chat last ran on: its newest turn's model and effort (the thread's own setting

@@ -157,6 +157,11 @@ class OpenCodeChatBackend(
     private val worker = Dispatchers.Default.limitedParallelism(1)
     private val transcript = OpenCodeTranscript()
     private var attachedId: String? = null
+    /** Chats whose last full load stopped at its page limit: their older messages are not in the chat (the prompt list says so). */
+    private val olderNotLoaded: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether the chat [id] has older messages than the ones loaded (read by the prompt list when it opens). */
+    fun hasOlderHistory(id: String): Boolean = id in olderNotLoaded
     /** Sessions that exist on the server (a new chat exists only in the app until its first message). */
     private val created = HashSet<String>()
     private val running = HashSet<String>()
@@ -612,6 +617,8 @@ class OpenCodeChatBackend(
         var res = client.get("/session/$id/message?limit=200&order=desc")
         var pages = 0
         var merge = false
+        // stopped at the page limit with pages left: older messages were not read
+        var olderLeft = false
         while (true) {
             val body = res.getOrElse { e ->
                 if (attachedId == id) _conversationError.value = L.agent.openCodeChatBackend.couldNotLoadThisChatMessage(e.message)
@@ -620,7 +627,11 @@ class OpenCodeChatBackend(
             val page = body.a("data").orEmpty().mapNotNull { it.obj() }
             items.addAll(page)
             val next = body.o("cursor").str("next")
-            if (page.isEmpty() || next.isNullOrBlank() || ++pages >= 10) break
+            if (page.isEmpty() || next.isNullOrBlank()) break
+            if (++pages >= 10) {
+                olderLeft = true
+                break
+            }
             // the newest page reaches back to what is shown: nothing older changed
             if (latestOnly && pages == 1 && attachedId == id && transcript.reachesKnown(page)) {
                 merge = true
@@ -636,7 +647,10 @@ class OpenCodeChatBackend(
         // a turn started while this was loading (a message sent right after the last reply): the snapshot is older than
         // what is on screen, and the turn's end loads it again
         if (!active && transcript.isTurnActive && turnStartedAt > reloadStartedAt) return
-        if (merge) transcript.mergeHistory(items, active) else transcript.loadHistory(items, active)
+        if (merge) transcript.mergeHistory(items, active) else {
+            transcript.loadHistory(items, active)
+            if (olderLeft) olderNotLoaded.add(id) else olderNotLoaded.remove(id)
+        }
         transcript.pendingPermissions.clear()
         transcript.pendingForms.clear()
         for (p in perms) permissionOf(p)?.let { transcript.addPermission(it) }

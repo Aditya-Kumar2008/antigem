@@ -164,7 +164,8 @@ private fun FollowTail(
     shouldAutoScroll: () -> Boolean,
     isUserDragging: () -> Boolean
 ) {
-    if (rows.isNotEmpty() && working && shouldAutoScroll() && !isUserDragging()) {
+    // a jump to a prompt (prompt list / arrows) pauses following until the list is back at its end
+    if (rows.isNotEmpty() && working && shouldAutoScroll() && !isUserDragging() && !PromptJumpHold.holds(listState)) {
         SideEffect { listState.requestScrollToItem(rows.size) }
     }
 }
@@ -2930,6 +2931,19 @@ fun ChatScreen(
                                 }
                             }
                         }
+                    )
+
+                    // The user's prompts: the list (tap the chip) and the previous / next arrows (long press). Only
+                    // listState and feedItems, already used here (this lambda is at its capture limit)
+                    PromptNavigator(
+                        listState = listState,
+                        rows = feedItems,
+                        chipModifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 18.dp, bottom = 60.dp),
+                        arrowsModifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 12.dp)
                     )
 
                     // Floating Slash Commands & Skills Autocomplete Suggestions
