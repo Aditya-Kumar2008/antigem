@@ -3,12 +3,15 @@ package handlers
 // Antigravity (agy) account switcher.
 //
 // agy keeps its Google login in ~/.gemini/jetski-standalone-oauth-token when there is no OS keyring (Android/Termux,
-// headless Linux servers): that file is the only per-account state agy stores on disk, though a running hub only evicts
-// in-memory auth when the file changes externally without re-running postAuthInit (experiments/Mendel feature flags
-// such as Remote Agents stay stale or disabled until the hub restarts). Switching accounts keeps copies in
-// ~/.gemini/antigem-accounts/<email>.json, restarts any managed agy --hub around swapping the file so feature flags
-// initialize cleanly for the new account, and lets the app re-check sign-in status. Tokens never leave the bridge (the
-// app only gets emails and dates).
+// headless Linux servers): that file is the only per-account state agy has. agy reads it again on every sign-in
+// status check, so switching accounts is: keep copies of the file, write another copy in its place, then let the
+// app ask for the sign-in status. Saved copies live in ~/.gemini/antigem-accounts/<email>.json; tokens never leave
+// the bridge (the app only gets emails and dates).
+//
+// One thing a running hub does not reload on its own after the file is swapped: its account feature switches (agy's
+// postAuthInit only runs at start and sign-in), so cloud agents stay off for the new account. Only when the app has
+// cloud agents on does it ask for restartHub: the bridge then stops its agy --hub, swaps the file and starts the hub
+// again. Without cloud agents the hub keeps running (a restart would cut off running chats for nothing).
 //
 // A watcher on ~/.gemini (see agy_accounts_watch_*.go) tells the app over the WebSocket when the signed-in account
 // changes from outside (the Agy Accounts mini app, a terminal, a new sign-in), so the app refreshes right away.
@@ -287,6 +290,8 @@ type agyAccountsReq struct {
 	// SaveCurrent saves the signed-in login first; Force goes on without saving it.
 	SaveCurrent bool `json:"saveCurrent"`
 	Force       bool `json:"force"`
+	// RestartHub (switch only): restart the hub around the swap; the app sends it only while cloud agents are on
+	RestartHub bool `json:"restartHub"`
 }
 
 // AgyAccountsHandler serves /api/agy/accounts (GET: state) and /api/agy/accounts/{save,switch,delete,clear} (POST).
@@ -388,7 +393,7 @@ func (h *Handler) AgyAccountsHandler(w http.ResponseWriter, r *http.Request) {
 			_ = h.writeAgySaved(*target)
 			return nil
 		}
-		if h.HubManager != nil {
+		if req.RestartHub && h.HubManager != nil {
 			if err := h.HubManager.RestartWith(applySwitch); err != nil {
 				fail(http.StatusInternalServerError, err.Error())
 				return

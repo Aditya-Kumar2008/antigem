@@ -9590,10 +9590,7 @@
     "local.models.unload": "Unload",
     "local.models.inMemoryBackend": "In memory ({backend})",
     "agent.localChatBackend.anotherOnDeviceChatIsStill": "Another on-device chat is still answering (the model does one at a time). Wait for it or stop it there.",
-    "agent.agyCloud.cloudAgentsMissingAicodeScope": "This Google sign-in lacks Cloud Agents permission. Sign out and sign in again with this account.",
-    "agent.agyCloud.cloudAgentsLocationNotEligible": "Cloud agents aren't available from your current network location ({location}).",
-    "agent.agyCloud.cloudAgentsLocationUnavailable": "Cloud agents aren't available from your current network location.",
-    "agent.agyCloud.cloudAgentsNotEnabledForAccount": "Cloud agents aren't enabled for this Google account. Needs Google AI Pro or Ultra on a supported account and region.",
+    "agent.agyCloud.cloudAgentsNotEnabled": "Cloud agents aren't turned on for this Google account. Usual reasons: no Google AI Pro or Ultra plan, your country or network (VPN) isn't supported, or the sign-in lacks the cloud permission (sign out of Antigravity and sign in again). If Antigravity just started, try again in a minute.",
     "cloud.agyCloudUi.connectionsUnavailableNote": "Connection options (GitHub, Drive…) load from the Antigravity server once Cloud agents are enabled for this account.",
     "cloud.agyCloudUi.openWebPage": "Open web page"
   },

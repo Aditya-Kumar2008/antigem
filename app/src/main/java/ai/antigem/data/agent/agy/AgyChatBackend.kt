@@ -737,7 +737,6 @@ class AgyChatBackend(
                         ai.antigem.data.remote.BridgeInfo.refreshVersionIfUnknown()
                         when (status.status) {
                             "online" -> {
-                                AgyCloud.onHubOnline()
                                 _isServerOnline.value = true
                                 _isBridgeOnline.value = true
                                 _conversationError.value = null
@@ -754,19 +753,16 @@ class AgyChatBackend(
                                 onHubOnline()
                             }
                             "starting" -> {
-                                AgyCloud.onHubRestarting()
                                 _isBridgeOnline.value = true
                                 _conversationError.value = null
                                 _isConversationsLoading.value = true
                             }
                             "error" -> {
-                                AgyCloud.onHubRestarting()
                                 _isServerOnline.value = false
                                 _isConversationsLoading.value = false
                                 _conversationError.value = L.agent.agyChatBackend.antigravityHubFailedToStartValue(status.error ?: L.agent.agyChatBackend.checkServerLogs)
                             }
                             "stopped" -> {
-                                AgyCloud.onHubRestarting()
                                 _isServerOnline.value = false
                                 _isBridgeOnline.value = true
                                 if (_conversations.value.any { it.isRunning }) {
@@ -806,41 +802,14 @@ class AgyChatBackend(
                 checkAgyAuthStatus(userInitiated = false, accountChanged = true)
             }
         }
-        // Another agy account signed in (by any path) or re-signed with updated scopes: cloud projects and cloud
-        // chats belong to the account, so stale items/errors are dropped and reloaded while cloud agents are on.
+        // Another agy account signed in (by any path): cloud projects and cloud chats are the account's, so the previous
+        // account's are dropped and, while cloud agents are on, loaded again for the new one. Off: nothing to reload.
         backendScope.launch {
-            var signedOutInSession = false
-            var prevMissingScope = false
-            _agyAuthInfo
-                .filter { info ->
-                    info.status == ai.antigem.data.remote.AgyHubClient.AgyAuthStatus.AUTHENTICATED ||
-                        info.status == ai.antigem.data.remote.AgyHubClient.AgyAuthStatus.UNAUTHENTICATED
-                }
-                .map { info ->
-                    if (!info.isLoggedIn) null
-                    else Triple(info.email.trim(), info.grantedScopes, AgyCloud.hasRequiredScope(info.grantedScopes))
-                }
-                .distinctUntilChanged { a, b ->
-                    when {
-                        a == null && b == null -> true
-                        a == null || b == null -> false
-                        else -> a.first.equals(b.first, ignoreCase = true) && a.third == b.third
-                    }
-                }
-                .collect { state ->
-                    if (state == null) {
-                        signedOutInSession = true
-                        prevMissingScope = false
-                        AgyCloud.onSignedOut()
-                        return@collect
-                    }
-                    val (email, scopes, hasScope) = state
-                    val forceReload = signedOutInSession || (prevMissingScope && hasScope)
-                    signedOutInSession = false
-                    prevMissingScope = !hasScope
-                    if (email.isNotBlank() && AgyCloud.onSignedIn(email, scopes, forceReload = forceReload) && AgyCloud.enabled.value) {
-                        reloadCloudForNewAccount()
-                    }
+            _agyAuthInfo.map { info -> info.email.trim().takeIf { info.isLoggedIn && it.isNotBlank() } }
+                .filterNotNull()
+                .distinctUntilChanged { a, b -> a.equals(b, ignoreCase = true) }
+                .collect { email ->
+                    if (AgyCloud.onSignedIn(email) && AgyCloud.enabled.value) reloadCloudForNewAccount()
                 }
         }
         ai.antigem.data.remote.AgyAccounts.replyRunning = {
@@ -1049,8 +1018,8 @@ class AgyChatBackend(
                     cloudSyncHealthy = false
                     // no cloud agents for this account / hub: stop asking
                     if (msg.contains("PERMISSION_DENIED", true) || msg.contains("unimplemented", true)) break
-                    // the hub is still starting (account switches not loaded): ask again soon while warm-up can still turn on
-                    if (AgyCloud.shouldRetryWarmUp(msg) && warmups < 25) {
+                    // the hub is still starting (account switches not loaded): ask again soon
+                    if (AgyCloud.isWarmingUp(msg) && warmups < 60) {
                         warmups++
                         delay(3_000L)
                         continue

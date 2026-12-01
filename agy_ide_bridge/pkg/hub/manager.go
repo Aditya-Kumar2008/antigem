@@ -866,6 +866,13 @@ func (m *HubManager) RestartWith(beforeStart func() error) error {
 	}
 
 	terminateHubProcess(cmd, cancel, doneChan)
+	// a force-killed hub: give its exit a moment to be reported before the next start
+	if doneChan != nil {
+		select {
+		case <-doneChan:
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
 
 	m.mu.Lock()
 	if m.cmd == cmd {
@@ -895,7 +902,8 @@ func (m *HubManager) RestartWith(beforeStart func() error) error {
 	return startErr
 }
 
-// terminateHubProcess sends SIGTERM then SIGKILL to the hub process group and waits for its Wait goroutine to exit.
+// terminateHubProcess sends SIGTERM to the hub process group, waits up to a second for it to exit, then SIGKILLs it
+// (Stop's way of ending the hub, shared with RestartWith).
 func terminateHubProcess(cmd *exec.Cmd, cancel context.CancelFunc, doneChan <-chan struct{}) {
 	if cancel != nil {
 		cancel()
@@ -938,7 +946,6 @@ func terminateHubProcess(cmd *exec.Cmd, cancel context.CancelFunc, doneChan <-ch
 	_ = exec.Command("pkill", "-9", "-P", fmt.Sprintf("%d", pid)).Run()
 	// agy.va39: agy behind the Android x86_64 launcher (agy_linux_build.go)
 	_ = exec.Command("pkill", "-9", "-f", `agy(\.va39)? --hub`).Run()
-	_ = waitDone(1500 * time.Millisecond)
 	fmt.Println("⚠️  AGY Hub force terminated.")
 	// agy keeps the app's header after the hub stops (`--unpatch` restores agy's standard one by hand). Restoring
 	// it here broke the next start: the app often kills the bridge during shutdown, and a rewrite cut off half-way

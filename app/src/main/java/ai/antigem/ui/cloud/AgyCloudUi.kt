@@ -345,10 +345,12 @@ fun CloudProjectsDialog(
     /** A rename or delete that failed (shown here: the app's toasts are drawn under this dialog). */
     var actionError by remember { mutableStateOf<String?>(null) }
     var projectsLoaded by remember { mutableStateOf(false) }
+    // loaded when the Projects tab is first shown; marked only once done, so leaving the tab mid-load (which cancels
+    // it) loads again on return
     LaunchedEffect(tab) {
         if (tab == 0 && !projectsLoaded) {
-            projectsLoaded = true
             AgyCloud.refreshProjects()
+            projectsLoaded = true
         }
     }
 
@@ -673,7 +675,7 @@ private fun ConnectionsTab(modifier: Modifier) {
                         OutlinedButton(onClick = {
                             runCatching { uri.openUri(AgyCloud.webAccountUrl()) }
                                 .onSuccess { connecting = true }
-                                .onFailure { error = "Couldn't open the browser: ${it.message}" }
+                                .onFailure { error = L.chat.screen.couldntOpenTheBrowserMessage(it.message.orEmpty()) }
                         }) {
                             Icon(Icons.Outlined.OpenInBrowser, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))

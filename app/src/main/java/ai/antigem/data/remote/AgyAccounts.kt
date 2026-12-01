@@ -112,8 +112,17 @@ object AgyAccounts {
 
     fun saveCurrent(onDone: (Throwable?) -> Unit = {}) = perform("save", JSONObject(), accountChanged = false, onDone)
 
+    /**
+     * Signs agy in as the saved [email]. With cloud agents on, the bridge also restarts the hub around the swap (only a
+     * fresh hub loads the new account's cloud switch); without them the hub keeps running and its chats are not cut off.
+     */
     fun switchTo(email: String, saveCurrent: Boolean = false, force: Boolean = false, onDone: (Throwable?) -> Unit = {}) =
-        perform("switch", JSONObject().put("email", email).put("saveCurrent", saveCurrent).put("force", force), accountChanged = true, onDone)
+        perform(
+            "switch",
+            JSONObject().put("email", email).put("saveCurrent", saveCurrent).put("force", force)
+                .put("restartHub", ai.antigem.data.agent.agy.AgyCloud.enabled.value),
+            accountChanged = true, onDone
+        )
 
     /** Add account: agy is signed out here (no logout call, so saved copies stay valid), ready for another sign-in. */
     fun clearForNewSignIn(saveCurrent: Boolean = false, force: Boolean = false, onDone: (Throwable?) -> Unit = {}) =

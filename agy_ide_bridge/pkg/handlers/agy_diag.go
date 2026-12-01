@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // The app's diagnostics for a failed Antigravity voice call: the agy hub's own view of it. The app alone sees only
@@ -22,20 +21,6 @@ type hubLogVoiceLines struct {
 	Lines      []string `json:"lines"`
 }
 
-type hubCloudDiag struct {
-	File             string `json:"file,omitempty"`
-	ModifiedMs       int64  `json:"modified_ms,omitempty"`
-	AuthRefreshed    bool   `json:"auth_refreshed"`
-	LocationBlocked  bool   `json:"location_blocked"`
-	DetectedLocation string `json:"detected_location,omitempty"`
-	ScopeMissing     bool   `json:"scope_missing"`
-}
-
-type hubLogEntry struct {
-	path string
-	mod  int64
-}
-
 const (
 	hubLogTailBytes   = 4 << 20 // read at most the last 4 MB of a log
 	hubLogLineMaxLen  = 1500
@@ -43,32 +28,16 @@ const (
 )
 
 // AgyHubDiagHandler: GET /api/agy/hub/diag?voice=N → the hub process's state (running, started, last exit, crash
-// output, last output lines), Cloud Agents / AICode state from the current hub log, and the last N voice lines of its
-// two newest log files (two: when the hub restarted, the failed call is in the older one). Pass voice=0 to skip voice
-// log scanning.
+// output, last output lines) and the last N voice lines of its two newest log files (two: when the hub restarted,
+// the failed call is in the older one).
 func (h *Handler) AgyHubDiagHandler(w http.ResponseWriter, r *http.Request) {
 	take := hubLogDefaultTake
-	if rawVoice := r.URL.Query().Get("voice"); rawVoice != "" {
-		if v, err := strconv.Atoi(rawVoice); err == nil && v >= 0 {
-			if v > 200 {
-				v = 200
-			}
-			take = v
-		}
+	if v, err := strconv.Atoi(r.URL.Query().Get("voice")); err == nil && v > 0 && v <= 200 {
+		take = v
 	}
 	resp := map[string]interface{}{"success": true}
-	var startedAtMs int64
 	if h.HubManager != nil {
-		d := h.HubManager.Diagnostics()
-		startedAtMs = d.StartedAtMs
-		resp["hub"] = d
-		if d.Running && startedAtMs > 0 {
-			uptimeMs := time.Now().UnixMilli() - startedAtMs
-			if uptimeMs < 0 {
-				uptimeMs = 0
-			}
-			resp["hub_uptime_ms"] = uptimeMs
-		}
+		resp["hub"] = h.HubManager.Diagnostics()
 	}
 	appData := ""
 	if h.HubManager != nil && h.HubManager.AppDataDir != "" {
@@ -79,100 +48,47 @@ func (h *Handler) AgyHubDiagHandler(w http.ResponseWriter, r *http.Request) {
 	if appData != "" {
 		logDir := filepath.Join(appData, "log")
 		resp["log_dir"] = logDir
-		entries, err := newestHubLogEntries(logDir, 2)
+		files, err := hubVoiceLogLines(logDir, 2, take)
 		if err != nil {
 			resp["log_error"] = err.Error()
-		} else {
-			if take > 0 {
-				resp["voice_log"] = hubVoiceLogLines(entries, take)
-			}
-			if len(entries) > 0 {
-				resp["cloud"] = hubCloudSummary(entries[0], startedAtMs)
-			}
 		}
+		resp["voice_log"] = files
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
-func newestHubLogEntries(dir string, limit int) ([]hubLogEntry, error) {
+func hubVoiceLogLines(dir string, files, take int) ([]hubLogVoiceLines, error) {
 	matches, err := filepath.Glob(filepath.Join(dir, "cli-*.log"))
 	if err != nil {
 		return nil, err
 	}
-	var list []hubLogEntry
+	type entry struct {
+		path string
+		mod  int64
+	}
+	var list []entry
 	for _, p := range matches {
 		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
-			list = append(list, hubLogEntry{p, fi.ModTime().UnixMilli()})
+			list = append(list, entry{p, fi.ModTime().UnixMilli()})
 		}
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].mod > list[j].mod })
-	if limit > 0 && len(list) > limit {
-		list = list[:limit]
+	if len(list) > files {
+		list = list[:files]
 	}
-	return list, nil
-}
-
-func hubVoiceLogLines(list []hubLogEntry, take int) []hubLogVoiceLines {
 	out := []hubLogVoiceLines{}
 	for _, e := range list {
-		lines, err := readLogTailLines(e.path, hubLogTailBytes)
-		var picked []string
+		lines, err := voiceLinesOf(e.path, take)
 		if err != nil {
-			picked = []string{"(could not read: " + err.Error() + ")"}
-		} else {
-			for _, line := range lines {
-				if !strings.Contains(line, "[voice") && !strings.Contains(line, "/voice/") {
-					continue
-				}
-				if len(line) > hubLogLineMaxLen {
-					line = line[:hubLogLineMaxLen] + "…"
-				}
-				picked = append(picked, line)
-			}
-			if len(picked) > take {
-				picked = picked[len(picked)-take:]
-			}
+			lines = []string{"(could not read: " + err.Error() + ")"}
 		}
-		out = append(out, hubLogVoiceLines{File: filepath.Base(e.path), ModifiedMs: e.mod, Lines: picked})
+		out = append(out, hubLogVoiceLines{File: filepath.Base(e.path), ModifiedMs: e.mod, Lines: lines})
 	}
-	return out
+	return out, nil
 }
 
-func hubCloudSummary(e hubLogEntry, startedAtMs int64) hubCloudDiag {
-	// Only inspect the log belonging to the current hub run when its start time is known.
-	if startedAtMs > 0 && e.mod+5000 < startedAtMs {
-		return hubCloudDiag{}
-	}
-	out := hubCloudDiag{File: filepath.Base(e.path), ModifiedMs: e.mod}
-	lines, err := readLogTailLines(e.path, hubLogTailBytes)
-	if err != nil {
-		return out
-	}
-	for _, line := range lines {
-		if strings.Contains(line, "Auth succeeded, refreshing features and managers") ||
-			strings.Contains(line, "State refresh took ") {
-			out.AuthRefreshed = true
-		}
-		if strings.Contains(line, "LOCATION_NOT_ELIGIBLE") {
-			out.LocationBlocked = true
-		}
-		if idx := strings.Index(line, "Detected location:"); idx >= 0 {
-			rest := strings.TrimSpace(line[idx+len("Detected location:"):])
-			if fields := strings.Fields(rest); len(fields) > 0 {
-				code := strings.Trim(fields[0], ".,;:)]}\"'")
-				if code != "" && len(code) <= 12 {
-					out.DetectedLocation = code
-				}
-			}
-		}
-		if strings.Contains(line, "ACCESS_TOKEN_SCOPE_INSUFFICIENT") {
-			out.ScopeMissing = true
-		}
-	}
-	return out
-}
-
-func readLogTailLines(path string, maxBytes int64) ([]string, error) {
+// voiceLinesOf returns the last [take] lines of the log at [path] about voice calls.
+func voiceLinesOf(path string, take int) ([]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -183,8 +99,8 @@ func readLogTailLines(path string, maxBytes int64) ([]string, error) {
 		return nil, err
 	}
 	start := int64(0)
-	if fi.Size() > maxBytes {
-		start = fi.Size() - maxBytes
+	if fi.Size() > hubLogTailBytes {
+		start = fi.Size() - hubLogTailBytes
 	}
 	if _, err := f.Seek(start, io.SeekStart); err != nil {
 		return nil, err
@@ -199,10 +115,19 @@ func readLogTailLines(path string, maxBytes int64) ([]string, error) {
 			data = data[i+1:]
 		}
 	}
-	raw := strings.Split(string(data), "\n")
-	out := make([]string, 0, len(raw))
-	for _, line := range raw {
-		out = append(out, strings.TrimRight(line, "\r"))
+	var picked []string
+	for _, raw := range strings.Split(string(data), "\n") {
+		line := strings.TrimRight(raw, "\r")
+		if !strings.Contains(line, "[voice") && !strings.Contains(line, "/voice/") {
+			continue
+		}
+		if len(line) > hubLogLineMaxLen {
+			line = line[:hubLogLineMaxLen] + "…"
+		}
+		picked = append(picked, line)
 	}
-	return out, nil
+	if len(picked) > take {
+		picked = picked[len(picked)-take:]
+	}
+	return picked, nil
 }
