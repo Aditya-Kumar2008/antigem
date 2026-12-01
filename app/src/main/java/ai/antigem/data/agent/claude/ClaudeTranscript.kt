@@ -86,6 +86,15 @@ class ClaudeTranscript {
         /** The model that wrote this reply, as the API reported it (`assistant.message.model`). */
         var model: String? = null
         var resultUsage: TokenUsage? = null
+        /** History: the first and last row of the reply (its duration when no `result` says it). */
+        var firstAt: Long? = null
+        var lastAt: Long? = null
+        /** Why the model stopped its last message, the API requests it made, the mode its prompt was sent in. */
+        var stopReason: String? = null
+        val requestIds = LinkedHashSet<String>()
+        /** Each API call's usage, by message id (a message's rows repeat its usage: the last one counts). */
+        val callUsage = LinkedHashMap<String, Pair<ClaudeUsage, String?>>()
+        var permissionMode: String? = null
     }
 
     private sealed class Part {
@@ -108,6 +117,19 @@ class ClaudeTranscript {
         var exitCode: Int? = null
         var startedAt = System.currentTimeMillis()
         var durationMs: Long? = null
+        /** Pictures in the tool's result (an image Read, an MCP screenshot). */
+        var images: List<ChatAttachment> = emptyList()
+        /** A Read: the number of its first line, and " (lines a-b)" when only a part of the file was read. */
+        var firstLine: Int? = null
+        var lineRange: String = ""
+        /** How the background task this call started ended (from its task notification). */
+        var backgroundResult: String? = null
+        /** A Write that made a new file (its result says type "create"). */
+        var createdFile = false
+        /** The subagent chat an Agent / Task call ran in ("agent-<id>"). */
+        var linkedConversationId: String? = null
+        /** How the call was allowed (history: permissionDecision). */
+        var permission: String? = null
     }
 
     var conversationId: String = ""
@@ -153,6 +175,8 @@ class ClaudeTranscript {
         pending.clear()
         taskToTool.clear()
         activeTurn = null
+        resumable = false
+        promptMode = null
         currentStreamMessageId = null
         stepCounter = 0
         afterCompactBoundary = false
@@ -292,12 +316,12 @@ class ClaudeTranscript {
             "message_start" -> {
                 currentStreamMessageId = ev.message?.id
                 ev.message?.usage?.let { recordCache(it, System.currentTimeMillis()) }
-                val turn = activeTurn ?: beginAssistantTurn()
+                val turn = activeTurn ?: resumeOrBeginTurn()
                 turn.isStreaming = true
                 touch(turn)
             }
             "content_block_start" -> {
-                val turn = activeTurn ?: beginAssistantTurn()
+                val turn = activeTurn ?: resumeOrBeginTurn()
                 val key = blockKey(currentStreamMessageId, ev.index ?: return)
                 if (turn.partByKey.containsKey(key)) return
                 val block = ev.content_block ?: return
@@ -346,12 +370,19 @@ class ClaudeTranscript {
         e.uuid?.let { lastEventUuid = it }
         val synthetic = e.message.model == "<synthetic>"
         // a synthetic message outside a turn (e.g. output of a live model switch) is complete on arrival
-        val turn = activeTurn ?: beginAssistantTurn().also {
+        val turn = activeTurn ?: (if (synthetic) beginAssistantTurn() else resumeOrBeginTurn()).also {
             if (synthetic) {
                 it.isStreaming = false
                 activeTurn = null
             }
         }
+        // history: when the reply ran, why it stopped, which API requests made it
+        parseTime(e.timestamp)?.let { t ->
+            if (turn.firstAt == null) turn.firstAt = t
+            turn.lastAt = t
+        }
+        e.message.stop_reason?.let { turn.stopReason = it }
+        e.requestId?.let { turn.requestIds.add(it) }
         if (!synthetic) e.message.model?.let {
             sessionModel = it
             turn.model = it
@@ -360,6 +391,7 @@ class ClaudeTranscript {
         e.message.usage?.let { u ->
             if (!synthetic) {
                 turn.lastMessageUsage = u
+                turn.callUsage[msgId] = u to (e.requestId ?: turn.callUsage[msgId]?.second)
                 // history: no message_start events, so the cache timer comes from the stored timestamps
                 parseTime(e.timestamp)?.let { recordCache(u, it) }
             }
@@ -386,7 +418,10 @@ class ClaudeTranscript {
                 }
                 "tool_use" -> {
                     val id = block.id ?: continue
-                    ensureTool(id, block.name ?: "tool", block.input, turn)
+                    ensureTool(id, block.name ?: "tool", block.input, turn).also { t ->
+                        // history: the call started when its row was written (its duration ends at its result's row)
+                        if (t.status == "RUNNING") parseTime(e.timestamp)?.let { t.startedAt = it }
+                    }
                     if (existing == null && turn.parts.none { it is Part.Tool && it.toolUseId == id }) {
                         val part = Part.Tool(id)
                         turn.partByKey[key] = part
@@ -420,14 +455,22 @@ class ClaudeTranscript {
         val toolResults = blocks.filter { it.type == "tool_result" }
         if (toolResults.isNotEmpty()) {
             val structured = e.tool_use_result ?: e.toolUseResult
-            for (r in toolResults) applyToolResult(r, if (toolResults.size == 1) structured else null)
+            for (r in toolResults) applyToolResult(
+                r, if (toolResults.size == 1) structured else null,
+                parseTime(e.timestamp), e.permissionDecision?.takeIf { toolResults.size == 1 }
+            )
             e.uuid?.let { lastEventUuid = it }
             return
         }
-        if (e.isMeta) return
-
         val texts = blocks.filter { it.type == "text" }.mapNotNull { it.text }
         val joined = texts.joinToString("\n").trim()
+        // background task results and subagent reports are delivered as user rows: show them as system cards,
+        // not as the user's own bubble (and don't split the reply around them)
+        if (joined.startsWith("<task-notification>") || joined.startsWith("<agent-message ")) {
+            addSystemCard(joined)
+            e.uuid?.let { lastEventUuid = it }
+            return
+        }
         if (joined.startsWith("[Request interrupted by user")) {
             addNotice(L.agent.claudeTranscript.interruptedByUser)
             endTurn()
@@ -440,6 +483,13 @@ class ClaudeTranscript {
             return
         }
         if (joined.startsWith("<local-command-caveat>")) return
+        // rows the CLI writes itself: history marks them isMeta, the live stream isSynthetic (a loaded skill's
+        // instructions, image size notes). They are never a prompt of the user.
+        if (e.isMeta || (e.isSynthetic && !e.isReplay)) {
+            attachMetaText(joined, e.sourceToolUseID)
+            e.uuid?.let { lastEventUuid = it }
+            return
+        }
 
         val uuid = e.uuid ?: "u_${turns.size}"
         // files sent by path are listed in an <attached-files> block: show them as attachments, not text
@@ -454,6 +504,7 @@ class ClaudeTranscript {
             it.isStreaming = false
             touch(it)
         }
+        promptMode = e.permissionMode ?: promptMode
         addUserTurn(uuid, displayText, attachments, createdAt, e.parentUuid ?: lastEventUuid)
         lastEventUuid = uuid
         if (live) beginAssistantTurn() else activeTurn = null
@@ -468,7 +519,8 @@ class ClaudeTranscript {
         }
         if (turn != null) {
             turn.isStreaming = false
-            r.usage?.toTokenUsage(r.duration_ms, turnCost)?.let { turn.resultUsage = it }
+            // a reply continued after its first result (see resumeOrBeginTurn) adds its own result to the turn's
+            r.usage?.toTokenUsage(r.duration_ms, turnCost)?.let { u -> turn.resultUsage = turn.resultUsage?.let { plusUsage(it, u) } ?: u }
             val interrupted = r.terminal_reason?.startsWith("aborted") == true
             if (r.is_error && !interrupted) {
                 val msg = r.errors.joinToString("\n").ifBlank { r.result.orEmpty() }.ifBlank { r.subtype }
@@ -489,6 +541,29 @@ class ClaudeTranscript {
         tools.values.filter { it.turn === turn && (it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE") }
             .forEach { it.status = "TERMINATED" }
         activeTurn = null
+        resumable = turn != null
+    }
+
+    /** The permission mode of the latest prompt (history rows carry it), for the reply's details. */
+    private var promptMode: String? = null
+
+    /** A turn just ended with a `result` and no prompt came since: a reply the CLI starts on its own continues it. */
+    private var resumable = false
+
+    /**
+     * The turn for a reply that starts while none is open. The CLI answers a background task's notification (or a
+     * subagent's report) on its own after the turn's `result`: that reply continues the last turn, as the history shows
+     * it, instead of opening a new one with a footer of its own.
+     */
+    private fun resumeOrBeginTurn(): AssistantTurn {
+        val last = turns.lastOrNull() as? AssistantTurn
+        if (resumable && last != null) {
+            resumable = false
+            last.isStreaming = true
+            activeTurn = last
+            return last
+        }
+        return beginAssistantTurn()
     }
 
     private fun onSystem(s: ClaudeSystemEvent) {
@@ -584,13 +659,17 @@ class ClaudeTranscript {
         var id = base
         var n = 1
         while (turns.any { it is AssistantTurn && it.id == id }) id = "${base}_${n++}"
-        val turn = AssistantTurn(id).also { it.isStreaming = true }
+        val turn = AssistantTurn(id).also {
+            it.isStreaming = true
+            it.permissionMode = promptMode
+        }
         turns.add(turn)
         activeTurn = turn
         return turn
     }
 
     private fun addUserTurn(uuid: String, text: String, attachments: List<ChatAttachment>, createdAt: Long, parentUuid: String?) {
+        resumable = false
         seenUuids.add(uuid)
         turns.add(UserTurn(uuid, text, attachments, createdAt, stepCounter++, parentUuid))
     }
@@ -605,12 +684,27 @@ class ClaudeTranscript {
         return ToolState(id, name, input, stepCounter++, turn).also { tools[id] = it }
     }
 
-    private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?) {
+    private fun applyToolResult(r: ClaudeContentBlock, structured: JsonElement?, at: Long? = null, permission: JsonObject? = null) {
         val id = r.tool_use_id ?: return
         val tool = tools[id] ?: return
-        val text = contentText(r.content)
+        // pictures in the result are shown on the card: no "[image]" line for them in the text
+        tool.images = resultImages(r.content, id).ifEmpty {
+            // a picture the bridge left out of the history: the read file is on this phone, shown from there
+            if (tool.name == "Read") localImage(tool.input?.get("file_path")?.jsonPrimitive?.contentOrNull, id) else emptyList()
+        }
+        val text = contentText(r.content, imagePlaceholder = tool.images.isEmpty()).replace(TOOL_USE_ERROR_TAG, "")
         val isError = r.is_error == true
+        tool.createdFile = tool.name == "Write" && !isError &&
+            ((structured as? JsonObject)?.get("type") as? JsonPrimitive)?.contentOrNull == "create"
+        // a subagent's call links to its chat ("agent-<id>", as the bridge lists subagent chats)
+        if (tool.name == "Agent" || tool.name == "Task") {
+            ((structured as? JsonObject)?.get("agentId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?.let { tool.linkedConversationId = "agent-$it" }
+        }
+        // a call your mode or settings simply allowed says nothing new on every card: only the other answers show
+        permission?.takeUnless { isRoutinePermission(it) }?.let { tool.permission = permissionText(it) }
         tool.output = toolOutput(tool, text, structured)
+        if (tool.name == "Read" && !isError && tool.images.isEmpty()) readLines(tool, structured as? JsonObject)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
         // new text are not kept for the rest of the chat)
         tool.input = slimInput(tool.name, tool.input)
@@ -621,16 +715,67 @@ class ClaudeTranscript {
                 text.contains("doesn't want to proceed", ignoreCase = true) -> "REJECTED"
             else -> "FAILED"
         }
-        tool.exitCode = if (isError) 1 else 0
-        tool.durationMs = System.currentTimeMillis() - tool.startedAt
+        tool.exitCode = when {
+            // only a shell command has an exit code; other tools get no badge
+            tool.name != "Bash" || tool.status == "REJECTED" -> null
+            !isError -> 0
+            else -> BASH_EXIT_CODE.find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        }
+        tool.durationMs = ((at ?: System.currentTimeMillis()) - tool.startedAt).takeIf { it >= 0 }
+        tool.turn.lastAt = maxOf(tool.turn.lastAt ?: 0L, at ?: 0L).takeIf { it > 0 }
         pending.remove(id)
         touch(tool.turn)
+    }
+
+    /** A Read's text without its line numbers (kept as [ToolState.firstLine]), and the range when a part was read. */
+    private fun readLines(tool: ToolState, structured: JsonObject?) {
+        val file = structured?.get("file") as? JsonObject
+        val raw = (file?.get("content") as? JsonPrimitive)?.contentOrNull
+        val start = (file?.get("startLine") as? JsonPrimitive)?.intOrNull
+        val (first, body) = if (raw != null && start != null) start to raw.trimEnd('\n')
+            else ai.antigem.domain.chat.NumberedLines.strip(tool.output) ?: return
+        tool.firstLine = first
+        tool.output = body
+        val partial = tool.input?.let { it["offset"] != null || it["limit"] != null } == true
+        if (partial) tool.lineRange = ai.antigem.domain.chat.NumberedLines.range(first, body.count { it == '\n' } + 1)
     }
 
     private fun addNotice(text: String) {
         val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
         turn.parts.add(Part.Text(StringBuilder("_${text}_")))
         touch(turn)
+    }
+
+    /** A `<task-notification>` or `<agent-message>` row as a system card in the current (or last) reply. */
+    private fun addSystemCard(raw: String) {
+        val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
+        val (title, body) = systemCardText(raw)
+        // a background task's notification: its outcome also goes on the card of the call that started the task
+        TOOL_USE_ID.find(raw)?.groupValues?.get(1)?.trim()?.let { tools[it] }?.let { started ->
+            started.backgroundResult = title
+            touch(started.turn)
+        }
+        val id = "sys_${turn.parts.size}_${stepCounter}"
+        val tool = ToolState(id, SYSTEM_TOOL, JsonObject(mapOf("description" to JsonPrimitive(title))), stepCounter++, turn)
+        tool.status = "SUCCESS"
+        tool.output = body
+        tools[id] = tool
+        turn.parts.add(Part.Tool(id))
+        touch(turn)
+    }
+
+    /**
+     * A CLI-written row: a skill's instructions go under the Skill card that loaded them (history names it in
+     * sourceToolUseID; live, it is the latest Skill call of the reply); the rest is dropped.
+     */
+    private fun attachMetaText(text: String, sourceToolUseId: String?) {
+        if (text.isBlank() || text.startsWith("[Image: original")) return
+        val skill = sourceToolUseId?.let { tools[it] }?.takeIf { it.name == "Skill" }
+            ?: (activeTurn ?: (turns.lastOrNull() as? AssistantTurn))?.parts?.asReversed()
+                ?.firstNotNullOfOrNull { p -> (p as? Part.Tool)?.let { tools[it.toolUseId] }?.takeIf { it.name == "Skill" } }
+            ?: return
+        skill.output = listOf(skill.output, text).filter { it.isNotBlank() }.joinToString("\n\n")
+        touch(skill.turn)
     }
 
     private fun addLocalCommandOutput(raw: String) {
@@ -717,7 +862,17 @@ class ClaudeTranscript {
                 }
             }
         }
-        val usage = (turn.resultUsage ?: turn.lastMessageUsage?.toTokenUsage())?.copy(model = turn.model)
+        // a reopened chat has no `result`: its time comes from the rows' timestamps
+        val rowsTime = turn.firstAt?.let { f -> turn.lastAt?.let { l -> (l - f).takeIf { it > 0 } } } ?: 0L
+        val usage = (turn.resultUsage ?: turn.lastMessageUsage?.toTokenUsage(durationMs = rowsTime))?.copy(
+            model = turn.model,
+            stopReason = turn.stopReason,
+            requestIds = turn.requestIds.toList(),
+            permissionMode = turn.permissionMode,
+            apiCalls = turn.callUsage.values.takeIf { it.size > 1 }?.map { (u, req) ->
+                ai.antigem.domain.model.ApiCallUsage(u.input_tokens, u.output_tokens, u.cache_read_input_tokens, u.cache_creation_input_tokens, req)
+            }.orEmpty()
+        )
         return ChatMessage(
             id = turn.id,
             conversationId = conversationId,
@@ -738,19 +893,25 @@ class ClaudeTranscript {
             name == "TodoWrite" -> todoChecklist(obj)
             name == "ExitPlanMode" -> (obj["plan"] as? JsonPrimitive)?.contentOrNull.orEmpty()
             else -> progress.orEmpty()
-        }
+        }.let { out -> backgroundResult?.let { r -> listOf(out, L.agent.claudeTranscript.backgroundResultHeader + "\n" + r).filter { it.isNotBlank() }.joinToString("\n\n") } ?: out }
         return ToolCall(
             id = id,
             name = name,
             toolType = toolTypeFor(name),
-            command = describeTool(name, obj),
+            command = describeTool(name, obj) + lineRange,
             status = status,
             output = shownOutput,
             exitCode = exitCode,
             durationMs = durationMs,
             stepIndex = stepIndex,
             interactionType = "claude",
-            questionnaire = if (name == "AskUserQuestion") questionnaireFrom(obj) else null
+            questionnaire = if (name == "AskUserQuestion") questionnaireFrom(obj) else null,
+            images = images,
+            createdFile = createdFile,
+            linkedConversationId = linkedConversationId,
+            permission = permission,
+            filePath = toolPath(name, obj),
+            firstLine = firstLine
         )
     }
 
@@ -758,8 +919,48 @@ class ClaudeTranscript {
         /** A Claude Code subagent's transcript id ("agent-<agentId>", listed by the bridge): read-only. */
         fun isSubagentId(id: String?): Boolean = id?.startsWith("agent-") == true
 
+        /** The name of the cards made from task notifications and subagent reports (see addSystemCard). */
+        const val SYSTEM_TOOL = "system_notice"
+        private val TOOL_USE_ERROR_TAG = Regex("</?tool_use_error>")
+        private val NOTIFICATION_HIDDEN = setOf("summary", "tool-use-id", "note")
+        private val TOOL_USE_ID = Regex("<tool-use-id>(.*?)</tool-use-id>", RegexOption.DOT_MATCHES_ALL)
+        private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
+        private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
+
+        /** XML character references back to their characters (&amp; last, so "&amp;lt;" stays "&lt;"). */
+        fun unescapeXml(v: String): String = if ('&' !in v) v else
+            v.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'").replace("&amp;", "&")
+
+        /** Title and body of a system card: a notification's summary and fields, or a subagent's report. */
+        fun systemCardText(raw: String): Pair<String, String> {
+            val agent = Regex("<agent-message from=\"([^\"]+)\">(.*?)(?:</agent-message>|\\z)", RegexOption.DOT_MATCHES_ALL).find(raw)
+            if (agent != null) {
+                val report = agent.groupValues[2].substringAfter("The report follows:", agent.groupValues[2])
+                    .lines().joinToString("\n") { it.removePrefix("  ") }.trim()
+                return L.agent.claudeTranscript.subagentReport(agent.groupValues[1]) to report
+            }
+            val fields = XML_FIELD.findAll(raw.removePrefix("<task-notification>").substringBeforeLast("</task-notification>"))
+                // the CLI escapes the values like XML ("cd x &amp;&amp; make"): shown as written
+                .associate { it.groupValues[1] to unescapeXml(it.groupValues[2].trim()) }
+            val summary = fields["summary"] ?: L.agent.claudeTranscript.taskNotification
+            // the status only when the summary doesn't already say it ("… completed (exit code 0)")
+            val status = fields["status"]?.takeIf { !summary.contains(it, ignoreCase = true) }
+            val title = listOfNotNull(summary, status).joinToString(" · ")
+            // ids and notes meant for the model are left out; a subagent's usage becomes one readable line
+            val body = fields.entries.filter { it.key !in NOTIFICATION_HIDDEN && !(it.key == "result" && it.value.startsWith("This agent's report was delivered")) }
+                .joinToString("\n") { (k, v) ->
+                    if (k != "usage") "$k: $v" else "usage: " + listOfNotNull(
+                        Regex("<subagent_tokens>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
+                        Regex("<tool_uses>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentToolUses(it) },
+                        Regex("<duration_ms>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { String.format(java.util.Locale.US, "%.1fs", it / 1000.0) }
+                    ).joinToString(" · ").ifBlank { v }
+                }
+            return title to body.ifBlank { raw }
+        }
+
         /** Internal tools that are not interesting to show as cards. */
-        private val HIDDEN_TOOLS = setOf("ToolSearch")
+        // ToolSearch shows as a card of its own now (it was hidden: "which tools got loaded" is worth seeing)
+        private val HIDDEN_TOOLS = emptySet<String>()
 
         /** Tools whose whole input is shown after they ran (a todo list, a plan, questions): kept as it is. */
         private val SHOWN_INPUT_TOOLS = setOf("TodoWrite", "ExitPlanMode", "AskUserQuestion")
@@ -774,6 +975,17 @@ class ClaudeTranscript {
             return JsonObject(input.filterKeys { it in DESCRIBED_KEYS })
         }
 
+        /** The file or folder a file tool worked on (a read, an edit, the folder a search ran in). */
+        internal fun toolPath(name: String, input: JsonObject): String? {
+            fun s(k: String) = (input[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            return when (name) {
+                "Read", "Write", "Edit", "MultiEdit" -> s("file_path")
+                "NotebookEdit" -> s("notebook_path")
+                "Glob", "Grep", "LS" -> s("path")
+                else -> null
+            }
+        }
+
         fun toolTypeFor(name: String): ToolType = when {
             name == "Bash" || name == "BashOutput" || name == "KillShell" -> ToolType.BASH
             name == "Read" -> ToolType.VIEW_FILE
@@ -784,6 +996,7 @@ class ClaudeTranscript {
             name == "WebSearch" -> ToolType.SEARCH_WEB
             name == "WebFetch" -> ToolType.READ_URL
             name == "AskUserQuestion" -> ToolType.ASK_CHOICE
+            name == SYSTEM_TOOL -> ToolType.SYSTEM_NOTIFICATION
             name.startsWith("mcp__") -> ToolType.MCP
             else -> ToolType.UNKNOWN
         }
@@ -799,6 +1012,7 @@ class ClaudeTranscript {
                 "Glob" -> str("pattern")
                 "Grep" -> str("pattern") + str("path").takeIf { it.isNotBlank() }?.let { " in $it" }.orEmpty()
                 "WebSearch" -> str("query")
+                "ToolSearch" -> str("query")
                 "WebFetch" -> str("url")
                 "Agent", "Task" -> str("description").ifBlank { L.agent.claudeTranscript.subagent }
                 "TodoWrite" -> {
@@ -807,6 +1021,7 @@ class ClaudeTranscript {
                     L.agent.claudeTranscript.todoListDoneTodoscountDone(done, todos.size)
                 }
                 "ExitPlanMode" -> L.agent.claudeTranscript.planReadyForReview
+                SYSTEM_TOOL -> str("description")
                 "AskUserQuestion" -> (input["questions"] as? JsonArray)?.firstOrNull()?.jsonObject
                     ?.get("question")?.jsonPrimitive?.contentOrNull ?: L.agent.claudeTranscript.question
                 else -> if (name.startsWith("mcp__")) name.removePrefix("mcp__").replace("__", " · ") else name
@@ -845,18 +1060,90 @@ class ClaudeTranscript {
             return ChoiceQuestionnaire(title = header ?: L.agent.claudeTranscript.claudeHasAQuestion, questions = questions)
         }
 
-        fun contentText(content: JsonElement?): String = when (content) {
+        /** A tool result's text; a picture in it is an "[image]" line unless [imagePlaceholder] is false (shown on the card). */
+        /** True for a call that was allowed by the permission mode or the settings: no prompt, no auto-mode check, no hook. */
+        fun isRoutinePermission(d: JsonObject): Boolean {
+            fun f(k: String) = (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (f("decision") != "accept" && f("decision") != "allow") return false
+            val source = f("source").orEmpty()
+            val reason = f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" }
+            if (source.startsWith("user") || source == "hook" || reason == "hook" || reason == "classifier") return false
+            return reason == "mode" || source == "config" || source.isBlank()
+        }
+
+        /**
+         * A tool's permissionDecision as words: "Allowed by your settings (permission mode)", "Allowed by the auto-mode
+         * check", "You allowed it (once)", "Denied by your settings".
+         */
+        fun permissionText(d: JsonObject): String? {
+            fun f(k: String) = (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val t = L.agent.claudeTranscript
+            val allowed = when (f("decision")) {
+                "accept", "allow" -> true
+                "reject", "deny" -> false
+                null -> return null
+                else -> return listOfNotNull(f("decision"), f("source")).joinToString(" · ")
+            }
+            val source = f("source").orEmpty()
+            val reason = f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" }
+            val scope = when (f("grantScope")) {
+                "once" -> t.permOnce
+                "session" -> t.permSession
+                "always", "permanent", "project", "user", "local" -> t.permAlways
+                null -> null
+                else -> "(" + f("grantScope") + ")"
+            }
+            val text = when {
+                source.startsWith("user") -> if (allowed) t.permYouAllowed else t.permYouDenied
+                reason == "classifier" -> if (allowed) t.permAllowedClassifier else t.permDeniedClassifier
+                source == "hook" || reason == "hook" -> if (allowed) t.permAllowedHook else t.permDeniedHook
+                reason == "mode" -> if (allowed) t.permAllowedMode else t.permDeniedMode
+                source == "config" || source.isBlank() -> if (allowed) t.permAllowedSettings else t.permDeniedSettings
+                else -> (if (allowed) t.permissionAllowed else t.permissionDenied) + " · " + source
+            }
+            return listOfNotNull(text, scope).joinToString(" ")
+        }
+
+        /** Two results of one turn added up (a reply the CLI continued on its own after the turn's first result). */
+        private fun plusUsage(a: TokenUsage, b: TokenUsage) = b.copy(
+            promptTokens = a.promptTokens + b.promptTokens,
+            outputTokens = a.outputTokens + b.outputTokens,
+            cachedTokens = a.cachedTokens + b.cachedTokens,
+            cacheCreationTokens = a.cacheCreationTokens + b.cacheCreationTokens,
+            totalTokens = a.totalTokens + b.totalTokens,
+            durationMs = a.durationMs + b.durationMs,
+            costUsd = if (a.costUsd == null && b.costUsd == null) null else (a.costUsd ?: 0.0) + (b.costUsd ?: 0.0)
+        )
+
+        fun contentText(content: JsonElement?, imagePlaceholder: Boolean = true): String = when (content) {
             null -> ""
             is JsonPrimitive -> content.contentOrNull.orEmpty()
             is JsonArray -> content.mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
                 when (o["type"]?.jsonPrimitive?.contentOrNull) {
                     "text" -> o["text"]?.jsonPrimitive?.contentOrNull
-                    "image" -> "[image]"
+                    "image" -> if (imagePlaceholder) "[image]" else null
+                    // ToolSearch answers with the tools it loaded
+                    "tool_reference" -> o["tool_name"]?.jsonPrimitive?.contentOrNull?.let { L.agent.claudeTranscript.loadedTool(it) }
                     else -> null
                 }
             }.joinToString("\n")
             else -> content.toString()
+        }
+
+        /**
+         * The pictures inside a tool result (base64 live; a saved file when the bridge sent the history with
+         * media=refs). One the bridge left out ("omitted") has nothing to show and is skipped.
+         */
+        private fun resultImages(content: JsonElement?, toolUseId: String): List<ChatAttachment> {
+            val items = content as? JsonArray ?: return emptyList()
+            return items.mapIndexedNotNull { i, el ->
+                val o = el as? JsonObject ?: return@mapIndexedNotNull null
+                if ((o["type"] as? JsonPrimitive)?.contentOrNull != "image") return@mapIndexedNotNull null
+                val block = runCatching { ClaudeJson.decodeFromJsonElement<ClaudeContentBlock>(o) }.getOrNull() ?: return@mapIndexedNotNull null
+                block.toAttachment("tool_$toolUseId", i)
+                    ?.takeIf { !it.url.isNullOrBlank() || !it.base64.isNullOrBlank() || !it.localUri.isNullOrBlank() }
+            }
         }
 
         private fun toolOutput(tool: ToolState, text: String, structured: JsonElement?): String {
@@ -887,15 +1174,78 @@ class ClaudeTranscript {
                     }
                 }
                 "TodoWrite" -> tool.input?.let { return todoChecklist(it) }
-                "Agent", "Task" -> {
-                    // drop the CLI's hand-back preamble so the card shows the subagent's report
-                    if (text.startsWith("[Subagent hand-back]")) {
-                        val body = text.substringAfter("\n\n", text)
-                        return body.trim()
-                    }
-                }
+                "Agent", "Task" -> return agentResultText(text, obj)
+                "WebSearch" -> return webSearchText(text)
             }
             return text
+        }
+
+        private val IMAGE_FILE = Regex(".+\\.(png|jpe?g|webp|gif)$", RegexOption.IGNORE_CASE)
+
+        /** A picture file on this phone as a tool picture (a Read whose picture the history left out). */
+        internal fun localImage(path: String?, toolUseId: String): List<ChatAttachment> {
+            val p = path?.takeIf { it.startsWith("/") && IMAGE_FILE.matches(it) } ?: return emptyList()
+            val ok = runCatching { java.io.File(p).let { it.isFile && it.canRead() && it.length() > 0 } }.getOrDefault(false)
+            if (!ok) return emptyList()
+            return listOf(ChatAttachment(
+                id = "tool_${toolUseId}_local", name = p.substringAfterLast('/'), path = p, isImage = true,
+                localUri = "file://$p",
+                mimeType = when (p.substringAfterLast('.').lowercase()) { "png" -> "image/png"; "webp" -> "image/webp"; "gif" -> "image/gif"; else -> "image/jpeg" }
+            ))
+        }
+
+        private val HANDBACK_NOTE = Regex("(?s)^\\s*This agent's report was delivered to you as a message from.*?(?=\\n\\s*\\n|\\n\\s*\\[Harness note|\\nagentId:|$)")
+        private val HARNESS_NOTE = Regex("(?s)\\[Harness note, not part of the agent's report:.*?]\\s*(?=\\nagentId:|\\n\\s*\\n|$)")
+        private val AGENT_ID_LINE = Regex("(?m)^agentId: .*$")
+        private val USAGE_BLOCK = Regex("(?s)<usage>(.*?)</usage>")
+
+        /**
+         * A subagent's result as the card shows it: its report (the CLI's hand-back notes, its id line and the raw usage
+         * block taken off) and one line of what it used: "20.7k tokens · 2 tool uses · 11.5s".
+         */
+        internal fun agentResultText(text: String, structured: JsonObject?): String {
+            val report = (structured?.get("handbackReport") as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+            var body = if (text.startsWith("[Subagent hand-back]")) text.substringAfter("\n\n", text) else text
+            val usage = USAGE_BLOCK.find(body)?.groupValues?.get(1)
+            body = body.replace(USAGE_BLOCK, "").replace(HANDBACK_NOTE, "").replace(HARNESS_NOTE, "").replace(AGENT_ID_LINE, "")
+                .lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\\n{3,}"), "\n\n").trim()
+            val usageLine = usage?.let { u ->
+                fun num(k: String) = Regex("(?m)^\\s*$k:\\s*(\\d+)").find(u)?.groupValues?.get(1)?.toLongOrNull()
+                listOfNotNull(
+                    (num("subagent_tokens") ?: num("total_tokens"))?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
+                    num("tool_uses")?.let { L.agent.claudeTranscript.agentToolUses(it) },
+                    num("duration_ms")?.let { ms -> if (ms >= 60_000) "${ms / 60_000}m ${(ms % 60_000) / 1000}s" else String.format(java.util.Locale.US, "%.1fs", ms / 1000.0) }
+                ).joinToString(" · ").takeIf { it.isNotBlank() }
+            }
+            return listOfNotNull(report ?: body.takeIf { it.isNotBlank() }, usageLine).joinToString("\n\n").ifBlank { text }
+        }
+
+        private fun compactCount(n: Long): String = when {
+            n >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", n / 1_000_000.0)
+            n >= 1_000 -> String.format(java.util.Locale.US, "%.1fk", n / 1_000.0)
+            else -> n.toString()
+        }
+
+        private val LINKS_LINE = Regex("(?m)^Links: (\\[.*])[ \\t]*$")
+        private val SOURCES_REMINDER = Regex("(?s)\\s*REMINDER: You MUST include the sources above.*$")
+
+        /** WebSearch's result: its links as a list ("• title: url") instead of raw JSON, without the note to the model. */
+        internal fun webSearchText(text: String): String {
+            var out = text.replace(SOURCES_REMINDER, "")
+            LINKS_LINE.find(out)?.let { m ->
+                val links = runCatching { ClaudeJson.parseToJsonElement(m.groupValues[1]) as? JsonArray }.getOrNull()
+                if (links != null) {
+                    val list = links.mapNotNull { el ->
+                        val o = el as? JsonObject ?: return@mapNotNull null
+                        val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val title = o["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        url to title
+                    }.distinctBy { it.first }.joinToString("\n") { (url, title) -> if (title.isBlank()) "• $url" else "• $title: $url" }
+                    out = out.replaceRange(m.range, L.agent.claudeTranscript.searchLinks + "\n" + list)
+                }
+            }
+            return out.trim()
         }
 
         /** A short title for an error of a custom provider ("API Error: 429 …", "Connection refused…"). */

@@ -81,7 +81,9 @@ sealed interface TurnBlock {
     data class SystemNotice(
         override val stepIndex: Int,
         val title: String = "",
-        val content: String
+        val content: String,
+        /** A reply that came from another chat (a subagent's): its card links there. */
+        val linkedConversationId: String? = null
     ) : TurnBlock {
         override val key: String get() = "notice_$stepIndex"
     }

@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,10 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Functions
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Paid
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.Tag
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Upload
@@ -44,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -123,6 +132,8 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                     val rows = buildList<Triple<ImageVector, Pair<String, String>, Color>> {
                         add(Triple(Icons.Outlined.Download, L.components.tokenUsageDetails.inputTokens to grouped(usage.promptTokens), c.info))
                         add(Triple(Icons.Outlined.Upload, L.components.tokenUsageDetails.outputTokens to grouped(usage.outputTokens), c.success))
+                        // the thinking part of the output, when the agent counts it apart
+                        if (usage.reasoningTokens > 0) add(Triple(Icons.Outlined.Psychology, L.components.tokenUsageDetails.reasoningTokens to grouped(usage.reasoningTokens), c.success))
                         if (usage.cachedTokens > 0) {
                             val pct = if (usage.promptTokens + usage.cachedTokens > 0)
                                 (usage.cachedTokens * 100.0 / (usage.promptTokens + usage.cachedTokens)).toInt() else 0
@@ -133,7 +144,13 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                             ?: (usage.promptTokens + usage.outputTokens + usage.cachedTokens + usage.cacheCreationTokens)
                         add(Triple(Icons.Outlined.Functions, L.components.tokenUsageDetails.total to grouped(total), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         if (usage.durationMs > 0) add(Triple(Icons.Outlined.Timer, L.components.tokenUsageDetails.time to durationText(usage.durationMs), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
-                        usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to String.format(java.util.Locale.US, "$%.4f", it), c.accentTeal)) }
+                        usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to formatCostFull(it), c.accentTeal)) }
+                        // how the reply ended and was made (Claude history)
+                        val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        usage.stopReason?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Flag, L.components.tokenUsageDetails.stopReason to it, muted)) }
+                        usage.permissionMode?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Shield, L.components.tokenUsageDetails.permissionMode to it, muted)) }
+                        if (usage.requestIds.isNotEmpty()) add(Triple(Icons.Outlined.Tag, L.components.tokenUsageDetails.apiRequests to
+                            (usage.requestIds.size.toString() + " · " + usage.requestIds.last()), muted))
                     }
                     rows.forEachIndexed { i, (icon, kv, color) ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
@@ -142,6 +159,46 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                             Spacer(Modifier.width(10.dp))
                             Text(kv.first, fontSize = 13.5.sp, modifier = Modifier.weight(1f))
                             Text(kv.second, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+
+            // each API call of the reply (a reply that ran tools made several)
+            if (usage.apiCalls.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                        Text(L.components.tokenUsageDetails.eachApiCall(usage.apiCalls.size), fontSize = 12.sp, color = muted, modifier = Modifier.padding(bottom = 4.dp))
+                        usage.apiCalls.forEachIndexed { i, call ->
+                            if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+                            // a row reads like the reply's footer: the same signs and colours
+                            val spoken = L.components.tokenUsageDetails.apiCallLine(grouped(call.input), grouped(call.output), grouped(call.cacheRead)) +
+                                (if (call.cacheWrite > 0) L.components.tokenUsageDetails.apiCallCacheWrite(grouped(call.cacheWrite)) else "")
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = "#${i + 1} $spoken" },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("#${i + 1}", fontSize = 12.sp, color = muted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(30.dp))
+                                Text("📥 ${grouped(call.input)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.info, maxLines = 1, softWrap = false)
+                                Text("📤 ${grouped(call.output)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.success, maxLines = 1, softWrap = false)
+                                if (call.cacheRead > 0) {
+                                    Text("⚡ ${grouped(call.cacheRead)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = c.warning, maxLines = 1, softWrap = false)
+                                }
+                                if (call.cacheWrite > 0) {
+                                    Text("💾 ${grouped(call.cacheWrite)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = muted, maxLines = 1, softWrap = false)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                call.cost?.takeIf { it > 0 }?.let {
+                                    Text(formatCostFull(it), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = c.accentTeal, maxLines = 1, softWrap = false)
+                                }
+                            }
                         }
                     }
                 }

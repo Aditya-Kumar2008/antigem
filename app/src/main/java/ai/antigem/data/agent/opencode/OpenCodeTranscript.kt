@@ -57,12 +57,37 @@ class OpenCodeTranscript(var sessionId: String = "") {
         var toolError: String? = null
         var startedAt: Long? = null
         var endedAt: Long? = null
+        /** How long the call waited before it ran (stored chats: time.ran − time.created). */
+        var waitedMs: Long? = null
         var exitCode: Int? = null
         /** Waiting for a permission reply (status shown as such; the request itself is in [pendingPermissions]). */
         var awaitingPermission = false
         /** The question tool's answers, one list per question (its result's metadata.answers). */
         var toolAnswers: List<List<String>>? = null
+        /** What the tool's metadata tells beyond its text (stored and live alike): see [ToolMeta]. */
+        var toolMeta: ToolMeta? = null
+        /** Pictures in the result (an image read), kept as files. */
+        var toolImages: List<ai.antigem.domain.model.ChatAttachment> = emptyList()
+        /** A notice about another chat (a subagent's result): its card links there. */
+        var linkedSession: String? = null
     }
+
+    /**
+     * A tool's metadata, as far as the card shows it: the signal that killed a shell, the id of a shell left running in
+     * the background, a code-mode run (execute) that failed although its status says completed, a cut output (and
+     * where the whole of it is), the calls a code-mode run made, and an edit's diff (metadata.files[].patch).
+     */
+    class ToolMeta(
+        val signal: String?,
+        val backgroundShell: String?,
+        val failed: Boolean,
+        val truncated: Boolean,
+        val truncatedPath: String?,
+        val innerCalls: List<String>,
+        val diff: String?,
+        /** A subagent call's child session (metadata.sessionID). */
+        val childSession: String? = null
+    )
 
     class Msg(val id: String, val role: String, var created: Long) {
         // user
@@ -135,7 +160,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
 
     fun reset(id: String) {
         sessionId = id
-        messages.clear()
+        messages.clear(); shellResults.clear(); subagentResults.clear()
         made = HashMap()
         pendingPermissions.clear()
         pendingForms.clear()
@@ -156,7 +181,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         // to the answer before it
         val storedIds = items.mapNotNull { it.str("id") }.toHashSet()
         val keep = messages.values.filter { (it.local || it.pending) && it.id !in storedIds }
-        messages.clear()
+        messages.clear(); shellResults.clear(); subagentResults.clear()
         val sorted = items.sortedWith(STORED_ORDER)
         for (m in sorted) applyStored(m)
         if (keep.isNotEmpty()) {
@@ -247,6 +272,11 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 msg.finish = m.str("finish")
                 applyTokens(msg, m.o("tokens"), m.dbl("cost"))
                 m.o("error")?.let { setError(msg, it) }
+                // the provider failed and OpenCode tried again: say so (live it was only a passing notice)
+                m.o("retry")?.let { r ->
+                    msg.parts.add(noticePart("retry:$id", L.agent.openCodeTranscript.retriedAttempt(r.long("attempt") ?: 2),
+                        r.o("error").str("message").orEmpty(), "SUCCESS"))
+                }
                 var textN = 0
                 var reasoningN = 0
                 for (c in m.a("content").orEmpty()) {
@@ -268,7 +298,10 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             state.o("error")?.let { p.toolError = it.str("message"); if (p.toolStatus == "RUNNING") p.toolStatus = "FAILED" }
                             state.o("metadata").long("exit")?.let { p.exitCode = it.toInt() }
                             p.toolAnswers = answersOf(state.o("metadata"))
+                            p.toolMeta = toolMetaOf(state.o("metadata"))
+                            p.toolImages = contentImages(state.a("content"), p.key)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
+                            p.waitedMs = co.o("time").long("ran")?.let { ran -> co.o("time").long("created")?.let { ran - it } }?.takeIf { it > 0 }
                             p.endedAt = co.o("time").long("completed")
                             msg.parts.add(p)
                         }
@@ -282,6 +315,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     m.o("error")?.let { err -> lastAssistant()?.let { setError(it, err) } }
                 }
             }
+            // background results, subagent results, model / agent switches: a System card each (they were dropped)
+            "synthetic" -> messages[id] = syntheticNotice(id, created, m)
+            "system" -> if (m.o("metadata").str("notice") != "instructions") {
+                // instruction updates ("Today's date is…", AGENTS.md changed) come with every prompt: not shown
+                messages[id] = noticeMsg(id, created, m.str("description") ?: L.agent.openCodeTranscript.systemNote, m.str("text").orEmpty())
+            }
+            "model-switched" -> messages[id] = switchNotice(id, created, L.agent.openCodeTranscript.modelSwitched,
+                modelRef(m.o("previous")), modelRef(m.o("model")))
+            "agent-switched" -> messages[id] = switchNotice(id, created, L.agent.openCodeTranscript.agentSwitched,
+                m.str("previous"), m.str("agent"))
             "compaction", "summary" -> {
                 val msg = Msg(id, "summary", created)
                 msg.text = m.str("text") ?: m.str("summary") ?: L.agent.openCodeTranscript.theConversationWasCompacted
@@ -422,6 +465,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         part.toolOutput = contentText(d.a("content")).ifBlank { part.toolOutput }
                         d.o("metadata").long("exit")?.let { part.exitCode = it.toInt() }
                         answersOf(d.o("metadata"))?.let { part.toolAnswers = it }
+                        toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
+                        contentImages(d.a("content"), part.key).takeIf { it.isNotEmpty() }?.let { part.toolImages = it }
                         part.endedAt = System.currentTimeMillis()
                     }
                     "session.tool.failed" -> {
@@ -429,6 +474,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         part.awaitingPermission = false
                         part.toolError = d.o("error").str("message")
                         part.toolOutput = contentText(d.a("content")).ifBlank { part.toolOutput }
+                        toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
                         part.endedAt = System.currentTimeMillis()
                     }
                 }
@@ -473,9 +519,84 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     f.o("metadata") ?: JsonObject(emptyMap()))
             }
             "form.replied", "form.cancelled" -> pendingForms.remove(d.str("formID") ?: d.str("id") ?: d.o("form").str("id"))
+            // the same notices as the stored ones (the reloaded history replaces them)
+            "session.synthetic" -> {
+                val id = "live_syn_${++liveNotices}"
+                messages[id] = syntheticNotice(id, System.currentTimeMillis(), d)
+            }
+            "session.model.selected" -> {
+                val id = "live_model_${++liveNotices}"
+                messages[id] = switchNotice(id, System.currentTimeMillis(), L.agent.openCodeTranscript.modelSwitched,
+                    modelRef(d.o("previous")), modelRef(d.o("model")) ?: return false)
+            }
+            "session.agent.selected" -> {
+                val id = "live_agent_${++liveNotices}"
+                messages[id] = switchNotice(id, System.currentTimeMillis(), L.agent.openCodeTranscript.agentSwitched,
+                    d.str("previous"), d.str("agent") ?: return false)
+            }
             else -> return false
         }
         return true
+    }
+
+    private var liveNotices = 0
+
+    /** A System card part: [title] on the card, [body] when it is opened. */
+    private fun noticePart(key: String, title: String, body: String, status: String, linked: String? = null, exit: Int? = null): Part =
+        Part(key, Part.Kind.TOOL).also {
+            it.toolName = SYSTEM_TOOL
+            it.toolStatus = status
+            it.toolInput = buildJsonObject { put("description", title) }
+            it.toolOutput = body
+            it.linkedSession = linked
+            it.exitCode = exit
+        }
+
+    /** A message that is only a System card (role "notice": shown with the replies around it). */
+    private fun noticeMsg(id: String, created: Long, title: String, body: String, status: String = "SUCCESS",
+                          linked: String? = null, exit: Int? = null): Msg =
+        Msg(id, "notice", created).also {
+            it.completed = created
+            it.parts.add(noticePart("tool:$id", title, body, status, linked, exit))
+        }
+
+    private fun switchNotice(id: String, created: Long, title: String, from: String?, to: String?): Msg =
+        noticeMsg(id, created, title + ": " + listOfNotNull(from, to).joinToString(" → "), listOfNotNull(from, to).joinToString(" → "))
+
+    /**
+     * A synthetic message: a background shell's or image job's result, a subagent's result (linked to its chat), or a
+     * note OpenCode put into the chat (plan-mode reminders, a fork notice, loaded instructions).
+     */
+    /** A background shell's result (by shell id), shown on the card of the command that started it too. */
+    private val shellResults = HashMap<String, String>()
+    /** A background subagent's result (by its child session), shown on the subagent card too. */
+    private val subagentResults = HashMap<String, String>()
+
+    private fun syntheticNotice(id: String, created: Long, m: JsonObject): Msg {
+        val md = m.o("metadata")
+        val description = m.str("description")?.takeIf { it.isNotBlank() }
+        val body = m.str("text").orEmpty().replace(BACKGROUND_RESULT_TAG, "").trim()
+        val state = md.str("state")
+        val signal = md.str("signal")
+        val exit = md.long("exit")?.toInt()
+        val status = when {
+            state == "error" || (exit != null && exit != 0) -> "FAILED"
+            state == "cancelled" || signal != null -> "TERMINATED"
+            else -> "SUCCESS"
+        }
+        val title = when (md.str("source")) {
+            "shell" -> L.agent.openCodeTranscript.backgroundShellResult(description ?: md.str("shellID").orEmpty())
+            "subagent" -> L.agent.openCodeTranscript.subagentResult(md.str("agent") ?: description ?: "subagent")
+            "generate_image" -> L.agent.openCodeTranscript.imageJobResult
+            else -> description ?: L.agent.openCodeTranscript.systemNote
+        }
+        val note = signal?.let { L.agent.openCodeTranscript.endedBySignal(it) + "\n\n" }.orEmpty()
+        if (md.str("source") == "subagent" && body.isNotBlank()) md.str("childID")?.takeIf { it.isNotBlank() }?.let { subagentResults[it] = body }
+        if (md.str("source") == "shell") md.str("shellID")?.takeIf { it.isNotBlank() }?.let { shell ->
+            val end = listOfNotNull(exit?.let { L.agent.openCodeTranscript.exitCodeLine(it) }, signal?.let { L.agent.openCodeTranscript.endedBySignal(it) })
+            shellResults[shell] = (end + listOf(body).filter { it.isNotBlank() }).joinToString("\n")
+        }
+        return noticeMsg(id, created, title, note + body, status, linked = md.str("childID"), exit = exit)
     }
 
     fun addPermission(p: Permission) {
@@ -677,10 +798,13 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 mixStr(p.toolName); mixStr(p.toolStatus)
                 mixRef(p.toolInput)
                 mixRef(p.toolOutput); mixInt(p.toolOutput.length)
+                mixStr(p.toolMeta?.backgroundShell?.let { shellResults[it] })
+                mixStr(p.toolMeta?.childSession?.let { subagentResults[it] })
                 mixRef(p.toolError)
                 mixLong(p.startedAt ?: -1L); mixLong(p.endedAt ?: -1L); mixInt(p.exitCode ?: Int.MIN_VALUE)
                 mixBool(p.awaitingPermission)
                 mixRef(p.toolAnswers)
+                mixRef(p.toolMeta); mixRef(p.toolImages); mixStr(p.linkedSession)
             }
         }
         return h
@@ -691,6 +815,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val thoughts = mutableListOf<String>()
         val tools = mutableListOf<ToolCall>()
         var usage = TokenUsage()
+        val calls = ArrayList<ai.antigem.domain.model.ApiCallUsage>()
         var cost = 0.0
         var model: String? = null
         // only the reply after the newest prompt streams: right after a new prompt (before its reply has a step) the
@@ -736,10 +861,16 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 promptTokens = usage.promptTokens + step.inputTokens.toInt(),
                 outputTokens = usage.outputTokens + step.outputTokens.toInt() + step.reasoningTokens.toInt(),
                 cachedTokens = usage.cachedTokens + step.cacheRead.toInt(),
-                cacheCreationTokens = usage.cacheCreationTokens + step.cacheWrite.toInt()
+                cacheCreationTokens = usage.cacheCreationTokens + step.cacheWrite.toInt(),
+                reasoningTokens = usage.reasoningTokens + step.reasoningTokens.toInt()
             )
             cost += step.cost
+            // each step with tokens is one API call of the reply
+            if (step.inputTokens + step.outputTokens + step.cacheRead > 0) {
+                calls.add(ai.antigem.domain.model.ApiCallUsage(step.inputTokens.toInt(), (step.outputTokens + step.reasoningTokens).toInt(), step.cacheRead.toInt(), step.cacheWrite.toInt(), cost = step.cost.takeIf { it > 0 }))
+            }
         }
+        if (calls.size > 1) usage = usage.copy(apiCalls = calls)
         // any other question (form) is shown as a choice card at the end of the newest reply only
         if (trailing) {
             val toolKeys = messages.values.flatMap { m -> m.parts.map { it.key } }.toSet()
@@ -754,7 +885,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val first = steps.first()
         val last = steps.last()
         val started = first.created
-        val ended = last.completed
+        // (a notice can come last: the reply ended with its last step that has an end)
+        val ended = steps.mapNotNull { it.completed }.maxOrNull() ?: last.completed
         val total = usage.promptTokens + usage.outputTokens + usage.cachedTokens + usage.cacheCreationTokens
         return ChatMessage(
             id = first.id,
@@ -781,21 +913,74 @@ class OpenCodeTranscript(var sessionId: String = "") {
             else -> p.toolStatus
         }
         if (p.toolName == "question") questionToolCall(p, status)?.let { return it }
+        val meta = p.toolMeta
+        val done = status == "SUCCESS" || status == "FAILED"
+        // the metadata knows better than "completed": a shell killed by a signal stopped, a code-mode run that threw failed
+        val shownStatus = when {
+            done && meta?.signal != null -> "TERMINATED"
+            status == "SUCCESS" && meta?.failed == true -> "FAILED"
+            else -> status
+        }
+        // a new file (OpenCode's write says "Created file…"): its contents as added lines
+        val created = p.toolName.equals("write", true) && status == "SUCCESS" && p.toolOutput.startsWith("Created file")
+        val body = when {
+            meta?.diff != null -> meta.diff
+            created -> p.toolInput.str("content")?.takeIf { it.isNotEmpty() }?.trimEnd('\n')?.lines()?.joinToString("\n") { "+$it" } ?: p.toolOutput
+            else -> toolText(p.toolName, p.toolOutput, meta)
+        }
+        // a read: "Read file …, lines 1-23" then numbered lines → the text, its first line number, the range read
+        val read = if (p.toolName.lowercase() in READ_TOOLS && status == "SUCCESS" && p.toolImages.isEmpty()) readLines(body) else null
+        val partialRead = p.toolInput["offset"] != null || p.toolInput["limit"] != null
+        val notes = buildList {
+            // it waited (for an approval, or for the calls before it) before it ran
+            // (not above a diff: a note line there would be read as a line of the file)
+            p.waitedMs?.takeIf { it >= 3000 && meta?.diff == null && !created }?.let { add(L.agent.openCodeTranscript.waitedBeforeRunning(formatWait(it))) }
+            meta?.signal?.let { add(L.agent.openCodeTranscript.endedBySignal(it)) }
+            if (status == "SUCCESS") meta?.backgroundShell?.let { shell ->
+                add(if (shell in shellResults) L.agent.openCodeTranscript.ranInBackground(shell) else L.agent.openCodeTranscript.runningInBackground(shell))
+            }
+            if (meta?.truncated == true) add(meta.truncatedPath?.let { L.agent.openCodeTranscript.outputTruncatedAt(it) } ?: L.agent.openCodeTranscript.outputTruncated)
+            if (meta != null && meta.innerCalls.isNotEmpty()) {
+                add(L.agent.openCodeTranscript.innerToolCalls(meta.innerCalls.size) + "\n" + meta.innerCalls.joinToString("\n"))
+            }
+        }
         val output = buildString {
-            append(p.toolOutput)
-            p.toolError?.takeIf { it.isNotBlank() && !p.toolOutput.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
+            // notes first: they say how the call really ended, before its (possibly long) output
+            if (notes.isNotEmpty()) append(notes.joinToString("\n"))
+            val text = read?.second ?: body
+            if (text.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(text) }
+            p.toolError?.takeIf { it.isNotBlank() && !body.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
             if (isEmpty() && p.toolName.equals("todowrite", true)) append(todoChecklist(p.toolInput))
+            // a background subagent's result, when it came
+            meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS }?.let { subagentResults[it] }?.let { r ->
+                if (isNotEmpty()) append("\n\n")
+                append(L.agent.openCodeTranscript.subagentResultHeader).append("\n").append(r)
+            }
+            // the background shell's result, when it came
+            meta?.backgroundShell?.let { shellResults[it] }?.let { r ->
+                if (isNotEmpty()) append("\n\n")
+                append(L.agent.openCodeTranscript.backgroundShellOutput).append("\n").append(r)
+            }
         }
         return ToolCall(
             id = safeId(p.key.removePrefix("tool:")),
             name = p.toolName.ifBlank { "tool" },
             toolType = toolTypeFor(p.toolName),
-            command = describeTool(p.toolName, p.toolInput),
-            status = status,
+            command = describeTool(p.toolName, p.toolInput) +
+                (if (read != null && partialRead) ai.antigem.domain.chat.NumberedLines.range(read.first, read.second.count { it == '\n' } + 1) else ""),
+            status = shownStatus,
             output = output,
             exitCode = p.exitCode,
             durationMs = p.startedAt?.let { s -> p.endedAt?.let { e -> (e - s).coerceAtLeast(0) } },
-            interactionType = "opencode"
+            interactionType = "opencode",
+            images = p.toolImages,
+            createdFile = created,
+            // a subagent call (and a subagent's result notice) opens the child chat
+            linkedConversationId = p.linkedSession
+                ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS },
+            filePath = toolPath(p.toolName, p.toolInput),
+            // line numbers only when the text starts the output (no note lines before it)
+            firstLine = read?.first?.takeIf { notes.isEmpty() }
         )
     }
 
@@ -904,6 +1089,46 @@ class OpenCodeTranscript(var sessionId: String = "") {
     }
 
     companion object {
+        /** The tool name of the System cards made from OpenCode's own messages (see noticeMsg). */
+        const val SYSTEM_TOOL = "system_notice"
+
+        private val SUBAGENT_TOOLS = setOf("subagent", "task", "agent")
+
+        private val READ_TOOLS = setOf("read", "view")
+        private val READ_HEADER = Regex("^Read file [^\\n]*\\n")
+        /** "[Output truncated. Continue reading with offset: 61]" after a part of a file. */
+        private val READ_FOOTER = Regex("\\n\\[[^\\n\\]]*]\\s*$")
+
+        /** A read's numbered text as (first line number, text); null when it is not numbered lines. */
+        internal fun readLines(output: String): Pair<Int, String>? =
+            ai.antigem.domain.chat.NumberedLines.strip(output.replace(READ_HEADER, "").replace(READ_FOOTER, ""))
+
+        private val SKILL_TAG = Regex("(?s)^\\s*<skill_content[^>]*>\\s*(.*?)\\s*(?:</skill_content>\\s*)?$")
+        private val BACKGROUND_SUBAGENT = Regex("^The subagent is working in the background \\(sessionID: ([^)\\s]+)\\)")
+
+        /**
+         * A tool's text as the card shows it: a skill's instructions without their `<skill_content>` wrapper; a subagent
+         * sent to the background says so (instead of OpenCode's instructions to the model about it).
+         */
+        internal fun toolText(tool: String, output: String, meta: ToolMeta?): String {
+            val name = tool.lowercase()
+            if (name == "skill") SKILL_TAG.find(output)?.let { return it.groupValues[1] }
+            // a shell sent to the background: the card's own note says so; OpenCode's lines to the model are left out
+            if (meta?.backgroundShell != null && output.startsWith("Command moved to the background")) return ""
+            if (name in SUBAGENT_TOOLS) BACKGROUND_SUBAGENT.find(output)?.let { m ->
+                return L.agent.openCodeTranscript.subagentInBackground(meta?.childSession ?: m.groupValues[1])
+            }
+            return output
+        }
+
+        private fun formatWait(ms: Long): String = when {
+            ms >= 60_000 -> "${ms / 60_000}m ${(ms % 60_000) / 1000}s"
+            else -> String.format(java.util.Locale.US, "%.1fs", ms / 1000.0)
+        }
+
+        /** The wrapper OpenCode puts around a background result: `<background-result kind=… state=…>` … `</background-result>`. */
+        private val BACKGROUND_RESULT_TAG = Regex("</?background-result[^>]*>")
+
         /** Retries of a busy / rate-limited provider before the app stops the turn (OpenCode itself keeps going). */
         const val MAX_RETRIES = 3
 
@@ -929,6 +1154,64 @@ class OpenCodeTranscript(var sessionId: String = "") {
         fun contentText(content: JsonArray?): String =
             content.orEmpty().mapNotNull { c -> c.obj()?.takeIf { it.str("type") == "text" }?.str("text") }.joinToString("\n").trim()
 
+        /** The pictures of a tool result: its `file` items with an image type (a data uri, or a file / web address). */
+        fun contentImages(content: JsonArray?, idBase: String): List<ai.antigem.domain.model.ChatAttachment> =
+            content.orEmpty().mapIndexedNotNull { i, c ->
+                val o = c.obj() ?: return@mapIndexedNotNull null
+                if (o.str("type") != "file") return@mapIndexedNotNull null
+                val uri = o.str("uri").orEmpty()
+                val mime = o.str("mime") ?: uri.removePrefix("data:").substringBefore(';')
+                if (!mime.startsWith("image/")) return@mapIndexedNotNull null
+                val name = o.str("name")?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: "image_${i + 1}"
+                val id = safeId("${idBase}_img_$i")
+                when {
+                    uri.startsWith("data:") && uri.contains(";base64,") -> ai.antigem.data.media.InlineMediaStore.stored(
+                        ai.antigem.domain.model.ChatAttachment(
+                            id = id, name = name, path = "", isImage = true, mimeType = mime, base64 = uri.substringAfter(";base64,")
+                        )
+                    )
+                    uri.startsWith("file://") || uri.startsWith("http://") || uri.startsWith("https://") ->
+                        ai.antigem.domain.model.ChatAttachment(id = id, name = name, path = "", isImage = true, mimeType = mime, localUri = uri)
+                    uri.startsWith("/") ->
+                        ai.antigem.domain.model.ChatAttachment(id = id, name = name, path = "", isImage = true, mimeType = mime, localUri = "file://$uri")
+                    else -> null
+                }
+            }
+
+        /** What the card shows of a tool's metadata (see [ToolMeta]); null when there is nothing. */
+        fun toolMetaOf(md: JsonObject?): ToolMeta? {
+            if (md == null) return null
+            val signal = md.str("signal")?.takeIf { it.isNotBlank() }
+            // a shell sent to the background: its call completed while the shell itself keeps running
+            val background = md.str("shellID")?.takeIf { md.str("status") == "running" && it.isNotBlank() }
+            val failed = md.bool("error") == true
+            val truncated = md.bool("truncated") == true
+            val inner = md.a("toolCalls").orEmpty().mapNotNull { it.obj() }.map { c ->
+                "↳ ${c.str("tool") ?: c.str("name") ?: "?"} (${c.str("status") ?: "?"})"
+            }
+            val diff = diffOfFiles(md.a("files"))
+            val child = md.str("sessionID")?.takeIf { it.isNotBlank() }
+            if (signal == null && background == null && !failed && !truncated && inner.isEmpty() && diff == null && child == null) return null
+            return ToolMeta(signal, background, failed, truncated, md.str("outputPath")?.takeIf { truncated }, inner, diff, child)
+        }
+
+        /**
+         * An edit's diff from metadata.files[]: each file's patch from its first hunk on (the "Index:", "====", "---" and
+         * "+++" header lines dropped), with the file's name above it when several files changed.
+         */
+        fun diffOfFiles(files: JsonArray?): String? {
+            val list = files.orEmpty().mapNotNull { it.obj() }.filter { !it.str("patch").isNullOrBlank() }
+            if (list.isEmpty()) return null
+            val parts = list.mapNotNull { f ->
+                val lines = f.str("patch").orEmpty().trimEnd('\n').lines()
+                val firstHunk = lines.indexOfFirst { it.startsWith("@@") }
+                if (firstHunk < 0) return@mapNotNull null
+                val body = lines.drop(firstHunk).joinToString("\n")
+                if (list.size > 1) "▸ ${f.str("file").orEmpty()}\n$body" else body
+            }
+            return parts.takeIf { it.isNotEmpty() }?.joinToString("\n")
+        }
+
         fun toolTypeFor(name: String): ToolType = when (name.lowercase()) {
             "shell", "bash", "pty", "terminal" -> ToolType.BASH
             "read", "view" -> ToolType.VIEW_FILE
@@ -939,7 +1222,19 @@ class OpenCodeTranscript(var sessionId: String = "") {
             "websearch", "web_search" -> ToolType.SEARCH_WEB
             "webfetch", "fetch", "web_fetch" -> ToolType.READ_URL
             "question" -> ToolType.ASK_CHOICE
+            "generate_image" -> ToolType.GENERATE_IMAGE
+            SYSTEM_TOOL -> ToolType.SYSTEM_NOTIFICATION
             else -> if (name.contains("_") && !name.startsWith("todo")) ToolType.MCP else ToolType.UNKNOWN
+        }
+
+        /** The file or folder a file tool worked on (a read, an edit, the folder a search or listing ran in). */
+        internal fun toolPath(name: String, input: JsonObject): String? {
+            fun s(vararg keys: String) = keys.firstNotNullOfOrNull { input.str(it)?.takeIf { v -> v.isNotBlank() } }
+            return when (name.lowercase()) {
+                "read", "view", "edit", "write", "patch", "multiedit" -> s("filePath", "path", "file_path")
+                "glob", "find", "grep", "search", "list", "ls" -> s("path")
+                else -> null
+            }
         }
 
         fun describeTool(name: String, input: JsonObject): String {
@@ -961,6 +1256,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                     L.agent.openCodeTranscript.todoListValueTodoscountDone(todos.count { it.str("status") == "completed" }, todos.size)
                 }
                 "skill" -> s("name", "id")
+                SYSTEM_TOOL -> s("description")
                 else -> input.entries.firstOrNull { it.value is JsonPrimitive }?.let { (it.value as JsonPrimitive).contentOrNull?.take(80) }.orEmpty()
             }.ifBlank { name }
         }

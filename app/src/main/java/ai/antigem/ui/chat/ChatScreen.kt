@@ -1155,7 +1155,13 @@ fun ChatScreen(
     }
     // the step pills the user opened (Settings → Appearance → Group Agent Steps): only for this visit of this chat,
     // so another chat (or coming back) starts with every pill closed
-    val openStepGroups = remember(currentConv?.id) { mutableStateMapOf<String, Boolean>() }
+    // (back from a chat opened from this one, the pills that were open are open again: see ChatViewStash)
+    val openStepGroups = remember(currentConv?.id) {
+        mutableStateMapOf<String, Boolean>().apply {
+            ai.antigem.ui.components.ChatViewStash.takeGroups(currentConv?.id)?.forEach { put(it, true) }
+        }
+    }
+    val linkOpenGroups by rememberUpdatedState(openStepGroups)
     val expandedStepGroups = openStepGroups.keys.toSet()
     val convKey = currentConv?.id ?: "empty"
 
@@ -1551,6 +1557,7 @@ fun ChatScreen(
                 if (linkRows.isNotEmpty()) {
                     ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
                 }
+                ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
                 conversationBackStack.add(currentId)
             }
             viewModel.selectConversation(targetId)
@@ -1646,6 +1653,7 @@ fun ChatScreen(
                         if (linkRows.isNotEmpty()) {
                             ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
                         }
+                        ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
                         conversationBackStack.add(currentId)
                     }
                     viewModel.selectConversation(target.id)
@@ -1653,7 +1661,29 @@ fun ChatScreen(
                         scope.launch { drawerState.close() }
                     }
                 } else {
-                    android.widget.Toast.makeText(context, L.chat.screen.thisConversationDoesntExist, android.widget.Toast.LENGTH_SHORT).show()
+                    // not in the chat list (yet): a subagent's chat, opened from its tool card. Its agent follows from the
+                    // id (Claude "agent-<id>", OpenCode "ses_…") or, for Antigravity, from the chat it was opened in.
+                    val kind = when {
+                        cleanId.startsWith("agent-") -> ai.antigem.domain.model.AgentKind.CLAUDE
+                        cleanId.startsWith("ses_") -> ai.antigem.domain.model.AgentKind.OPENCODE
+                        currentConv?.agent == ai.antigem.domain.model.AgentKind.AGY && cleanId.matches(Regex("[0-9a-fA-F-]{16,}")) ->
+                            ai.antigem.domain.model.AgentKind.AGY
+                        else -> null
+                    }
+                    if (kind != null) {
+                        currentConv?.id?.takeIf { it.isNotBlank() }?.let { currentId ->
+                            // going back lands where the card was tapped, not at the end of the chat
+                            if (linkRows.isNotEmpty()) {
+                                ConversationScrollCache.save(currentId, linkListState.firstVisibleItemIndex, linkListState.firstVisibleItemScrollOffset, linkAtBottomState.value)
+                            }
+                            ai.antigem.ui.components.ChatViewStash.save(currentId, linkOpenGroups.keys.toSet())
+                            conversationBackStack.add(currentId)
+                        }
+                        viewModel.selectConversation(cleanId, kind)
+                        if (drawerState.isOpen) scope.launch { drawerState.close() }
+                    } else {
+                        android.widget.Toast.makeText(context, L.chat.screen.thisConversationDoesntExist, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         )
@@ -1686,6 +1716,7 @@ fun ChatScreen(
 
     CompositionLocalProvider(
         LocalFileLinkHandler provides fileLinkHandler,
+        ai.antigem.ui.components.LocalChatWorkspace provides currentConv?.workspaceUri?.takeIf { it.isNotBlank() }?.let { ai.antigem.data.remote.HostFileUri.toPath(it) },
         androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
         ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
     ) {

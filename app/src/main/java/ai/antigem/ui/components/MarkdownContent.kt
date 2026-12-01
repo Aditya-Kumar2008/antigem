@@ -2340,7 +2340,7 @@ private val INLINE_MARKDOWN_PATTERN: Pattern = Pattern.compile(
     "(conversation://[a-zA-Z0-9_./\\-#]+)|" +                                         // 8: Bare conversation link
     "(`([^`\\n]+)`)|" +                                                               // 9: Inline code `code`
     "(<code>(.*?)</code>)|" +                                                         // 11: HTML code <code>code</code>
-    "([$]{1,2}([^$\\n]+)[$]{1,2})|" +                                                 // 13: Inline Math $formula$
+    "((?:[$]{2}|[$](?!\\s))([^$\\n]+)(?:[$]{2}|(?<!\\s)[$](?!\\d)))|" +                                                 // 13: Inline Math $formula$
     "(\\\\\\((.*?)\\\\\\))|" +                                                        // 15: Inline Math \(formula\)
     "(\\*{3}(.+?)\\*{3})|" +                                                          // 17: Bold-Italic ***text***
     "(___([^_\\n]+)___)|" +                                                           // 19: Bold-Italic ___text___
@@ -2978,6 +2978,143 @@ private fun parseErrorPayloadToBlock(raw: String): MarkdownBlock.AgentError {
     )
 }
 
+private val DETAILS_OPEN_TAG = Regex("^\\s*<details(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+private val DETAILS_TAG = Regex("<(/?)details(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+private val DETAILS_OPEN_ATTR = Regex("(^|\\s)open(\\s|=|$)", RegexOption.IGNORE_CASE)
+private val SUMMARY_BLOCK = Regex("^<summary(?:\\s[^>]*)?>([\\s\\S]*?)</summary>", RegexOption.IGNORE_CASE)
+private val SUMMARY_LINE = Regex("^<summary(?:\\s[^>]*)?>(.*)", RegexOption.IGNORE_CASE)
+private val INLINE_HTML_TAG = Regex("</?[a-zA-Z][^>]*>")
+
+private val FOOTNOTE_DEF = Regex("^\\[\\^([^\\]\\s]+)\\]:\\s?(.*)$")
+private val FOOTNOTE_REF = Regex("\\[\\^([^\\]\\s]+)\\](?!:)")
+private const val SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+/**
+ * Markdown footnotes: each `[^label]: text` definition (with its indented continuation lines) leaves the text, each
+ * `[^label]` reference becomes a superscript number (in order of first use), and the definitions follow at the end as
+ * a numbered list under a rule. Code fences are left as they are; text without definitions comes back unchanged.
+ */
+internal fun resolveFootnotes(text: String): String {
+    if (!text.contains("[^")) return text
+    val defs = LinkedHashMap<String, StringBuilder>()
+    val body = ArrayList<String>()
+    var inFence = false
+    var current: StringBuilder? = null
+    for (line in text.lines()) {
+        if (line.trimStart().startsWith("```")) {
+            inFence = !inFence
+            current = null
+            body.add(line)
+            continue
+        }
+        if (!inFence) {
+            val def = FOOTNOTE_DEF.find(line)
+            if (def != null) {
+                current = StringBuilder(def.groupValues[2].trim()).also { defs[def.groupValues[1]] = it }
+                continue
+            }
+            if (current != null && line.isNotBlank() && (line.startsWith("    ") || line.startsWith("\t"))) {
+                current.append(' ').append(line.trim())
+                continue
+            }
+            current = null
+        }
+        body.add(line)
+    }
+    if (defs.isEmpty()) return text
+    val order = ArrayList<String>()
+    inFence = false
+    val out = body.map { line ->
+        when {
+            line.trimStart().startsWith("```") -> { inFence = !inFence; line }
+            inFence -> line
+            else -> FOOTNOTE_REF.replace(line) { r ->
+                val label = r.groupValues[1]
+                if (label !in defs) r.value
+                else {
+                    if (label !in order) order.add(label)
+                    (order.indexOf(label) + 1).toString().map { SUPERSCRIPT_DIGITS[it - '0'] }.joinToString("")
+                }
+            }
+        }
+    }
+    defs.keys.filter { it !in order }.forEach { order.add(it) }
+    return out.joinToString("\n").trimEnd() + "\n\n---\n\n" +
+        order.mapIndexed { n, label -> "${n + 1}. ${defs[label]}" }.joinToString("\n")
+}
+
+/** [s] with the text inside `inline code` blanked (same length, so positions still match). */
+private fun maskInlineCode(s: String): String {
+    if (s.indexOf('`') < 0) return s
+    val out = StringBuilder(s)
+    var inCode = false
+    for (k in s.indices) {
+        if (s[k] == '`') inCode = !inCode
+        else if (inCode) out.setCharAt(k, ' ')
+    }
+    return out.toString()
+}
+
+/** A `<details>` block read by [parseDetailsAt]: the block, the line after it, and text that followed `</details>`. */
+internal class DetailsParse(val block: MarkdownBlock.Details, val next: Int, val trailing: String)
+
+/**
+ * The `<details>` block opening at [lines][start]. It ends at its own `</details>`: nested blocks are counted (and kept
+ * in the body, which is drawn as markdown again) and tags inside code fences don't count. It is open only when its
+ * tag says `open`. The `<summary>` may share the line with `<details>` or span lines; text after `</details>` on the
+ * same line comes back as [DetailsParse.trailing]. Unclosed (still streaming): the rest of the text is its body.
+ */
+internal fun parseDetailsAt(lines: List<String>, start: Int): DetailsParse {
+    val open = DETAILS_OPEN_TAG.find(lines[start])
+    val defaultOpen = open?.groupValues?.get(1)?.let { DETAILS_OPEN_ATTR.containsMatchIn(it) } == true
+    val inner = mutableListOf<String>()
+    var depth = 1
+    var inFence = false
+    var trailing = ""
+    var i = start
+    var segment = if (open != null) lines[start].substring(open.range.last + 1) else lines[start]
+    while (true) {
+        val fence = segment.trimStart().startsWith("```")
+        if (inFence || fence) {
+            if (fence) inFence = !inFence
+            inner.add(segment)
+        } else {
+            var cut = -1
+            // a tag written as `code` ("use `<details>` for…") is text, not a block
+            for (m in DETAILS_TAG.findAll(maskInlineCode(segment))) {
+                if (m.groupValues[1].isEmpty()) depth++ else depth--
+                if (depth == 0) {
+                    cut = m.range.first
+                    trailing = segment.substring(m.range.last + 1)
+                    break
+                }
+            }
+            if (cut >= 0) {
+                inner.add(segment.substring(0, cut))
+                i++
+                break
+            }
+            inner.add(segment)
+        }
+        i++
+        if (i >= lines.size) break
+        segment = lines[i]
+    }
+    var body = inner.joinToString("\n").trimStart()
+    var summary = L.common.details
+    val block = SUMMARY_BLOCK.find(body)
+    if (block != null) {
+        summary = block.groupValues[1]
+        body = body.substring(block.range.last + 1)
+    } else SUMMARY_LINE.find(body.lineSequence().first())?.let { m ->
+        // an unclosed <summary>: its line is the title
+        summary = m.groupValues[1]
+        body = body.substringAfter('\n', "")
+    }
+    summary = summary.replace(INLINE_HTML_TAG, "").replace(Regex("\\s+"), " ").trim().ifBlank { L.common.details }
+    return DetailsParse(MarkdownBlock.Details(summary = summary, body = body.trim(), defaultOpen = defaultOpen), i, trailing)
+}
+
 fun parseMarkdownBlocks(
     rawText: String,
     toolCalls: List<ai.antigem.domain.model.ToolCall> = emptyList()
@@ -2989,7 +3126,8 @@ fun parseMarkdownBlocks(
         rawText.replace(CHAT_TITLE_REGEX, "").replace(INFLIGHT_CHAT_TITLE_REGEX, "")
     } else rawText
 
-    val lines = cleanedText.lines()
+    // footnotes: [^1] references become superscript numbers, their definitions a numbered list at the end
+    val lines = resolveFootnotes(cleanedText).lines()
     var i = 0
 
     while (i < lines.size) {
@@ -3255,24 +3393,14 @@ fun parseMarkdownBlocks(
             continue
         }
 
-        // 4. <details> and <summary> Collapsible Sections
-        if (line.trimStart().startsWith("<details", ignoreCase = true)) {
-            val isOpen = line.contains("open", ignoreCase = true)
-            var summary = L.common.details
-            val bodyLines = mutableListOf<String>()
-            i++
-
-            while (i < lines.size && !lines[i].trimStart().startsWith("</details>", ignoreCase = true)) {
-                val currLine = lines[i]
-                if (currLine.trimStart().startsWith("<summary>", ignoreCase = true)) {
-                    summary = currLine.replace(Regex("</?summary>", RegexOption.IGNORE_CASE), "").trim()
-                } else {
-                    bodyLines.add(currLine)
-                }
-                i++
-            }
-            result.add(MarkdownBlock.Details(summary = summary, body = bodyLines.joinToString("\n").trim(), defaultOpen = isOpen))
-            i++
+        // 4. <details> and <summary> Collapsible Sections (nested ones stay in the body; see parseDetailsAt)
+        if (DETAILS_OPEN_TAG.containsMatchIn(line)) {
+            val details = parseDetailsAt(lines, i)
+            result.add(details.block)
+            i = details.next
+            // text after </details> on its line is markdown of its own (without the reply's tool calls: that parse would
+            // add every card it did not place again)
+            if (details.trailing.isNotBlank()) result.addAll(parseMarkdownBlocks(details.trailing))
             continue
         }
 

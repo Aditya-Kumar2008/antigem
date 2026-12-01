@@ -140,8 +140,40 @@ func TestHistoryMediaRefs(t *testing.T) {
 	if bytes.Contains(out, []byte(data)) {
 		t.Fatalf("a tool result's picture is still inline: %s", out)
 	}
-	if !bytes.Contains(out, []byte(`"type":"omitted"`)) || !bytes.Contains(out, []byte(`"originalSize":17`)) {
+	// the tool result's picture is saved like a prompt's (the card shows it); toolUseResult's copy is dropped
+	if !bytes.Contains(out, []byte(`"type":"path"`)) || !bytes.Contains(out, []byte(`"originalSize":17`)) {
 		t.Fatalf("unexpected tool result entry: %s", out)
+	}
+	var res struct {
+		Message struct {
+			Content []struct {
+				Content []struct {
+					Type   string `json:"type"`
+					Source struct {
+						Type string `json:"type"`
+						Path string `json:"path"`
+					} `json:"source"`
+				} `json:"content"`
+			} `json:"content"`
+		} `json:"message"`
+	}
+	if err := json.Unmarshal(out, &res); err != nil {
+		t.Fatal(err)
+	}
+	img := res.Message.Content[0].Content[1]
+	if img.Type != "image" || img.Source.Type != "path" {
+		t.Fatalf("tool result picture not saved: %+v", img)
+	}
+	if b, err := os.ReadFile(img.Source.Path); err != nil || !bytes.Equal(b, png) {
+		t.Fatalf("saved tool result picture: %v", err)
+	}
+
+	// a picture that can't be decoded is left out, as before
+	broken := []byte(`{"type":"user","uuid":"r2","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t","content":[` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"%%%not base64%%%"}}]}]}}`)
+	out = m.historyWithMediaRefs(sid, broken)
+	if !bytes.Contains(out, []byte(`"type":"omitted"`)) || bytes.Contains(out, []byte("not base64")) {
+		t.Fatalf("an unreadable tool result picture must be omitted: %s", out)
 	}
 }
 

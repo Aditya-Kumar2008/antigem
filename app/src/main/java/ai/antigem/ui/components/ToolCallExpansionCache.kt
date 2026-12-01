@@ -10,12 +10,15 @@ import ai.antigem.domain.model.ToolCall
  */
 object ToolCallExpansionCache {
     private var activeChatId: String? = null
+    private var restored = false
     val expansionMap = mutableStateMapOf<String, Boolean>()
 
     fun setChat(chatId: String?) {
         if (chatId != activeChatId) {
             activeChatId = chatId
             expansionMap.clear()
+            // back from a chat opened from this one (a subagent's): the cards that were open are open again
+            ChatViewStash.takeTools(chatId)?.let { expansionMap.putAll(it); restored = true }
         }
     }
 
@@ -41,7 +44,8 @@ object ToolCallExpansionCache {
         val convId = toolCall.trajectoryId?.takeIf { it.isNotBlank() }
         if (convId != null && activeChatId != null && convId != activeChatId) {
             activeChatId = convId
-            expansionMap.clear()
+            // (a chat just put back as it was left keeps its open cards: its cards name the chat by another id)
+            if (restored) restored = false else expansionMap.clear()
         }
     }
 
@@ -72,6 +76,7 @@ object CodeBlockExpansionCache {
         if (chatId != activeChatId) {
             activeChatId = chatId
             expansionMap.clear()
+            ChatViewStash.takeCode(chatId)?.let { expansionMap.putAll(it) }
         }
     }
 
@@ -95,3 +100,23 @@ object CodeBlockExpansionCache {
     }
 }
 
+
+/**
+ * What was open in a chat when another chat was opened from inside it (a subagent's chat from its card): put back when
+ * the user returns, so the view is exactly as it was left. Switching chats any other way still starts closed.
+ */
+object ChatViewStash {
+    private val tools = HashMap<String, Map<String, Boolean>>()
+    private val code = HashMap<String, Map<String, Boolean>>()
+    private val groups = HashMap<String, Set<String>>()
+
+    fun save(chatId: String, openGroups: Set<String>) {
+        tools[chatId] = ToolCallExpansionCache.expansionMap.toMap()
+        code[chatId] = CodeBlockExpansionCache.expansionMap.toMap()
+        groups[chatId] = openGroups
+    }
+
+    fun takeTools(chatId: String?): Map<String, Boolean>? = chatId?.let { tools.remove(it) }
+    fun takeCode(chatId: String?): Map<String, Boolean>? = chatId?.let { code.remove(it) }
+    fun takeGroups(chatId: String?): Set<String>? = chatId?.let { groups.remove(it) }
+}

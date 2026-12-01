@@ -42,7 +42,19 @@ data class ToolCall(
     val stepIndex: Int? = null,
     val trajectoryId: String? = null,
     val interactionType: String? = null,
-    val questionnaire: ChoiceQuestionnaire? = null
+    val questionnaire: ChoiceQuestionnaire? = null,
+    /** Pictures the tool returned (an image read, a screenshot), drawn under the card's header. */
+    val images: List<ChatAttachment> = emptyList(),
+    /** A file edit that made a new file: the card says "Created file" instead of "Edited file". */
+    val createdFile: Boolean = false,
+    /** The chat a subagent call ran in (Claude "agent-<id>", an OpenCode child session, an Antigravity subagent conversation). */
+    val linkedConversationId: String? = null,
+    /** How the call was allowed or denied, when the agent records it ("Allowed · config · classifier"). */
+    val permission: String? = null,
+    /** The file or folder the tool worked on, as a full path (the card shows it shortened under its header). */
+    val filePath: String? = null,
+    /** A file read: the number of the first line of [output] (the card draws line numbers from it). */
+    val firstLine: Int? = null
 )
 
 @Serializable
@@ -56,7 +68,29 @@ data class TokenUsage(
     val isEstimated: Boolean = false,
     val costUsd: Double? = null,
     /** The model that produced the reply, when the agent reports it (Claude). */
-    val model: String? = null
+    val model: String? = null,
+    /** Thinking tokens, when the agent counts them apart (OpenCode; already part of [outputTokens]). */
+    val reasoningTokens: Int = 0,
+    /** Why the model stopped ("end_turn", "tool_use", "max_tokens"…), when known. */
+    val stopReason: String? = null,
+    /** The API requests that made the reply (Claude history). */
+    val requestIds: List<String> = emptyList(),
+    /** The permission mode the prompt was sent in (Claude: "auto", "acceptEdits", "plan"…). */
+    val permissionMode: String? = null,
+    /** What each API call of the reply used, in order, when the reply took more than one. */
+    val apiCalls: List<ApiCallUsage> = emptyList()
+)
+
+/** One API call of a reply: its tokens (input without the cache, output, cache read and written). */
+@Serializable
+data class ApiCallUsage(
+    val input: Int = 0,
+    val output: Int = 0,
+    val cacheRead: Int = 0,
+    val cacheWrite: Int = 0,
+    val requestId: String? = null,
+    /** What the call cost, when the agent says (OpenCode). */
+    val cost: Double? = null
 )
 
 @Serializable
