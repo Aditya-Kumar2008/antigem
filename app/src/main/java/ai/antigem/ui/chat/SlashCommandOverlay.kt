@@ -75,7 +75,9 @@ fun SlashCommandOverlay(
     modifier: Modifier = Modifier
 ) {
     val order = listOf("plugin", "custom", "app", "command")
-    val grouped = items.groupBy { if (it.type in order) it.type else "skill" }
+    // the agent can list one name twice (e.g. a skill in both ~/.claude and the project); a repeated row key crashes the LazyColumn
+    val grouped = items.distinctBy { it.type to it.command }
+        .groupBy { if (it.type in order) it.type else "skill" }
         .toList()
         .sortedBy { (type, _) -> order.indexOf(type).let { if (it < 0) order.size else it } }
 
