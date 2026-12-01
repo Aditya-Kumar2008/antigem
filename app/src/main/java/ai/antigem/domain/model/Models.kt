@@ -77,7 +77,7 @@ data class TokenUsage(
     val requestIds: List<String> = emptyList(),
     /** The permission mode the prompt was sent in (Claude: "auto", "acceptEdits", "plan"…). */
     val permissionMode: String? = null,
-    /** What each API call of the reply used, in order (Claude), when the reply took more than one. */
+    /** What each API call of the reply used, in order, when the reply took more than one. */
     val apiCalls: List<ApiCallUsage> = emptyList()
 )
 

@@ -135,4 +135,23 @@ class TrajectoryStepTypesTest {
         assertTrue(calls[0].command.contains("task-3"))
         assertEquals("child-conv", calls[1].linkedConversationId)
     }
+
+    @Test
+    fun eachModelCallOfAReplyKeepsItsUsage() {
+        fun planner(input: Int, output: Int, thinking: Int, cache: Int, id: String) =
+            """{"type":"CORTEX_STEP_TYPE_PLANNER_RESPONSE","status":"$done","planner_response":{"response":"ok"},"metadata":{"model_usage":{"input_tokens":"$input","output_tokens":"$output","thinking_output_tokens":"$thinking","cache_read_tokens":"$cache","response_id":"$id"}}}"""
+        val steps = listOf(
+            """{"type":"CORTEX_STEP_TYPE_USER_INPUT","status":"$done","user_input":{"query":"go"}}""",
+            planner(2272, 91, 14, 12274, "r1"),
+            planner(310, 40, 6, 14500, "r2")
+        ).map { HubProtoJson.decode(Step.ADAPTER, it) }
+        val usage = TrajectoryEngine().apply { reset("conv") }.ingestStepsDirect(steps, "conv")
+            .filter { it.role == MessageRole.ASSISTANT }.mapNotNull { it.tokenUsage }.last()
+        assertEquals(131, usage.outputTokens)
+        assertEquals(20, usage.reasoningTokens)
+        assertEquals(2, usage.apiCalls.size)
+        assertEquals(2272, usage.apiCalls[0].input)
+        assertEquals(12274, usage.apiCalls[0].cacheRead)
+        assertEquals("r2", usage.apiCalls[1].requestId)
+    }
 }

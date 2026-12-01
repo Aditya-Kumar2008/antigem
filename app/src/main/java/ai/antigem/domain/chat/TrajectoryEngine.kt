@@ -749,7 +749,18 @@ class TrajectoryEngine {
             outputTokens = outputTokens,
             cachedTokens = cachedTokens,
             totalTokens = promptTokens + outputTokens,
-            durationMs = durationMs
+            durationMs = durationMs,
+            reasoningTokens = plannerSteps.sumOf { (it.metadata?.model_usage?.thinking_output_tokens ?: 0L).toInt() },
+            // what each model call of the reply used, when it took more than one (a reply that ran tools)
+            apiCalls = plannerSteps.takeIf { it.size > 1 }?.mapNotNull { it.metadata?.model_usage }?.map { u ->
+                ai.antigem.domain.model.ApiCallUsage(
+                    input = u.input_tokens.toInt(),
+                    output = u.output_tokens.toInt(),
+                    cacheRead = u.cache_read_tokens.toInt(),
+                    cacheWrite = u.cache_write_tokens.toInt(),
+                    requestId = u.response_id.takeIf { id -> id.isNotBlank() }
+                )
+            }.orEmpty()
         )
     }
 
