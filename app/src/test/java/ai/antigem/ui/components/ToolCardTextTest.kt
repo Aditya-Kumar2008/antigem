@@ -93,4 +93,13 @@ class ToolCardTextTest {
         assertTrue(isPreviewableCode("<svg viewBox=\"0 0 1 1\"></svg>", "xml"))
         assertTrue(isPreviewableCode((1..9).joinToString("\n") { "<p>$it</p>" }, "html"))
     }
+
+    @Test
+    fun costKeepsTwoDigitsHoweverSmall() {
+        assertEquals("$0.22", formatCost(0.2249))
+        assertEquals("$0.0055", formatCost(0.0055))
+        assertEquals("$0.000032", formatCost(0.000032))
+        assertEquals("$0.00000041", formatCost(0.00000041))
+        assertEquals("$0.00", formatCost(0.0))
+    }
 }

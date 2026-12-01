@@ -1446,12 +1446,15 @@ private fun UserMessageDocumentItem(
 }
 
 
-/** A cost as money: "$0.22", "$0.0055", tiny ones "$0.000031" instead of "$0.0000". */
+/**
+ * A cost as money: "$0.22", "$0.0055"; a tiny one keeps its first two digits however small it is ("$0.000032",
+ * "$0.00000041") instead of "$0.0000".
+ */
 internal fun formatCost(cost: Double): String {
     val decimals = when {
-        cost >= 0.01 -> 2
+        !(cost > 0) || cost >= 0.01 -> 2
         cost >= 0.0001 -> 4
-        else -> 6
+        else -> (kotlin.math.ceil(-kotlin.math.log10(cost)).toInt() + 1).coerceIn(6, 12)
     }
     return "$" + String.format(java.util.Locale.US, "%.${decimals}f", cost)
 }
