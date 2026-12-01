@@ -88,7 +88,9 @@ data class ApiCallUsage(
     val output: Int = 0,
     val cacheRead: Int = 0,
     val cacheWrite: Int = 0,
-    val requestId: String? = null
+    val requestId: String? = null,
+    /** What the call cost, when the agent says (OpenCode). */
+    val cost: Double? = null
 )
 
 @Serializable

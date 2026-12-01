@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -175,14 +177,27 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                         Text(L.components.tokenUsageDetails.eachApiCall(usage.apiCalls.size), fontSize = 12.sp, color = muted, modifier = Modifier.padding(bottom = 4.dp))
                         usage.apiCalls.forEachIndexed { i, call ->
                             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
-                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("#${i + 1}", fontSize = 12.sp, color = muted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(34.dp))
-                                Text(
-                                    L.components.tokenUsageDetails.apiCallLine(grouped(call.input), grouped(call.output), grouped(call.cacheRead)) +
-                                        (if (call.cacheWrite > 0) L.components.tokenUsageDetails.apiCallCacheWrite(grouped(call.cacheWrite)) else ""),
-                                    fontSize = 12.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                            // a row reads like the reply's footer: the same signs and colours
+                            val spoken = L.components.tokenUsageDetails.apiCallLine(grouped(call.input), grouped(call.output), grouped(call.cacheRead)) +
+                                (if (call.cacheWrite > 0) L.components.tokenUsageDetails.apiCallCacheWrite(grouped(call.cacheWrite)) else "")
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp).clearAndSetSemantics { contentDescription = "#${i + 1} $spoken" },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("#${i + 1}", fontSize = 12.sp, color = muted, fontFamily = FontFamily.Monospace, modifier = Modifier.width(30.dp))
+                                Text("📥 ${grouped(call.input)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.info, maxLines = 1, softWrap = false)
+                                Text("📤 ${grouped(call.output)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = c.success, maxLines = 1, softWrap = false)
+                                if (call.cacheRead > 0) {
+                                    Text("⚡ ${grouped(call.cacheRead)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = c.warning, maxLines = 1, softWrap = false)
+                                }
+                                if (call.cacheWrite > 0) {
+                                    Text("💾 ${grouped(call.cacheWrite)}", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = muted, maxLines = 1, softWrap = false)
+                                }
+                                Spacer(Modifier.weight(1f))
+                                call.cost?.takeIf { it > 0 }?.let {
+                                    Text(formatCost(it), fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = c.accentTeal, maxLines = 1, softWrap = false)
+                                }
                             }
                         }
                     }

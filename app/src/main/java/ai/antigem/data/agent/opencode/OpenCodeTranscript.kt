@@ -867,7 +867,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             cost += step.cost
             // each step with tokens is one API call of the reply
             if (step.inputTokens + step.outputTokens + step.cacheRead > 0) {
-                calls.add(ai.antigem.domain.model.ApiCallUsage(step.inputTokens.toInt(), (step.outputTokens + step.reasoningTokens).toInt(), step.cacheRead.toInt(), step.cacheWrite.toInt()))
+                calls.add(ai.antigem.domain.model.ApiCallUsage(step.inputTokens.toInt(), (step.outputTokens + step.reasoningTokens).toInt(), step.cacheRead.toInt(), step.cacheWrite.toInt(), cost = step.cost.takeIf { it > 0 }))
             }
         }
         if (calls.size > 1) usage = usage.copy(apiCalls = calls)
