@@ -18,6 +18,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
 import ai.antigem.theme.isAppInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -160,6 +165,21 @@ fun LiveAudioWaveform(
  * - Single rounded container enclosing text field, attachments, [+] button, model selector pill, and voice recorder / send button.
  * - Dynamic microphone icon with native MediaRecorder audio recording, stop & attach, or direct send.
  */
+/**
+ * Lets the keyboard insert images into the box (Gboard asks the box which content it takes; without this it says
+ * "AntiGem doesn't support image insertion here") and lets Paste take a copied image. The files go to [onUris]; any text
+ * is left for the box to insert as usual.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.pastedFilesReceiver(onUris: (List<Uri>) -> Unit): Modifier = contentReceiver(object : ReceiveContentListener {
+    override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
+        val uris = mutableListOf<Uri>()
+        val rest = transferableContent.consume { item -> item.uri?.also { uris += it } != null }
+        if (uris.isNotEmpty()) onUris(uris)
+        return rest
+    }
+})
+
 @Composable
 fun ChatInputBar(
     selectedModel: AiModel,
@@ -180,6 +200,11 @@ fun ChatInputBar(
     onRemoveAttachment: (String) -> Unit = {},
     onAddAttachment: (ChatAttachment) -> Unit = {},
     onAttachClick: () -> Unit = {},
+    /**
+     * Images or files put into the box from outside: the keyboard's clipboard or image insert (Gboard), or Paste of a
+     * copied image. They become attachments; pasted text still goes into the box. Null: the box takes text only.
+     */
+    onPasteUris: ((List<Uri>) -> Unit)? = null,
     onTranscribeAudioFile: ((File, onDone: (String) -> Unit, onError: (String) -> Unit) -> Unit)? = null,
     isTranscribingAudio: Boolean = false,
     speechManager: ai.antigem.data.audio.SpeechTranscriber? = null,
@@ -931,6 +956,7 @@ fun ChatInputBar(
                         }
 
                         // 1. Text Field Area on Top
+                        val pasteReceiver = remember(onPasteUris) { onPasteUris?.let { Modifier.pastedFilesReceiver(it) } ?: Modifier }
                         TextField(
                         state = textFieldState,
                         placeholder = {
@@ -943,6 +969,7 @@ fun ChatInputBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focusRequester)
+                            .then(pasteReceiver)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         colors = TextFieldDefaults.colors(
                             focusedContainerColor = Color.Transparent,

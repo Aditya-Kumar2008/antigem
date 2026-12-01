@@ -222,6 +222,32 @@ private fun pacedMessages(
     }
 }
 
+/**
+ * The "+" image picker. Android 10 and newer: unchanged (the phone's gallery or any app that offers images). Android 9
+ * and below: Android's own file picker, because many galleries on those phones ignore "pick several" and return one
+ * image; the file picker always allows several (long-press the first, then tap more).
+ */
+private class PickImagesContract : ActivityResultContracts.GetMultipleContents() {
+    override fun createIntent(context: android.content.Context, input: String): Intent =
+        if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P) {
+            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(input)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        } else {
+            super.createIntent(context, input)
+        }
+}
+
+/**
+ * Images or files put into the chat box from the keyboard or by Paste become attachments, like ones picked with "+".
+ * Top level (passed as `::attachPastedUris`) so ChatScreen's content lambda captures nothing new.
+ */
+private fun attachPastedUris(uris: List<Uri>) {
+    val vm = ChatViewModelHolder.peek() ?: return
+    vm.addAttachmentsFromUris(uris, vm.getApplication())
+}
+
 /** The index of the first row of the newest message in [rows] (rows.size when no row belongs to a message). */
 private fun firstRowOfNewestMessage(rows: List<ChatFeedItem>): Int {
     var newest: String? = null
@@ -907,7 +933,7 @@ fun ChatScreen(
     val attachmentProgress by viewModel.attachmentProgress.collectAsState()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
+        contract = PickImagesContract()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
             viewModel.addAttachmentsFromUris(uris, context)
@@ -3396,6 +3422,7 @@ fun ChatScreen(
                     quota = currentQuota,
                     thinkingPreference = thinkingPref,
                     textFieldState = inputState,
+                    onPasteUris = ::attachPastedUris,
                     onOpenModelSelector = {
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
