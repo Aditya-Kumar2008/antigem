@@ -2993,7 +2993,7 @@ fun ChatScreen(
                             return@LaunchedEffect
                         }
                         delay(250) // wait for a pause in typing
-                        fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false)
+                        fileSuggestions = ai.antigem.data.files.FileExplorerApi.searchFileNames(mentionProjectPath, atQuery, filesOnly = false).distinctBy { it.path }
                     }
 
                     androidx.compose.animation.AnimatedVisibility(

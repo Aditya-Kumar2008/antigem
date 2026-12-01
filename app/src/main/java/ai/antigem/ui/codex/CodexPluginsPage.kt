@@ -86,7 +86,7 @@ private data class CxPlugin(
 private data class CxMarketplace(val name: String, val title: String, val path: String?, val plugins: List<CxPlugin>)
 
 private data class CxPluginData(val marketplaces: List<CxMarketplace>, val loadErrors: List<String>) {
-    val all: List<CxPlugin> = marketplaces.flatMap { it.plugins }
+    val all: List<CxPlugin> = marketplaces.flatMap { it.plugins }.distinctBy { it.id }
 }
 
 private fun parsePluginList(result: JsonElement): CxPluginData {
@@ -111,9 +111,9 @@ private fun parsePluginList(result: JsonElement): CxPluginData {
                 marketplace = name,
                 marketplacePath = path
             )
-        }
+        }.distinctBy { it.id }
         CxMarketplace(name, mo.o("interface").str("displayName") ?: name, path, plugins)
-    }
+    }.distinctBy { it.name } // marketplace and plugin rows are keyed by name / id: a repeat would crash the list
     val errors = o.a("marketplaceLoadErrors").orEmpty().mapNotNull { (it as? JsonObject)?.str("message") }
     return CxPluginData(markets, errors)
 }

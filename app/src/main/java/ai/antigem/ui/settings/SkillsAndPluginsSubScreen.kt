@@ -360,7 +360,7 @@ private fun SkillsTabView(
                 userScrollEnabled = bounce.userScrollEnabled,
                 overscrollEffect = bounce.overscrollEffect
             ) {
-                items(shown, key = { it.path.ifBlank { it.name } }) { skill ->
+                items(shown.distinctBy { it.path.ifBlank { it.name } }, key = { it.path.ifBlank { it.name } }) { skill ->
                     // a skill of the user's own folder can be turned off
                     val id = idOf(skill.path)?.takeIf { it in userIds }
                     SkillItemCard(
@@ -594,7 +594,7 @@ private fun InstalledPluginsTabView(
                 userScrollEnabled = bounce.userScrollEnabled,
                 overscrollEffect = bounce.overscrollEffect
             ) {
-                items(plugins, key = { it.name }) { plugin ->
+                items(plugins.distinctBy { it.name }, key = { it.name }) { plugin ->
                     val title = plugin.displayName.ifBlank { plugin.name }
                     InstalledPluginCard(
                         plugin = plugin,
@@ -867,7 +867,7 @@ private fun GooglePluginsStoreTabView(
                 userScrollEnabled = bounce.userScrollEnabled,
                 overscrollEffect = bounce.overscrollEffect
             ) {
-                items(catalog, key = { it.plugin?.uid ?: "" }) { item ->
+                items(catalog.distinctBy { it.plugin?.uid ?: "" }, key = { it.plugin?.uid ?: "" }) { item ->
                     val p = item.plugin ?: return@items
                     val isInstalled = installedPlugins.any { it.name.equals(p.uid, ignoreCase = true) }
                     val isInstalling = installingPluginId == p.uid

@@ -951,7 +951,8 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
     }
 
     // the catalog has thousands of plugins: search once typing pauses, off the main thread
-    val available = data?.plugins?.available.orEmpty()
+    // rows are keyed by plugin id: a marketplace that lists a plugin twice would crash the list
+    val available = remember(data) { data?.plugins?.available.orEmpty().distinctBy { it.key } }
     val searchIndex = remember(available) { available.map { p -> "${p.name}\n${p.description}\n${p.category.orEmpty()}".lowercase() } }
     var results by remember { mutableStateOf(available) }
     var searching by remember { mutableStateOf(false) }
@@ -985,6 +986,7 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
         val byMarket = remember(d) {
             val availableIds = d.plugins.available.map { it.key }.toSet()
             (d.plugins.available + d.plugins.installed.filter { it.key !in availableIds })
+                .distinctBy { it.key }
                 .groupBy { it.key.substringAfter('@', "") }
                 .mapValues { (_, list) -> list.sortedBy { it.name.lowercase() } }
         }

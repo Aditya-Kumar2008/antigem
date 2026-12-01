@@ -161,7 +161,7 @@ fun CascadeMcpCatalogDialog(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(availablePlugins, key = { it.id.ifBlank { it.title } }) { plugin ->
+                        items(availablePlugins.distinctBy { it.id.ifBlank { it.title } }, key = { it.id.ifBlank { it.title } }) { plugin ->
                             val isAlreadyInstalled = existingServers.any {
                                 it.name.equals(plugin.id, ignoreCase = true) ||
                                 it.name.equals(plugin.title, ignoreCase = true)
