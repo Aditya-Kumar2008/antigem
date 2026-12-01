@@ -403,6 +403,9 @@ object BuiltInThemes {
             "secondary" to 0xFF4752C4, "on_secondary" to 0xFFFFFFFF, "tertiary" to 0xFF1ABC9C,
             "accent_alt" to 0xFF94A8FF, "inverse_primary" to 0xFF94A8FF,
             "success" to 0xFF23A55A, "warning" to 0xFFF0B232, "danger" to 0xFFF23F43, "info" to 0xFF00A8FC,
+            // red buttons (Exit, Delete): Discord's own button red with white text. Worked out from danger, the text
+            // came out black (the brighter red has more contrast with black), which looks wrong on a red button
+            "error" to 0xFFDA373C, "on_error" to 0xFFFFFFFF,
             "surface_container_lowest" to 0xFF0E0E10, "surface_container_low" to 0xFF121214, "surface_container" to 0xFF222327,
             "surface_container_high" to 0xFF28292E, "surface_container_highest" to 0xFF2E2F35,
             "outline" to 0xFF4E5058, "outline_variant" to 0xFF2A2B30, "border" to 0xFF2E2F35, "fill" to 0xFF2A2B30,
