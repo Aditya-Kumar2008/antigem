@@ -108,7 +108,8 @@ fun LocalControlsStrip(backend: LocalChatBackend) {
     var settingsSheet by remember { mutableStateOf(false) }
     var confirmCompact by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp)) {
+    // 4dp like the Claude and Antigravity rows: the input area keeps its height when switching agents
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
         // loading the model into memory is slow the first time: say so (the chat's own spinner covers the rest)
         val line = notice
             ?: engine.loading?.let { L.local.chatUi.loadingValueIntoValue2MemoryThe(it, (status?.backend ?: "gpu").uppercase()) }

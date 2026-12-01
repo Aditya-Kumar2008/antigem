@@ -976,6 +976,7 @@ fun TokenUsageTelemetryPill(
     val cacheColor = ai.antigem.theme.AppColors.warning
     // tap: the reply's full usage and model (the raw payload, when there is one, opens from there)
     var showDetails by remember { mutableStateOf(false) }
+    val showCost by ai.antigem.data.preferences.ReplyCostSetting.show.collectAsState()
 
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -1041,8 +1042,9 @@ fun TokenUsageTelemetryPill(
                     softWrap = false
                 )
             }
-            // what the reply cost, when the agent reports it (OpenCode, Claude)
-            usage.costUsd?.takeIf { it > 0 }?.let { cost ->
+            // what the reply cost, when the agent reports it (OpenCode, Claude) and Settings → Appearance turns it on
+            // (off by default: the details sheet shows it either way)
+            if (showCost) usage.costUsd?.takeIf { it > 0 }?.let { cost ->
                 Text(
                     text = formatCost(cost),
                     fontSize = 10.5.sp,

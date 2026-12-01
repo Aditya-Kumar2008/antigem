@@ -5933,6 +5933,8 @@
     "settings.dialog.foldAfterStepsInARow": "Fold after (steps in a row)",
     "settings.dialog.showMessageStats": "Show Message Stats",
     "settings.dialog.tokenCountsCachePercentageAndTime": "Token counts, cache percentage and time under each reply (tap them for the details)",
+    "settings.dialog.showReplyCost": "Show cost",
+    "settings.dialog.whatEachReplyCostWhenTheAgent": "What each reply cost, when the agent reports it (Claude Code, OpenCode). The details always show it",
     "settings.dialog.floatingAppSwitcher": "Floating App Switcher",
     "settings.dialog.theFloatingPillAcrossTheWhole": "The floating pill across the whole app for switching between Chat, IDE, Terminal, Browser and Notes. Choose its layout, items and their order.",
     "settings.dialog.layoutOrientation": "Layout Orientation",

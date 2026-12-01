@@ -4,17 +4,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.domain.model.AgentKind
@@ -60,8 +71,10 @@ fun AgentKind.accent(): Color = when (this) {
 }
 
 /**
- * Segmented picker for the agent of a new chat. Shows only [agents] (the enabled ones) and nothing when there is
- * a single one; [statusColors] adds each agent's status dot.
+ * Picker for the agent of a new chat: a row of round badges (the agent's letters in its color, its name below, a ring
+ * on the chosen one). Shows only [agents] (the enabled ones) and nothing when there is a single one; [statusColors]
+ * adds each agent's status dot and [statusLabels] its status for TalkBack ("Codex, Not installed"). More agents than
+ * fit the width scroll sideways.
  */
 @Composable
 fun AgentPicker(
@@ -69,45 +82,132 @@ fun AgentPicker(
     onSelect: (AgentKind) -> Unit,
     modifier: Modifier = Modifier,
     agents: Collection<AgentKind> = AgentKind.entries,
-    statusColors: Map<AgentKind, Color> = emptyMap()
+    statusColors: Map<AgentKind, Color> = emptyMap(),
+    statusLabels: Map<AgentKind, String> = emptyMap()
 ) {
     if (agents.size < 2) return
-    val shape = RoundedCornerShape(20.dp)
     Row(
+        // the whole width, the badges centered in it: a sideways drag bounces them (like Settings' lists), also when
+        // they all fit, and slides them within the full width instead of cutting them at the row's own edges
         modifier = modifier
-            .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), shape)
-            .horizontalScroll(rememberScrollState())
-            .padding(3.dp)
+            .fillMaxWidth()
+            .bouncyHorizontalScroll(rememberScrollState())
             .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.Top
     ) {
         AgentKind.entries.filter { it in agents }.forEach { agent ->
-            val isSelected = agent == selected
-            val accent = agent.accent()
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(if (isSelected) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    // selectable: TalkBack says which agent is chosen (same tap and ripple as clickable)
-                    .selectable(selected = isSelected, role = Role.Tab) { onSelect(agent) }
-                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                statusColors[agent]?.let { dot ->
-                    Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
-                    Spacer(Modifier.width(7.dp))
+            AgentBadge(
+                agent = agent,
+                isSelected = agent == selected,
+                statusColor = statusColors[agent],
+                statusLabel = statusLabels[agent],
+                onClick = { onSelect(agent) }
+            )
+        }
+    }
+}
+
+/**
+ * The empty chat's column: its last child (the slot of the new chat's [AgentPicker]) at the bottom, the others centered
+ * as a group in the space above it, so the picker doesn't move when the card above it changes. Stacked from the top
+ * when they don't fit (the column then scrolls).
+ */
+val CenteredAbovePinnedLast: Arrangement.Vertical = object : Arrangement.Vertical {
+    override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+        if (sizes.isEmpty()) return
+        val last = sizes.size - 1
+        var group = 0
+        for (i in 0 until last) group += sizes[i]
+        var y = ((totalSize - sizes[last] - group) / 2).coerceAtLeast(0)
+        for (i in 0 until last) {
+            outPositions[i] = y
+            y += sizes[i]
+        }
+        outPositions[last] = (totalSize - sizes[last]).coerceAtLeast(y)
+    }
+}
+
+/** The letters on an agent's badge; On-device has a phone instead (no brand name to shorten). */
+private fun AgentKind.badgeLetters(): String? = when (this) {
+    AgentKind.AGY -> "AGY"
+    AgentKind.CLAUDE -> "CC"
+    AgentKind.OPENCODE -> "OC"
+    AgentKind.CODEX -> "CX"
+    AgentKind.LOCAL -> null
+}
+
+@Composable
+private fun AgentBadge(
+    agent: AgentKind,
+    isSelected: Boolean,
+    statusColor: Color?,
+    statusLabel: String?,
+    onClick: () -> Unit
+) {
+    val accent = agent.accent()
+    val name = agent.label()
+    val description = if (statusLabel.isNullOrBlank()) name else "$name, $statusLabel"
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(58.dp)
+            .clip(RoundedCornerShape(12.dp))
+            // selectable: TalkBack says which agent is chosen (same tap and ripple as clickable)
+            .selectable(selected = isSelected, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(vertical = 4.dp)
+    ) {
+        // the ring around the chosen agent, 2dp off its circle
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(52.dp)
+                .clearAndSetSemantics {}
+                .then(if (isSelected) Modifier.border(2.dp, accent, CircleShape) else Modifier)
+        ) {
+            Box(Modifier.size(44.dp)) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(if (isSelected) accent else accent.copy(alpha = 0.14f))
+                ) {
+                    val letters = agent.badgeLetters()
+                    val tint = if (isSelected) Color.White else accent
+                    if (letters != null) {
+                        Text(text = letters, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = tint, maxLines = 1)
+                    } else {
+                        Icon(imageVector = Icons.Outlined.PhoneAndroid, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    }
                 }
-                Text(
-                    text = agent.label(),
-                    fontSize = 13.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
+                statusColor?.let { dot ->
+                    // the dot sits on the circle's edge, cut out of it by a ring of the page's color
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(dot)
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = name,
+            fontSize = 10.5.sp,
+            lineHeight = 12.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
     }
 }
 

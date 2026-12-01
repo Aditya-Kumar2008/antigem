@@ -435,10 +435,17 @@ fun ChatScreen(
     val jarvisManagers by ai.antigem.data.jarvis.JarvisManagers.managers.collectAsState()
     val isJarvisTextChat = currentConv?.id?.let { it in jarvisManagers.keys } == true
     val isFreshNewChat = currentConv == null || currentConv?.title == "New Chat"
+    // switching the agent of a new chat starts it again under a new id: the text typed so far goes along to it (read
+    // when the chat changes, see the draft effect below)
+    val carryDraftToNewChat = remember { booleanArrayOf(false) }
     val pickAgent: (ai.antigem.domain.model.AgentKind) -> Unit = { agent ->
         val id = currentConv?.id
-        if (isJarvisTextChat && id != null) ai.antigem.data.jarvis.JarvisController.switchTextChatAgent(id, agent)
-        else viewModel.setNewChatAgent(agent)
+        if (isJarvisTextChat && id != null) {
+            if (currentConv?.agent != agent) carryDraftToNewChat[0] = true
+            ai.antigem.data.jarvis.JarvisController.switchTextChatAgent(id, agent)
+        } else if (viewModel.setNewChatAgent(agent)) {
+            carryDraftToNewChat[0] = true
+        }
     }
     val claudeBackend = viewModel.claudeBackend
     val claudePending by claudeBackend.pendingPermissions.collectAsState()
@@ -1007,12 +1014,22 @@ fun ChatScreen(
     LaunchedEffect(currentConv?.id) {
         val newKey = currentConv?.id ?: "new"
         if (newKey != activeConversationKey) {
-            viewModel.setDraft(activeConversationKey, TextFieldValue(inputState.text.toString(), inputState.selection))
-            activeConversationKey = newKey
-            val draft = viewModel.getDraft(newKey)
-            inputState.edit {
-                replace(0, length, draft.text)
-                selection = draft.selection
+            // only into a new chat: a switch that ends up in an existing chat keeps that chat's own draft
+            val carry = carryDraftToNewChat[0] && currentConv?.title == "New Chat"
+            carryDraftToNewChat[0] = false
+            if (carry) {
+                // the new chat started again with another agent: the text stays in the box and becomes this chat's
+                // draft (the left chat is gone, so is its copy)
+                viewModel.clearDraft(activeConversationKey)
+                activeConversationKey = newKey
+            } else {
+                viewModel.setDraft(activeConversationKey, TextFieldValue(inputState.text.toString(), inputState.selection))
+                activeConversationKey = newKey
+                val draft = viewModel.getDraft(newKey)
+                inputState.edit {
+                    replace(0, length, draft.text)
+                    selection = draft.selection
+                }
             }
             ToolCallExpansionCache.setChat(newKey)
             CodeBlockExpansionCache.setChat(newKey)
@@ -2444,25 +2461,30 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             val minHeight = maxHeight
+                            // the card centered, the new chat's agent picker pinned at the bottom (the last slot, always
+                            // there): it doesn't move when the card changes
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .verticalScroll(emptyScrollState)
                                     .heightIn(min = minHeight)
-                                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
                             ) {
-                                if (isFreshNewChat) {
-                                    ai.antigem.ui.components.AgentPicker(
-                                        selected = currentConv?.agent ?: newChatAgent,
-                                        onSelect = pickAgent,
-                                        modifier = Modifier.padding(bottom = 20.dp),
-                                        agents = enabledAgents,
-                                        statusColors = agentEntries.associate { it.agent to it.color }
-                                    )
-                                }
                                 ai.antigem.ui.components.ServerStoppedPromptCard()
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    if (isFreshNewChat) {
+                                        ai.antigem.ui.components.AgentPicker(
+                                            selected = currentConv?.agent ?: newChatAgent,
+                                            onSelect = pickAgent,
+                                            modifier = Modifier.padding(top = 16.dp),
+                                            agents = enabledAgents,
+                                            statusColors = agentEntries.associate { it.agent to it.color },
+                                            statusLabels = agentEntries.associate { it.agent to it.label }
+                                        )
+                                    }
+                                }
                             }
                         }
                     } else if (isAgyChat && isServerInitializing && messages.isEmpty()) {
@@ -2473,23 +2495,25 @@ fun ChatScreen(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 val minHeight = maxHeight
+                                // the warming-up view centered, the agent picker pinned at the bottom (see above)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .verticalScroll(emptyScrollState)
                                         .heightIn(min = minHeight)
-                                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                                        .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                    verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
                                 ) {
+                                    ai.antigem.ui.components.EngineWarmingUpView()
                                     ai.antigem.ui.components.AgentPicker(
                                         selected = currentConv?.agent ?: newChatAgent,
                                         onSelect = pickAgent,
-                                        modifier = Modifier.padding(bottom = 20.dp),
+                                        modifier = Modifier.padding(top = 16.dp),
                                         agents = enabledAgents,
-                                        statusColors = agentEntries.associate { it.agent to it.color }
+                                        statusColors = agentEntries.associate { it.agent to it.color },
+                                        statusLabels = agentEntries.associate { it.agent to it.label }
                                     )
-                                    ai.antigem.ui.components.EngineWarmingUpView()
                                 }
                             }
                         } else {
@@ -2555,25 +2579,17 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             val minHeight = maxHeight
+                            // the cards / greeting centered, the new chat's agent picker pinned at the bottom (the last
+                            // slot, always there): it doesn't move when switching agents changes the card above
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .verticalScroll(emptyScrollState)
                                     .heightIn(min = minHeight)
-                                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
+                                verticalArrangement = ai.antigem.ui.components.CenteredAbovePinnedLast
                             ) {
-                                if (isFreshNewChat) {
-                                    ai.antigem.ui.components.AgentPicker(
-                                        selected = currentConv?.agent ?: newChatAgent,
-                                        onSelect = pickAgent,
-                                        modifier = Modifier.padding(bottom = 20.dp),
-                                        agents = enabledAgents,
-                                        statusColors = agentEntries.associate { it.agent to it.color }
-                                    )
-                                }
-
                                 if (!isNetworkConnected) {
                                     ai.antigem.ui.components.NewChatOfflinePromptCard(
                                         modifier = Modifier.padding(bottom = 20.dp)
@@ -2681,6 +2697,20 @@ fun ChatScreen(
                                             fontSize = 14.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                                             textAlign = TextAlign.Center
+                                        )
+                                    }
+                                }
+
+                                // the last slot (CenteredAbovePinnedLast puts it at the bottom): the new chat's agent picker
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    if (isFreshNewChat) {
+                                        ai.antigem.ui.components.AgentPicker(
+                                            selected = currentConv?.agent ?: newChatAgent,
+                                            onSelect = pickAgent,
+                                            modifier = Modifier.padding(top = 16.dp),
+                                            agents = enabledAgents,
+                                            statusColors = agentEntries.associate { it.agent to it.color },
+                                            statusLabels = agentEntries.associate { it.agent to it.label }
                                         )
                                     }
                                 }

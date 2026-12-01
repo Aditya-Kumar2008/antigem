@@ -203,11 +203,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         ai.antigem.ui.components.AppToastHelper.showToast(L.chat.viewModel.actionIsNotAvailableInCodex(action), ai.antigem.ui.components.ChatToastType.INFO)
     }
 
-    fun setNewChatAgent(agent: AgentKind) {
+    /** Returns true when the fresh chat on screen was started again with [agent] (a new chat id: the screen moves the typed text along). */
+    fun setNewChatAgent(agent: AgentKind): Boolean {
         claudePrefs.setNewChatAgent(agent)
         val cur = store.currentConversation.value
         val isFreshChat = cur == null || (cur.title == "New Chat" && messages.value.isEmpty())
-        if (isFreshChat && cur?.agent != agent) startNewChat()
+        if (isFreshChat && cur?.agent != agent) {
+            startNewChat()
+            return true
+        }
+        return false
     }
 
     // ==================== ANTIGRAVITY (AGY) — delegated to data/agent/agy ====================
