@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.outlined.*
@@ -27,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.data.agent.claude.ClaudeMcpAddRequest
+import ai.antigem.data.jarvis.JarvisAvatar
 import ai.antigem.data.jarvis.JarvisController
 import ai.antigem.data.jarvis.JarvisPreferences
 import ai.antigem.data.jarvis.JarvisSkill
@@ -655,6 +658,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     val transcript by P.showTranscript.state.collectAsState()
                     JSwitch(L.jarvis.settings.showWhatJarvisHeardAndSaid, null, transcript) { P.showTranscript.set(it) }
                 }
+                JarvisAvatarSection(cardBg, cardBorder)
             }
             JarvisSettingsPage.CHAT -> {
                 JCard(cardBg, cardBorder, "") {
@@ -770,6 +774,134 @@ private fun PhraseEditor(phrases: List<String>, other: List<String>, otherName: 
     Row {
         if (missing.isNotEmpty()) TextButton(onClick = { onChange(phrases + missing); note = null }) { Text("Add suggestions (${missing.size})", fontSize = 12.sp) }
         if (phrases.isNotEmpty()) TextButton(onClick = { onChange(emptyList()); note = null }) { Text(L.jarvis.settings.removeAll, fontSize = 12.sp) }
+    }
+}
+
+/**
+ * Settings → Jarvis → Screen & look → Custom avatar: the switch, one picture per state (tap: pick and crop, or change /
+ * adjust / remove), a folder import and the picture's size in the orb. Previews are read only while this page shows.
+ */
+@Composable
+private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val P = JarvisPreferences
+    val on by P.avatarEnabled.state.collectAsState()
+    val fill by P.avatarScale.state.collectAsState()
+    val version by JarvisAvatar.version.collectAsState()
+    var previews by remember { mutableStateOf<Map<JarvisAvatar.Slot, androidx.compose.ui.graphics.ImageBitmap>>(emptyMap()) }
+    LaunchedEffect(version) { previews = JarvisAvatar.loadAll() }
+    // survives the activity being recreated while the system picker is open
+    var pickFor by rememberSaveable { mutableStateOf<JarvisAvatar.Slot?>(null) }
+    var crop by remember { mutableStateOf<Pair<JarvisAvatar.Slot, android.graphics.Bitmap>?>(null) }
+    var menuFor by remember { mutableStateOf<JarvisAvatar.Slot?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val slot = pickFor
+        pickFor = null
+        if (uri == null || slot == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val bmp = JarvisAvatar.decodeSource(context, uri)
+            busy = false
+            if (bmp == null) toast(L.jarvis.settings.avatarCouldNotRead) else crop = slot to bmp
+        }
+    }
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            val n = JarvisAvatar.importFolder(context, uri)
+            busy = false
+            if (n > 0) {
+                if (!P.avatarEnabled.value) P.avatarEnabled.set(true)
+                toast(L.jarvis.settings.avatarImported(n))
+            } else {
+                toast(L.jarvis.settings.avatarNoneFound)
+            }
+        }
+    }
+    fun pick(slot: JarvisAvatar.Slot) {
+        pickFor = slot
+        try { picker.launch("image/*") } catch (_: Throwable) { pickFor = null; toast(L.jarvis.settings.avatarNoPicker) }
+    }
+    fun label(slot: JarvisAvatar.Slot) = when (slot) {
+        JarvisAvatar.Slot.IDLE -> L.jarvis.settings.avatarIdle
+        JarvisAvatar.Slot.LISTENING -> L.jarvis.settings.avatarListening
+        JarvisAvatar.Slot.THINKING -> L.jarvis.settings.avatarThinking
+        JarvisAvatar.Slot.SPEAKING -> L.jarvis.settings.avatarSpeaking
+        JarvisAvatar.Slot.ATTENTION -> L.jarvis.settings.avatarAttention
+        JarvisAvatar.Slot.BANNER -> L.jarvis.settings.avatarBanner
+    }
+
+    JCard(cardBg, cardBorder, "") {
+        JSwitch(L.jarvis.settings.customAvatar, L.jarvis.settings.customAvatarHint, on) { P.avatarEnabled.set(it) }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            JarvisAvatar.Slot.entries.forEach { slot ->
+                val img = previews[slot]
+                Column(Modifier.width(62.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box {
+                        Box(
+                            Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(Color(0xFF0D1422))
+                                .border(1.dp, if (img != null) JarvisCyan else Color.White.copy(alpha = 0.2f), androidx.compose.foundation.shape.CircleShape)
+                                .clickable(enabled = !busy) { if (img != null) menuFor = slot else pick(slot) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (img != null) androidx.compose.foundation.Image(img, label(slot), Modifier.fillMaxSize())
+                            else Text("+", fontSize = 20.sp, color = Color.White.copy(alpha = 0.5f))
+                        }
+                        DropdownMenu(expanded = menuFor == slot, onDismissRequest = { menuFor = null }) {
+                            DropdownMenuItem(text = { Text(L.common.change) }, onClick = { menuFor = null; pick(slot) })
+                            DropdownMenuItem(text = { Text(L.jarvis.settings.avatarAdjust) }, onClick = {
+                                menuFor = null
+                                busy = true
+                                scope.launch {
+                                    val src = JarvisAvatar.loadSource(slot)
+                                    busy = false
+                                    if (src == null) toast(L.jarvis.settings.avatarCouldNotRead) else crop = slot to src
+                                }
+                            })
+                            DropdownMenuItem(text = { Text(L.common.remove) }, onClick = {
+                                menuFor = null
+                                scope.launch { JarvisAvatar.remove(slot) }
+                            })
+                        }
+                    }
+                    Text(label(slot), fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                }
+            }
+        }
+        JHint(L.jarvis.settings.avatarSlotsHint)
+        if (on && JarvisAvatar.Slot.IDLE !in previews) JHint(L.jarvis.settings.avatarNoIdleHint)
+        if (on && previews.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    JSlider(L.jarvis.settings.avatarSize, fill, 0.6f..1f, "${(fill * 100).toInt()}%") { P.avatarScale.set(it) }
+                }
+                Spacer(Modifier.width(12.dp))
+                IdleOrb(54.dp, 0, false)
+            }
+        }
+        OutlinedButton(enabled = !busy, onClick = {
+            try { folderPicker.launch(null) } catch (_: Throwable) { toast(L.jarvis.settings.avatarNoPicker) }
+        }) { Text(L.jarvis.settings.avatarImportFolder) }
+        JHint(L.jarvis.settings.avatarImportFolderHint)
+    }
+
+    crop?.let { (slot, bmp) ->
+        AvatarCropDialog(bmp, onDismiss = { crop = null }) { source, round ->
+            crop = null
+            scope.launch {
+                if (JarvisAvatar.save(slot, source, round)) {
+                    if (!P.avatarEnabled.value) P.avatarEnabled.set(true)
+                } else {
+                    toast(L.jarvis.settings.avatarCouldNotSave)
+                }
+            }
+        }
     }
 }
 

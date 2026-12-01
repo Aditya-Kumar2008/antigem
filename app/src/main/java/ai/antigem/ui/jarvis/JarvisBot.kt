@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -91,9 +92,17 @@ fun DrawScope.drawJarvisBot(
     }
 }
 
-/** The Jarvis mark for lists, headers and cards: the robot face (it blinks now and then when [animated]). */
+/**
+ * The Jarvis mark for lists, headers and cards: the robot face (it blinks now and then when [animated]), or the user's
+ * idle picture while the custom avatar is on (still, faded by [color]'s alpha like the robot).
+ */
 @Composable
 fun JarvisBotIcon(size: Dp, color: Color = Cyan, modifier: Modifier = Modifier, animated: Boolean = false, visor: Color = Color(0xFF07101C)) {
+    val avatar = jarvisAvatar()?.get(ai.antigem.data.jarvis.JarvisAvatar.Slot.IDLE)
+    if (avatar != null) {
+        Canvas(modifier.size(size)) { drawAvatar(avatar, Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension * 0.46f, color.alpha) }
+        return
+    }
     if (!animated) {
         Canvas(modifier.size(size)) { drawJarvisBot(Offset(this.size.width / 2, this.size.height / 2), this.size.minDimension, color, visor = visor) }
         return
@@ -110,16 +119,19 @@ fun JarvisBotIcon(size: Dp, color: Color = Cyan, modifier: Modifier = Modifier, 
     }
 }
 
-/** The bot on a round glass badge (headers, the event card). */
+/** The bot on a round glass badge (headers, the event card); the user's banner picture while the custom avatar is on. */
 @Composable
 fun JarvisBotBadge(size: Dp, color: Color = Cyan, animated: Boolean = false) {
+    val avatar = jarvisAvatar()?.get(ai.antigem.data.jarvis.JarvisAvatar.Slot.BANNER)
+    val fill = if (avatar != null) ai.antigem.data.jarvis.JarvisPreferences.avatarScale.state.collectAsState().value else 1f
     androidx.compose.foundation.layout.Box(Modifier.size(size), contentAlignment = androidx.compose.ui.Alignment.Center) {
         Canvas(Modifier.size(size)) {
             val c = Offset(this.size.width / 2, this.size.height / 2)
             val r = this.size.minDimension / 2
             drawCircle(Brush.radialGradient(listOf(Color(0xFF16233A), Color(0xFF0A0F1C)), c, r), radius = r, center = c)
             drawCircle(color.copy(alpha = 0.55f), radius = r * 0.94f, center = c, style = Stroke(width = r * 0.07f))
+            if (avatar != null) drawAvatar(avatar, c, r * 0.88f * fill.coerceIn(0.6f, 1f))
         }
-        JarvisBotIcon(size * 0.74f, color, Modifier, animated)
+        if (avatar == null) JarvisBotIcon(size * 0.74f, color, Modifier, animated)
     }
 }

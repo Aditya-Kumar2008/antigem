@@ -230,6 +230,10 @@ object JarvisPreferences {
     val floating = pref("floating", false)
     /** The floating orb was dragged onto ✕: hidden until the user talks to Jarvis in the app again. */
     val floatingHidden = pref("floating_hidden", false)
+    /** The user's own picture instead of the robot face ([JarvisAvatar]); off = the robot. The pictures stay when off. */
+    val avatarEnabled = pref("avatar_enabled", false)
+    /** How much of the orb's disc the custom picture fills (0.6 … 1, 1 = up to the ring). */
+    val avatarScale = pref("avatar_scale", 1f)
 
     // ---- state kept between launches
     /** Hands-free mode (microphone service) was switched on. */
@@ -253,6 +257,7 @@ object JarvisPreferences {
         sp = p
         all.forEach { it.load(p) }
         _chatIds.value = p.getStringSet("chat_ids", emptySet())?.toSet().orEmpty()
+        JarvisAvatar.init(context)
     }
 
     @Synchronized

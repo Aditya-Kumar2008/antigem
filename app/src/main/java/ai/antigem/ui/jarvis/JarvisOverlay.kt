@@ -726,13 +726,16 @@ fun SiriWaves(phase: Phase, level: Float, modifier: Modifier = Modifier) {
  */
 @Composable
 fun IdleOrb(size: Dp, activeTasks: Int, attention: Boolean) {
+    // the user's own picture (Settings → Jarvis → Screen & look → Custom avatar), else the robot
+    val avatar = jarvisAvatar()?.get(if (attention) ai.antigem.data.jarvis.JarvisAvatar.Slot.ATTENTION else ai.antigem.data.jarvis.JarvisAvatar.Slot.IDLE)
+    val fill = if (avatar != null) JarvisPreferences.avatarScale.state.collectAsState().value.coerceIn(0.6f, 1f) else 1f
     Canvas(Modifier.size(size)) {
         val c = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2
         drawCircle(Color.Black.copy(alpha = 0.28f), radius = r, center = c.copy(y = c.y + r * 0.08f))
         drawCircle(Brush.radialGradient(listOf(Color(0xF0182640), Color(0xF00A0F1C)), c, r), radius = r * 0.96f, center = c)
         drawCircle(Cyan.copy(alpha = 0.5f), radius = r * 0.92f, center = c, style = Stroke(width = r * 0.06f))
-        drawJarvisBot(c, r * 1.32f, Cyan)
+        if (avatar != null) drawAvatar(avatar, c, r * 0.86f * fill) else drawJarvisBot(c, r * 1.32f, Cyan)
         if (activeTasks > 0) {
             val sweep = (360f / activeTasks.coerceAtMost(4)) - 14f
             for (i in 0 until activeTasks.coerceAtMost(4)) {
@@ -777,6 +780,14 @@ fun JarvisOrb(phase: Phase, level: Float, size: Dp) {
     val glance by t.animateFloat(-1f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "glance")
     val smooth by animateFloatAsState(level, tween(90), label = "level")
     val color = accentOf(phase)
+    val avatar = jarvisAvatar()?.get(
+        when (phase) {
+            Phase.LISTENING -> ai.antigem.data.jarvis.JarvisAvatar.Slot.LISTENING
+            Phase.SPEAKING -> ai.antigem.data.jarvis.JarvisAvatar.Slot.SPEAKING
+            else -> ai.antigem.data.jarvis.JarvisAvatar.Slot.THINKING
+        }
+    )
+    val fill = if (avatar != null) JarvisPreferences.avatarScale.state.collectAsState().value.coerceIn(0.6f, 1f) else 1f
     Canvas(Modifier.size(size)) {
         val c = Offset(this.size.width / 2, this.size.height / 2)
         val r = this.size.minDimension / 2
@@ -789,12 +800,18 @@ fun JarvisOrb(phase: Phase, level: Float, size: Dp) {
             drawCircle(color.copy(alpha = (0.2f - i * 0.05f).coerceAtLeast(0.03f)), radius = (r * (0.62f + i * 0.12f) * grow).coerceAtMost(r), center = c)
         }
         drawCircle(color.copy(alpha = 0.55f), radius = r * 0.93f, center = c, style = Stroke(width = r * 0.05f))
-        drawJarvisBot(
-            c, r * 1.3f, color,
-            lookX = if (phase == Phase.THINKING) glance else 0f,
-            mouth = if (phase == Phase.SPEAKING) smooth else 0f,
-            eyeGrow = if (phase == Phase.LISTENING) 1f + smooth * 0.35f else 1f
-        )
+        if (avatar != null) {
+            // a picture can't blink or talk: it pulses a little with the voice instead
+            val pulse = if (phase == Phase.LISTENING || phase == Phase.SPEAKING) 1f + smooth.coerceIn(0f, 1f) * 0.08f else 1f
+            drawAvatar(avatar, c, r * 0.8f * fill * pulse)
+        } else {
+            drawJarvisBot(
+                c, r * 1.3f, color,
+                lookX = if (phase == Phase.THINKING) glance else 0f,
+                mouth = if (phase == Phase.SPEAKING) smooth else 0f,
+                eyeGrow = if (phase == Phase.LISTENING) 1f + smooth * 0.35f else 1f
+            )
+        }
         if (phase == Phase.THINKING) {
             drawArc(
                 Color.White.copy(alpha = 0.9f), startAngle = spin, sweepAngle = 110f, useCenter = false,
