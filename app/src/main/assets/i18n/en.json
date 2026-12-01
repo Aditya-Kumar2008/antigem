@@ -2106,6 +2106,8 @@
     "components.choiceQuestionnaireCard.questionDismissed": "Question dismissed",
     "components.choiceQuestionnaireCard.answerInThePanelAboveThe": "Answer in the panel above the message box.",
     "components.codeBlock.reloadPreview": "Reload preview",
+    "components.codeBlock.showCode": "Show code",
+    "components.codeBlock.showPreview": "Show preview",
     "components.codeBlock.fullscreen": "Fullscreen",
     "components.codeBlock.collapseCodeBlock": "Collapse code block",
     "components.codeBlock.expandFullHeight": "Expand full height",

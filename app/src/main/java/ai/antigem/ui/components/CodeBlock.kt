@@ -11,8 +11,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -310,65 +308,19 @@ fun CodeBlock(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Interactive Switcher: [Code | Preview] when previewable
+            // Code / Preview switch, when previewable
             if (isPreviewable) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .padding(2.dp)
-                        .selectableGroup(),
-                    verticalAlignment = Alignment.CenterVertically
+                IconButton(
+                    onClick = { selectedTab = if (selectedTab == 1) 0 else 1 },
+                    modifier = Modifier.size(28.dp)
                 ) {
-                    // Code Tab (selectable: TalkBack says which tab is on; same tap and ripple as clickable)
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selectedTab == 0) ClaudeTerracotta else Color.Transparent)
-                            .selectable(selected = selectedTab == 0, role = Role.Tab) { selectedTab = 0 }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Outlined.Code,
-                                contentDescription = null,
-                                tint = if (selectedTab == 0) Color.White else AppColors.codeText.copy(alpha = 0.6f),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = L.common.code,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selectedTab == 0) Color.White else AppColors.codeText.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
-
-                    // Preview Tab
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selectedTab == 1) ClaudeTerracotta else Color.Transparent)
-                            .selectable(selected = selectedTab == 1, role = Role.Tab) { selectedTab = 1 }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                tint = if (selectedTab == 1) Color.White else AppColors.codeText.copy(alpha = 0.6f),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Text(
-                                text = L.common.preview,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selectedTab == 1) Color.White else AppColors.codeText.copy(alpha = 0.6f)
-                            )
-                        }
-                    }
+                    // one button that shows where a tap goes: the eye opens the preview, </> goes back to the code
+                    Icon(
+                        imageVector = if (selectedTab == 1) Icons.Outlined.Code else Icons.Outlined.Visibility,
+                        contentDescription = if (selectedTab == 1) L.components.codeBlock.showCode else L.components.codeBlock.showPreview,
+                        tint = if (selectedTab == 1) ClaudeTerracotta else AppColors.codeText.copy(alpha = 0.7f),
+                        modifier = Modifier.size(15.dp)
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(6.dp))
@@ -610,42 +562,15 @@ fun CodeBlock(
                         },
                         actions = {
                             if (isPreviewable) {
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .padding(2.dp)
-                                        .selectableGroup(),
-                                    verticalAlignment = Alignment.CenterVertically
+                                IconButton(
+                                    onClick = { selectedTab = if (selectedTab == 1) 0 else 1 }
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (selectedTab == 0) ClaudeTerracotta else Color.Transparent)
-                                            .selectable(selected = selectedTab == 0, role = Role.Tab) { selectedTab = 0 }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = L.common.code,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (selectedTab == 0) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(if (selectedTab == 1) ClaudeTerracotta else Color.Transparent)
-                                            .selectable(selected = selectedTab == 1, role = Role.Tab) { selectedTab = 1 }
-                                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Text(
-                                            text = L.common.preview,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (selectedTab == 1) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    // one button that shows where a tap goes: the eye opens the preview, </> goes back to the code
+                                    Icon(
+                                        imageVector = if (selectedTab == 1) Icons.Outlined.Code else Icons.Outlined.Visibility,
+                                        contentDescription = if (selectedTab == 1) L.components.codeBlock.showCode else L.components.codeBlock.showPreview,
+                                        tint = if (selectedTab == 1) ClaudeTerracotta else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
 
                                 if (selectedTab == 1) {
