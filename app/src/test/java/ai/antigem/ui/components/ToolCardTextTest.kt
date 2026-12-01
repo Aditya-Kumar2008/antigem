@@ -101,5 +101,11 @@ class ToolCardTextTest {
         assertEquals("$0.000032", formatCost(0.000032))
         assertEquals("$0.00000041", formatCost(0.00000041))
         assertEquals("$0.00", formatCost(0.0))
+        // the details sheet keeps the digits the footer rounds away
+        assertEquals("$0.010135", formatCostFull(0.010135))
+        assertEquals("$0.22", formatCostFull(0.22))
+        assertEquals("$1.50", formatCostFull(1.5))
+        assertEquals("$0.000345", formatCostFull(0.000345))
+        assertEquals("$0.00000041", formatCostFull(0.00000041))
     }
 }

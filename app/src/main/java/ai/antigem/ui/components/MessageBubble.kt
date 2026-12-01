@@ -1458,3 +1458,15 @@ internal fun formatCost(cost: Double): String {
     }
     return "$" + String.format(java.util.Locale.US, "%.${decimals}f", cost)
 }
+
+/**
+ * A cost with all its digits, for the details sheet: "$0.010135" where the footer says "$0.01". Six decimals (more for
+ * a tiny one), the zeros at the end taken off down to two.
+ */
+internal fun formatCostFull(cost: Double): String {
+    if (!(cost > 0)) return "$0.00"
+    val decimals = (kotlin.math.ceil(-kotlin.math.log10(cost)).toInt() + 1).coerceIn(6, 12)
+    val text = String.format(java.util.Locale.US, "%.${decimals}f", cost).trimEnd('0')
+    val shown = text.length - text.indexOf('.') - 1
+    return "$" + text + "0".repeat((2 - shown).coerceAtLeast(0))
+}
