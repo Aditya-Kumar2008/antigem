@@ -279,6 +279,10 @@ class AgyHubClient {
     ): Result<QuotaSummaryResponse> =
         modelService.retrieveUserQuotaSummary(forceRefresh, hubUrl)
 
+    /** Uses a banked quota reset; returns the quota summary after it. */
+    suspend fun claimBankedQuotaReset(resetId: String): Result<QuotaSummaryResponse> =
+        modelService.claimBankedQuotaReset(resetId)
+
     // ==================== SETTINGS & PROJECTS ====================
 
     data class GlobalPermissionGrants(

@@ -304,10 +304,31 @@ data class ModelQuotaGroup(
     val weekly: QuotaWindowInfo? = null
 )
 
+/**
+ * A saved quota reset (RetrieveUserQuotaSummary.banked_resets): refills its limits to 100% without moving their
+ * schedule. The server says when one can be claimed ([claimable]); [ineligibleReason] says why not.
+ */
+@Serializable
+data class BankedQuotaReset(
+    val resetId: String,
+    val label: String = "",
+    /** ISO time it expires, if it does */
+    val expireTime: String? = null,
+    val claimable: Boolean = false,
+    /** the proto enum name, e.g. QUOTA_SUMMARY_BANKED_RESET_INELIGIBLE_REASON_USAGE_BELOW_THRESHOLD */
+    val ineligibleReason: String? = null,
+    val remainingCount: Int = 0,
+    /** names of the limits it refills ("Gemini Models · 5h"), from its bucket ids */
+    val targets: List<String> = emptyList()
+) {
+    val waitsForLowUsage: Boolean get() = ineligibleReason?.endsWith("USAGE_BELOW_THRESHOLD") == true
+}
+
 @Serializable
 data class QuotaSummaryResponse(
     val groups: List<ModelQuotaGroup> = emptyList(),
-    val lastUpdated: String? = null
+    val lastUpdated: String? = null,
+    val bankedResets: List<BankedQuotaReset> = emptyList()
 )
 
 @Serializable

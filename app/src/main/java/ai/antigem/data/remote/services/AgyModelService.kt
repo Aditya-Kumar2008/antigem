@@ -4,6 +4,7 @@ import android.util.Log
 import ai.antigem.data.preferences.AuthPreferences
 
 import ai.antigem.domain.model.AiModel
+import ai.antigem.domain.model.BankedQuotaReset
 import ai.antigem.domain.model.ModelFamily
 import ai.antigem.domain.model.ModelQuotaGroup
 import ai.antigem.domain.model.QuotaSummaryResponse
@@ -19,6 +20,8 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 import exa.language_server_pb.GetAvailableModelsRequest
 import exa.language_server_pb.Model
+import exa.language_server_pb.ClaimBankedQuotaResetRequest
+import exa.language_server_pb.CloudCode_RetrieveUserQuotaSummaryResponse
 import exa.language_server_pb.RetrieveUserQuotaSummaryRequest
 
 /**
@@ -268,83 +271,128 @@ class AgyModelService {
             }
             val rawResponse = res.getOrThrow()
             Log.d(TAG, "retrieveUserQuotaSummary response: $rawResponse")
-            val quotaResp = rawResponse.response
-            val groupsList = mutableListOf<ModelQuotaGroup>()
-
-            if (quotaResp != null) {
-                for (grp in quotaResp.groups) {
-                    val dispName = grp.display_name
-                    val desc = grp.description
-                    val buckets = grp.buckets
-
-                    var fiveHourInfo: QuotaWindowInfo? = null
-                    var weeklyInfo: QuotaWindowInfo? = null
-
-                    for (b in buckets) {
-                        val window = b.window
-                        val remFraction = b.remaining_fraction
-                        val remPct = String.format(Locale.US, "%.1f%%", remFraction * 100f)
-                        val usedPct = String.format(Locale.US, "%.1f%%", (1.0f - remFraction) * 100f)
-                        val resetTime = b.reset_time?.let { ts ->
-                            val epochMs = ts.seconds * 1000L + (ts.nanos / 1_000_000L)
-                            ISO_FORMAT.format(Date(epochMs))
-                        }
-                        val bDesc = b.description
-                        val countdown = formatQuotaResetCountdown(resetTime)
-
-                        val windowInfo = QuotaWindowInfo(
-                            window = window,
-                            displayName = b.display_name.ifBlank { window },
-                            remainingFraction = remFraction,
-                            remainingPct = remPct,
-                            usedPct = usedPct,
-                            resetTime = resetTime,
-                            countdown = countdown,
-                            description = bDesc
-                        )
-
-                        if (window.contains("5h", ignoreCase = true)) {
-                            fiveHourInfo = windowInfo
-                        } else if (window.contains("week", ignoreCase = true) || window.contains(
-                                "7d",
-                                ignoreCase = true
-                            )
-                        ) {
-                            weeklyInfo = windowInfo
-                        }
-                    }
-
-                    val gId = when {
-                        dispName.contains("argon", ignoreCase = true) -> "argon"
-                        dispName.contains("claude", ignoreCase = true) || dispName.contains(
-                            "gpt",
-                            ignoreCase = true
-                        ) -> "claude_gpt"
-                        dispName.contains("gemini", ignoreCase = true) -> "gemini"
-
-                        else -> dispName.lowercase().replace(" ", "_")
-                    }
-
-                    groupsList.add(
-                        ModelQuotaGroup(
-                            groupId = gId,
-                            groupName = dispName,
-                            description = desc,
-                            fiveHour = fiveHourInfo,
-                            weekly = weeklyInfo
-                        )
-                    )
-                }
-            }
-
-            Result.success(
-                QuotaSummaryResponse(
-                    groups = groupsList,
-                    lastUpdated = ISO_FORMAT.format(Date())
-                )
-            )
+            Result.success(toQuotaSummary(rawResponse.response))
         } catch (e: Exception) {
             Log.e(TAG, "retrieveUserQuotaSummary failed: ${e.message}")
+            Result.failure(e)
+        }
+    }
+
+    /** The app's quota summary from the hub's: RetrieveUserQuotaSummary's, and the one ClaimBankedQuotaReset returns. */
+    private fun toQuotaSummary(quotaResp: CloudCode_RetrieveUserQuotaSummaryResponse?): QuotaSummaryResponse {
+        val groupsList = mutableListOf<ModelQuotaGroup>()
+
+        if (quotaResp != null) {
+            for (grp in quotaResp.groups) {
+                val dispName = grp.display_name
+                val desc = grp.description
+                val buckets = grp.buckets
+
+                var fiveHourInfo: QuotaWindowInfo? = null
+                var weeklyInfo: QuotaWindowInfo? = null
+
+                for (b in buckets) {
+                    val window = b.window
+                    val remFraction = b.remaining_fraction
+                    val remPct = String.format(Locale.US, "%.1f%%", remFraction * 100f)
+                    val usedPct = String.format(Locale.US, "%.1f%%", (1.0f - remFraction) * 100f)
+                    val resetTime = b.reset_time?.let { ts ->
+                        val epochMs = ts.seconds * 1000L + (ts.nanos / 1_000_000L)
+                        ISO_FORMAT.format(Date(epochMs))
+                    }
+                    val bDesc = b.description
+                    val countdown = formatQuotaResetCountdown(resetTime)
+
+                    val windowInfo = QuotaWindowInfo(
+                        window = window,
+                        displayName = b.display_name.ifBlank { window },
+                        remainingFraction = remFraction,
+                        remainingPct = remPct,
+                        usedPct = usedPct,
+                        resetTime = resetTime,
+                        countdown = countdown,
+                        description = bDesc
+                    )
+
+                    if (window.contains("5h", ignoreCase = true)) {
+                        fiveHourInfo = windowInfo
+                    } else if (window.contains("week", ignoreCase = true) || window.contains(
+                            "7d",
+                            ignoreCase = true
+                        )
+                    ) {
+                        weeklyInfo = windowInfo
+                    }
+                }
+
+                val gId = when {
+                    dispName.contains("argon", ignoreCase = true) -> "argon"
+                    dispName.contains("claude", ignoreCase = true) || dispName.contains(
+                        "gpt",
+                        ignoreCase = true
+                    ) -> "claude_gpt"
+                    dispName.contains("gemini", ignoreCase = true) -> "gemini"
+
+                    else -> dispName.lowercase().replace(" ", "_")
+                }
+
+                groupsList.add(
+                    ModelQuotaGroup(
+                        groupId = gId,
+                        groupName = dispName,
+                        description = desc,
+                        fiveHour = fiveHourInfo,
+                        weekly = weeklyInfo
+                    )
+                )
+            }
+        }
+
+        // bucket id → "Gemini Models · 5h": the limits a banked reset refills
+        val bucketNames = HashMap<String, String>()
+        quotaResp?.buckets?.forEach { b -> bucketNames[b.bucket_id] = b.display_name.ifBlank { b.window } }
+        quotaResp?.groups?.forEach { g ->
+            g.buckets.forEach { b -> bucketNames[b.bucket_id] = "${g.display_name} · ${b.display_name.ifBlank { b.window }}" }
+        }
+        val banked = quotaResp?.banked_resets.orEmpty()
+            .filter { it.reset_id.isNotBlank() }
+            .map { r ->
+                BankedQuotaReset(
+                    resetId = r.reset_id,
+                    label = r.display_label,
+                    expireTime = r.expire_time?.let { ts -> ISO_FORMAT.format(Date(ts.seconds * 1000L + ts.nanos / 1_000_000L)) },
+                    claimable = r.claimable,
+                    ineligibleReason = r.ineligible_reason?.name?.takeUnless { it.endsWith("_UNSPECIFIED") },
+                    remainingCount = r.remaining_count,
+                    targets = r.bucket_ids.map { id -> bucketNames[id] ?: id }
+                )
+            }
+
+        return QuotaSummaryResponse(
+            groups = groupsList,
+            lastUpdated = ISO_FORMAT.format(Date()),
+            bankedResets = banked
+        )
+    }
+
+    /**
+     * Uses a banked reset ([resetId] from the quota summary): its limits go back to 100%. Returns the quota summary
+     * after the claim. Each claim sends a new request id.
+     */
+    suspend fun claimBankedQuotaReset(resetId: String): Result<QuotaSummaryResponse> = withContext(Dispatchers.IO) {
+        try {
+            val req = ClaimBankedQuotaResetRequest(reset_id = resetId, request_id = UUID.randomUUID().toString())
+            val res = AgyLanguageService.ClaimBankedQuotaReset().executeSafely(req)
+            if (!res.isSuccess) {
+                return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Failed to claim the banked reset"))
+            }
+            val raw = res.getOrThrow()
+            Log.d(TAG, "claimBankedQuotaReset response: $raw")
+            val after = raw.response?.quota_summary
+            // no summary in the reply: read it again
+            if (after == null) retrieveUserQuotaSummary(forceRefresh = true) else Result.success(toQuotaSummary(after))
+        } catch (e: Exception) {
+            Log.e(TAG, "claimBankedQuotaReset failed: ${e.message}")
             Result.failure(e)
         }
     }

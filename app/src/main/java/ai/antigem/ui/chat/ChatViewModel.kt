@@ -934,6 +934,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun sendQueuedNow(id: String) { if (isCodexActive) codexBackend.sendQueuedNow(id) else if (isClaudeActive) claudeBackend.sendQueuedNow(id) else if (!isOpenCodeActive && !isLocalActive) agyBackend.sendQueuedNow(id) }
     fun deleteQueued(id: String) { if (isCodexActive) codexBackend.deleteQueued(id) else if (!isClaudeActive && !isOpenCodeActive && !isLocalActive) agyBackend.deleteQueued(id) }
     fun applyQuotaSummary(summary: ai.antigem.domain.model.QuotaSummaryResponse) = agyBackend.applyQuotaSummary(summary)
+    suspend fun claimBankedQuotaReset(resetId: String): Boolean = agyBackend.claimBankedQuotaReset(resetId)
     fun refreshQuotas(force: Boolean = true, showToastFeedback: Boolean = false) {
         if (isLocalActive) {
             localBackend.refreshModels()

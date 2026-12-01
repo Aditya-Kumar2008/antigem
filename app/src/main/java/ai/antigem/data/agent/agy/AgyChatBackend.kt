@@ -2588,6 +2588,23 @@ class AgyChatBackend(
     }
 
     /**
+     * Uses a banked quota reset; the quota shown updates from the reply, with a toast either way. Runs in the
+     * backend's scope, so closing the model picker mid-claim still applies the result. True when it worked.
+     */
+    suspend fun claimBankedQuotaReset(resetId: String): Boolean = backendScope.async {
+        val res = agyHubClient.claimBankedQuotaReset(resetId)
+        res.onSuccess { applyQuotaSummary(it) }
+        withContext(Dispatchers.Main) {
+            val msg = res.fold(
+                onSuccess = { L.agent.agyChatBackend.bankedResetUsed },
+                onFailure = { L.agent.agyChatBackend.bankedResetFailed(it.message ?: it.javaClass.simpleName) }
+            )
+            android.widget.Toast.makeText(application, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+        res.isSuccess
+    }.await()
+
+    /**
      * Each model's quota from its group (the user's choice in the model picker, else the automatic one). A group
      * without a 5-hour limit (Argon) has none here: the pill falls back to its weekly limit, never a made-up 5h.
      * A used-up weekly limit (shown as 0%) wins over the 5h choice: the model can't run until it resets, while the

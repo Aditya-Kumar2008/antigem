@@ -3530,6 +3530,7 @@ fun ChatScreen(
             quotaSummary = quotaSummary,
             isRefreshing = isRefreshingModels,
             onRefresh = { viewModel.refreshQuotas(force = true, showToastFeedback = true) },
+            onClaimBankedReset = { resetId -> viewModel.claimBankedQuotaReset(resetId) },
             onSelectModel = { modelId -> viewModel.selectModel(modelId) },
             onDismiss = { showModelSelector = false }
         )

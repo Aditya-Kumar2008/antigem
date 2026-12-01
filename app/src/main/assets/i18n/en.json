@@ -9379,7 +9379,23 @@
     "local.models.stop": "Stop",
     "local.models.unload": "Unload",
     "local.models.inMemoryBackend": "In memory ({backend})",
-    "agent.localChatBackend.anotherOnDeviceChatIsStill": "Another on-device chat is still answering (the model does one at a time). Wait for it or stop it there."
+    "agent.localChatBackend.anotherOnDeviceChatIsStill": "Another on-device chat is still answering (the model does one at a time). Wait for it or stop it there.",
+    "models.quotaGroupUi.bankedReset": "Banked reset",
+    "models.quotaGroupUi.bankedResetsLeft": {
+      "one": "{count} left",
+      "other": "{count} left"
+    },
+    "models.quotaGroupUi.refillsTargets": "Refills {targets} to 100%",
+    "models.quotaGroupUi.unlocksWhenLow": "Unlocks when your quota runs low",
+    "models.quotaGroupUi.bankedResetUnavailable": "Can't be used right now",
+    "models.quotaGroupUi.expiresIn": "Expires in {time}",
+    "models.quotaGroupUi.useBankedReset": "Use",
+    "models.quotaGroupUi.useBankedResetTitle": "Use a banked reset?",
+    "models.quotaGroupUi.useBankedResetText": "Refills {targets} to 100% now. Your reset schedule stays the same.",
+    "models.quotaGroupUi.useBankedResetConfirm": "Use reset",
+    "agent.agyChatBackend.bankedResetUsed": "Quota refilled to 100%",
+    "agent.agyChatBackend.bankedResetFailed": "Couldn't use the banked reset: {error}",
+    "models.quotaGroupUi.yourQuota": "your quota"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

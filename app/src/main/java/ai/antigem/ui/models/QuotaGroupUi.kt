@@ -23,8 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.domain.model.BankedQuotaReset
 import ai.antigem.domain.model.QuotaGroup
 import ai.antigem.domain.model.QuotaPillWindow
 import ai.antigem.domain.model.QuotaWindowUi
@@ -59,6 +64,7 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.agents.SegmentedSelector
 import ai.antigem.i18n.L
+import kotlinx.coroutines.launch
 
 /** Green / amber / red by the share left. */
 fun quotaLeftColor(remaining: Float): Color = when {
@@ -277,5 +283,100 @@ fun ActiveModelBadge(accent: Color) {
         Icon(Icons.Filled.Check, null, tint = accent, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(3.dp))
         Text(L.common.active, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = accent)
+    }
+}
+
+/**
+ * A banked quota reset: its name, how many are left, what it refills, and a button to use one (after a confirmation).
+ * The button is on only when the server says it can be claimed now (its limits are low enough).
+ */
+@Composable
+fun BankedResetCard(
+    reset: BankedQuotaReset,
+    accent: Color,
+    onClaim: suspend (String) -> Boolean,
+    modifier: Modifier = Modifier
+) {
+    var asking by remember { mutableStateOf(false) }
+    var claiming by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val muted = MaterialTheme.colorScheme.onSurface
+    val targets = reset.targets.joinToString(", ")
+    val status = when {
+        reset.claimable -> targets.takeIf { it.isNotBlank() }?.let { L.models.quotaGroupUi.refillsTargets(it) }
+        reset.waitsForLowUsage -> L.models.quotaGroupUi.unlocksWhenLow
+        else -> L.models.quotaGroupUi.bankedResetUnavailable
+    }
+    val expires = formatCleanCountdown(reset.expireTime).takeIf { it.isNotBlank() && it != L.common.ready }
+    val detail = listOfNotNull(status, expires?.let { L.models.quotaGroupUi.expiresIn(it) }).joinToString(" · ")
+
+    Surface(
+        modifier = modifier.fillMaxWidth().padding(top = 10.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = accent.copy(alpha = 0.06f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.18f))
+    ) {
+        Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.History, null, tint = accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        reset.label.ifBlank { L.models.quotaGroupUi.bankedReset },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (reset.remainingCount > 0) {
+                        Text(
+                            " · " + L.models.quotaGroupUi.bankedResetsLeft(reset.remainingCount),
+                            fontSize = 12.sp,
+                            color = muted.copy(alpha = 0.55f),
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (detail.isNotBlank()) {
+                    Text(detail, fontSize = 11.sp, lineHeight = 14.sp, color = muted.copy(alpha = 0.55f))
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            if (claiming) {
+                CircularProgressIndicator(Modifier.padding(horizontal = 14.dp).size(18.dp), strokeWidth = 2.dp, color = accent)
+            } else {
+                TextButton(onClick = { asking = true }, enabled = reset.claimable) {
+                    Text(
+                        L.models.quotaGroupUi.useBankedReset,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (reset.claimable) accent else muted.copy(alpha = 0.38f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(L.models.quotaGroupUi.useBankedResetTitle, modifier = Modifier.semantics { heading() }) },
+            text = { Text(L.models.quotaGroupUi.useBankedResetText(targets.ifBlank { L.models.quotaGroupUi.yourQuota })) },
+            confirmButton = {
+                TextButton(onClick = {
+                    asking = false
+                    claiming = true
+                    scope.launch {
+                        try {
+                            onClaim(reset.resetId)
+                        } finally {
+                            claiming = false
+                        }
+                    }
+                }) { Text(L.models.quotaGroupUi.useBankedResetConfirm, color = accent) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(L.common.cancel) } }
+        )
     }
 }

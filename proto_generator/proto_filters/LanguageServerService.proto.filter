@@ -20,6 +20,7 @@ GetUserStatus
 GetUserSettings
 SetUserSettings
 RetrieveUserQuotaSummary
+ClaimBankedQuotaReset
 
 # Models & Configurations
 GetCommandModelConfigs

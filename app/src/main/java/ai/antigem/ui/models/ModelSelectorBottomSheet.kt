@@ -83,6 +83,7 @@ fun ModelSelectorBottomSheet(
     quotaSummary: QuotaSummaryResponse? = null,
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
+    onClaimBankedReset: (suspend (String) -> Boolean)? = null,
     onSelectModel: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -150,6 +151,12 @@ fun ModelSelectorBottomSheet(
                 editing -> EditGroupsBanner(AgyAccent) { editing = false }
                 groups.any { it.fiveHour != null } ->
                     PillWindowRow(pillWindow, AgyAccent) { ModelGroupPrefs.setPillWindow(QuotaAgent.AGY, it) }
+            }
+            // saved resets (RetrieveUserQuotaSummary.banked_resets): none, no card
+            if (!editing && onClaimBankedReset != null) {
+                quotaSummary?.bankedResets.orEmpty()
+                    .filter { it.remainingCount > 0 || it.claimable }
+                    .forEach { reset -> BankedResetCard(reset, AgyAccent, onClaimBankedReset) }
             }
 
             if (availableModels.isEmpty()) {
