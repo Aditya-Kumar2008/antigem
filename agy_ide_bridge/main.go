@@ -459,6 +459,7 @@ func main() {
 	mux.HandleFunc("/api/agy/cli/install", h.AgyCliInstallHandler)
 	mux.HandleFunc("/api/agy/cli/update", h.AgyCliUpdateHandler)
 	mux.HandleFunc("/api/agy/hub/diag", h.AgyHubDiagHandler)
+	mux.HandleFunc("/api/agy/step", h.AgyStepHandler)
 	mux.HandleFunc("/api/debug/report", h.DebugReportHandler)
 	mux.HandleFunc("/api/agy/accounts", h.AgyAccountsHandler)
 	mux.HandleFunc("/api/agy/accounts/", h.AgyAccountsHandler)

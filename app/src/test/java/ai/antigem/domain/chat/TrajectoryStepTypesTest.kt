@@ -83,20 +83,43 @@ class TrajectoryStepTypesTest {
 
     @Test
     fun slimStepsFromTheLiveStreamAreFilledInFromTheirFullCopy() {
-        val slim = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"edit_file"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}}}}"""
-        val full = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"tool_call":{"name":"edit_file"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"x = 1","type":"UNIFIED_DIFF_LINE_TYPE_DELETE"},{"text":"x = 2","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}"""
+        // as the hub sends them: the live stream's PROD_UI copy has no metadata.tool_call at all (and no diff); the full
+        // copy has both. The same step all the same: same kind, made at the same instant
+        val slim = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"created_at":"2026-12-01T08:08:37.143458401Z"},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}}}}"""
+        val full = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"created_at":"2026-12-01T08:08:37.143458401Z","tool_call":{"id":"call_5906","name":"edit_file"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"x = 1","type":"UNIFIED_DIFF_LINE_TYPE_DELETE"},{"text":"x = 2","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}"""
         val engine = TrajectoryEngine().apply { reset("conv") }
         val steps = listOf("""{"type":"CORTEX_STEP_TYPE_USER_INPUT","status":"$done","user_input":{"query":"go"}}""", slim)
             .map { HubProtoJson.decode(Step.ADAPTER, it) }
         val before = engine.ingestStepsDirect(steps, "conv").flatMap { it.toolCalls }.single()
         assertEquals("a.py", before.command)
         assertEquals("", before.output)
-        // the edit without its diff is asked for once
-        assertEquals(listOf(1), engine.takeStepsToLoad())
-        assertTrue(engine.takeStepsToLoad().isEmpty())
-        engine.applyFullSteps(mapOf(1 to HubProtoJson.decode(Step.ADAPTER, full)))
+        // nothing is read on its own: the card says its detail is missing, and opening it asks for that step once
+        assertTrue(before.detailPending)
+        assertTrue(engine.askFullStep(1))
+        assertFalse(engine.askFullStep(1))
+        // the hub's list may start elsewhere: only the copy of the very same step is used
+        val other = HubProtoJson.decode(Step.ADAPTER, """{"type":"CORTEX_STEP_TYPE_USER_INPUT","status":"$done","user_input":{"query":"go"}}""")
+        assertTrue(engine.applyFullStep(1, listOf(other, HubProtoJson.decode(Step.ADAPTER, full))))
         val after = engine.toChatMessages("conv").flatMap { it.toolCalls }.single()
         assertEquals("-x = 1\n+x = 2", after.output)
+        assertFalse(after.detailPending)
+    }
+
+    @Test
+    fun aSlimStepWhoseCopyIsAnotherStepStopsWaiting() {
+        val slim = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"created_at":"2026-12-01T08:08:37.143458401Z"},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/a.py"}}}}}"""
+        // the same kind of step, but another one (a hub that ignored the offset, or a revert): its diff is not used
+        val wrong = """{"type":"CORTEX_STEP_TYPE_CODE_ACTION","status":"$done","metadata":{"created_at":"2026-12-01T08:09:02.5Z","tool_call":{"name":"edit_file","id":"call-9"}},"code_action":{"action_spec":{"command":{"file":{"absolute_uri":"file:///tmp/x/b.py"}}},"action_result":{"edit":{"diff":{"unified_diff":{"lines":[{"text":"y","type":"UNIFIED_DIFF_LINE_TYPE_INSERT"}]}}}}}}"""
+        val engine = TrajectoryEngine().apply { reset("conv") }
+        val steps = listOf("""{"type":"CORTEX_STEP_TYPE_USER_INPUT","status":"$done","user_input":{"query":"go"}}""", slim)
+            .map { HubProtoJson.decode(Step.ADAPTER, it) }
+        assertTrue(engine.ingestStepsDirect(steps, "conv").flatMap { it.toolCalls }.single().detailPending)
+        assertTrue(engine.askFullStep(1))
+        assertTrue(engine.applyFullStep(1, listOf(HubProtoJson.decode(Step.ADAPTER, wrong))))
+        val after = engine.toChatMessages("conv").flatMap { it.toolCalls }.single()
+        assertEquals("", after.output)
+        assertFalse("the card stops waiting", after.detailPending)
+        assertFalse("and is not asked again", engine.askFullStep(1))
     }
 
     @Test

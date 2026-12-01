@@ -776,7 +776,7 @@ private fun CommunityHeader(
     }
 }
 
-/** Under the community list: add a language, ask for one, the repository. */
+/** Under the community list: add a language, the repository. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CommunityLinks() {
@@ -786,9 +786,6 @@ private fun CommunityLinks() {
             Icon(Icons.Outlined.Translate, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(L.settings.language.addYourLanguage)
-        }
-        TextButton(onClick = { openUrl(context, LanguageRepo.REQUEST_FORM) }) {
-            Text(L.settings.language.askForLanguage)
         }
         TextButton(onClick = { openUrl(context, LanguageRepo.PAGE) }) {
             Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(16.dp))

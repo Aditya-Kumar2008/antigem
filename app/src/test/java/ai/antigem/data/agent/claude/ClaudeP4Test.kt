@@ -35,6 +35,16 @@ class ClaudeP4Test {
     }
 
     @Test
+    fun fieldsOfAnotherShapeAreSkippedNotThrown() {
+        val structured = Json.parseToJsonElement("""{"handbackReport":{"text":["not","a","string"]}}""").jsonObject
+        assertEquals("Found 5 files.", ClaudeTranscript.agentResultText("Found 5 files.", structured))
+        val links = "Links: [{\"title\":\"ok\",\"url\":\"https://a.example\"},{\"title\":{\"x\":1},\"url\":[\"b\"]}]"
+        assertEquals("Links:\n• ok: https://a.example", ClaudeTranscript.webSearchText(links))
+        val content = Json.parseToJsonElement("""[{"type":"text","text":{"x":1}},{"type":"tool_reference","tool_name":["x"]},{"type":"text","text":"kept"}]""")
+        assertEquals("kept", ClaudeTranscript.contentText(content))
+    }
+
+    @Test
     fun toolSearchSaysWhatItLoaded() {
         val content = Json.parseToJsonElement("""[{"type":"tool_reference","tool_name":"WebSearch"}]""")
         assertEquals("Loaded: WebSearch", ClaudeTranscript.contentText(content))

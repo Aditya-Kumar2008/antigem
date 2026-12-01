@@ -36,6 +36,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -104,13 +106,18 @@ fun AgentToolCallCard(
     // a tool the app has no card type for: show its own name instead of passing it off as a shell command
     val isUnknownTool = toolCall.toolType == ToolType.UNKNOWN && !isSystemNotice
     val toolDisplayName = remember(toolCall.name) { readableToolName(toolCall.name) }
-    // the pictures: those the tool returned, or (a shell command) image files it made or looked at on this phone
-    val shownImages = remember(toolCall.images, toolCall.command, toolCall.output, isBash) {
-        toolCall.images.ifEmpty {
-            if (isBash && toolCall.status != "RUNNING") {
-                shellImages(toolCall.command, toolCall.output, ai.antigem.data.local.LocalEnvironmentManager.getHomeDir(context).absolutePath)
-            } else emptyList()
-        }
+    // the pictures: those the tool returned, or (a finished shell command) image files it made or looked at on this
+    // phone. Those are searched for off the main thread, once per card and output (ShellImageCache)
+    val shellKey = remember(toolCall.id, toolCall.command, toolCall.output, toolCall.status, isBash, toolCall.images.isEmpty()) {
+        if (isBash && toolCall.images.isEmpty() && toolCall.status != "RUNNING") ShellImageCache.key(toolCall.id, toolCall.command, toolCall.output) else null
+    }
+    // (other cards don't search at all: no coroutine, no work)
+    val shellFound: List<ai.antigem.domain.model.ChatAttachment> =
+        if (shellKey == null) emptyList() else shellPictures(shellKey, toolCall.command, toolCall.output)
+    val shownImages = toolCall.images.ifEmpty { shellFound }
+    // a card whose step came without its detail (Antigravity): opening it reads that one step
+    if (isExpanded && toolCall.detailPending) {
+        LaunchedEffect(toolCall.id) { ai.antigem.domain.model.ToolDetailRequests.request(toolCall) }
     }
     // the file or folder of a file card, shortened (relative to the chat's project, "~/…" in the home folder)
     val project = LocalChatWorkspace.current
@@ -120,14 +127,6 @@ fun AgentToolCallCard(
     val pictureNames = remember(shownImages, toolCall.command) { shownImages.map { pictureLabel(it.name, toolCall.command, shownImages.size) } }
     val pictureFolder = remember(shownImages, project) {
         if (shownImages.size > 1) commonFolder(shownImages.mapNotNull { it.path.takeIf { p -> p.startsWith("/") } }.takeIf { it.size == shownImages.size }.orEmpty(), project) else null
-    }
-    // the text under the pictures: none when it only says a picture was read; a web page without its blank space
-    val shownText = remember(toolCall.output, shownImages, isReader) {
-        when {
-            shownImages.isNotEmpty() && isImageFiller(toolCall.output) -> ""
-            isReader -> tidyPageText(toolCall.output)
-            else -> toolCall.output
-        }
     }
 
     val isImageOutput = remember(toolCall.output, isGenImg) {
@@ -143,8 +142,6 @@ fun AgentToolCallCard(
     }
     var showFullScreenViewer by remember { mutableStateOf(false) }
     var showFullOutput by remember { mutableStateOf(false) }
-    // a picture the tool returned, opened full screen
-    var toolImagePreview by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(toolCall.output, isImageOutput) {
         if (isImageOutput && toolCall.output.isNotBlank()) {
@@ -613,7 +610,7 @@ fun AgentToolCallCard(
                             // "File: ~/projects/app/ main.kt": the folder dim, the name bold; tap copies the whole path,
                             // a long press shows the file's details
                             val (folder, name) = shownPath
-                            val range = remember(toolCall.command) { LINE_RANGE_SUFFIX.find(toolCall.command)?.value.orEmpty() }
+                            val range = remember(toolCall.command) { LINE_RANGE.find(toolCall.command)?.value.orEmpty() }
                             Text(
                                 text = buildAnnotatedString {
                                     append((if (isListDir) L.components.agentToolCallCard.folderLabel else L.components.agentToolCallCard.fileLabel) + " ")
@@ -629,8 +626,7 @@ fun AgentToolCallCard(
                         } else {
                             // a long command (a heredoc, a script in one line) shows its first lines until it is opened;
                             // the time it took is in the card's header
-                            val commandKey = toolCall.id + ":command"
-                            val commandOpen = ToolLinesExpansion.open[commandKey] == true
+                            val commandOpen = ToolCallExpansionCache.isPartOpen(toolCall, "command")
                             var commandLong by remember(toolCall.id) { mutableStateOf(false) }
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -652,7 +648,7 @@ fun AgentToolCallCard(
                                         modifier = Modifier
                                             .padding(top = 2.dp)
                                             .clip(RoundedCornerShape(6.dp))
-                                            .clickable(role = Role.Button) { ToolLinesExpansion.open[commandKey] = !commandOpen }
+                                            .clickable(role = Role.Button) { ToolCallExpansionCache.togglePart(toolCall, "command") }
                                             .padding(vertical = 4.dp)
                                     )
                                 }
@@ -716,6 +712,16 @@ fun AgentToolCallCard(
                         )
                     }
 
+                    // the text under the pictures: none when it only says a picture was read; a web page without its
+                    // blank space. Made here, in the opened card only: a closed card scrolled past does no work on it
+                    val shownText = remember(toolCall.output, shownImages, isReader) {
+                        when {
+                            shownImages.isNotEmpty() && isImageFiller(toolCall.output) -> ""
+                            isReader -> tidyPageText(toolCall.output)
+                            else -> toolCall.output
+                        }
+                    }
+
                     // a read's or an image tool's pictures are its result: first. A shell command's come after its text.
                     if (!isBash) ToolPictures(shownImages, pictureNames, pictureFolder)
 
@@ -723,6 +729,8 @@ fun AgentToolCallCard(
                         // the pictures are the result
                     } else if (shownText.isEmpty()) {
                         val emptyMessage = when {
+                            // its detail is being read (see ToolDetailRequests)
+                            toolCall.detailPending -> L.common.loading
                             isRunning && isViewFile -> L.components.agentToolCallCard.readingFileContents
                             isRunning && isEditFile -> L.components.agentToolCallCard.applyingFileModifications
                             isRunning && isListDir -> L.components.agentToolCallCard.scanningDirectory
@@ -751,109 +759,14 @@ fun AgentToolCallCard(
                             color = Color.Gray
                         )
                     } else {
-                        // a long output shows its start here (laying out all of it would stall the chat); the whole of it
-                        // opens in a viewer that only draws the lines on screen
-                        // a file edit's diff: line numbers, added lines green, removed lines red, long unchanged stretches folded
-                        val diffColors = DiffColors(
-                            addedText = ai.antigem.theme.AppColors.editorAddedText,
-                            addedBg = ai.antigem.theme.AppColors.editorAddedBg,
-                            removedText = ai.antigem.theme.AppColors.editorRemovedText,
-                            removedBg = ai.antigem.theme.AppColors.editorRemovedBg,
-                            hunk = ClaudeTerracotta
+                        ToolOutputText(
+                            toolCall = toolCall,
+                            shownText = shownText,
+                            isEditFile = isEditFile,
+                            isViewFile = isViewFile,
+                            isFailed = isFailed,
+                            onOpenFullOutput = { showFullOutput = true }
                         )
-                        val diff = remember(shownText, isEditFile) {
-                            if (isEditFile && looksLikeUnifiedDiff(shownText)) {
-                                diffView(shownText) { n -> L.components.agentToolCallCard.unchangedLines(n) }
-                            } else null
-                        }
-                        val preview = remember(shownText, diff) { toolOutputPreview(diff?.text ?: shownText) }
-                        // a long result shows its start (a failed command its end, where the error is) until "Show all"
-                        val foldAt = if (diff != null) CARD_FOLD_DIFF_LINES else CARD_FOLD_LINES
-                        val canFold = preview.shownLines > foldAt + 3
-                        val fromEnd = isFailed && diff == null
-                        val linesOpen = ToolLinesExpansion.open[toolCall.id] == true
-                        val folded = canFold && !linesOpen
-                        val visible = remember(preview.text, folded, fromEnd, foldAt) {
-                            if (!folded) preview.text else if (fromEnd) tailLines(preview.text, foldAt) else headLines(preview.text, foldAt)
-                        }
-                        // a file read: its line numbers as a gutter
-                        val firstNumber = toolCall.firstLine?.takeIf { isViewFile && diff == null }
-                            ?.let { it + if (folded && fromEnd) preview.shownLines - foldAt else 0 }
-                        val shownOutput = remember(visible, diff, firstNumber, diffColors.addedText, diffColors.addedBg, diffColors.removedText, diffColors.removedBg) {
-                            when {
-                                diff != null -> highlightDiffView(visible, diff, diffColors)
-                                firstNumber != null -> {
-                                    val (text, gutter) = numberLines(visible, firstNumber)
-                                    buildAnnotatedString {
-                                        append(text)
-                                        var at = 0
-                                        while (at < text.length) {
-                                            addStyle(SpanStyle(color = Color.Gray), at, minOf(at + gutter, text.length))
-                                            val next = text.indexOf('\n', at)
-                                            if (next < 0) break
-                                            at = next + 1
-                                        }
-                                    }
-                                }
-                                else -> androidx.compose.ui.text.AnnotatedString(visible)
-                            }
-                        }
-                        Text(
-                            text = shownOutput,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 16.sp,
-                            color = ai.antigem.theme.AppColors.editorText,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState())
-                        )
-                        if (canFold) {
-                            val more = preview.shownLines - foldAt
-                            Text(
-                                text = when {
-                                    linesOpen -> L.components.agentToolCallCard.showLess
-                                    fromEnd -> L.components.agentToolCallCard.showAllLinesEarlier(preview.shownLines, more)
-                                    else -> L.components.agentToolCallCard.showAllLines(preview.shownLines, more)
-                                },
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ClaudeTerracotta,
-                                modifier = Modifier
-                                    .padding(top = 6.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(role = Role.Button) { ToolLinesExpansion.open[toolCall.id] = !linesOpen }
-                                    .padding(vertical = 4.dp)
-                            )
-                        }
-                        if (preview.shortened) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(role = Role.Button) { showFullOutput = true }
-                                    .padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (preview.shownLines < preview.totalLines) {
-                                        L.components.agentToolCallCard.showingLinesOfTotal(preview.shownLines, preview.totalLines)
-                                    } else {
-                                        L.components.agentToolCallCard.longLinesShortened
-                                    },
-                                    fontSize = 10.5.sp,
-                                    color = Color.Gray,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = L.components.agentToolCallCard.openFullOutput,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ClaudeTerracotta
-                                )
-                            }
-                        }
                     }
 
                     if (isBash) ToolPictures(shownImages, pictureNames, pictureFolder, Modifier.padding(top = 8.dp))
@@ -870,14 +783,6 @@ fun AgentToolCallCard(
         )
     }
 
-    toolImagePreview?.let { url ->
-        FullScreenImageDialog(
-            imageUrl = url,
-            title = toolCall.command,
-            onDismiss = { toolImagePreview = null }
-        )
-    }
-
     if (showFullScreenViewer) {
         val displayUri = resolvedImageUri.ifBlank { toolCall.output }
         FullScreenImageDialog(
@@ -888,33 +793,55 @@ fun AgentToolCallCard(
     }
 }
 
+/**
+ * The image files a finished shell command made or looked at on this phone (see [shellImages]): found off the main
+ * thread, once per card and output ([ShellImageCache]); a card scrolled back into view gets them at once.
+ */
+@Composable
+private fun shellPictures(key: String, command: String, output: String): List<ai.antigem.domain.model.ChatAttachment> {
+    val context = LocalContext.current
+    val found by produceState(initialValue = ShellImageCache.get(key) ?: emptyList(), key) {
+        ShellImageCache.get(key)?.let {
+            value = it
+            return@produceState
+        }
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val home = ai.antigem.data.local.LocalEnvironmentManager.getHomeDir(context).absolutePath
+            shellImages(command, output.takeLast(SHELL_PICTURE_SCAN_CHARS), home).also { ShellImageCache.put(key, it) }
+        }
+    }
+    return found
+}
+
+/** Runs of white space in a tool name (made once, not per card). */
+private val NAME_SPACES = Regex("\\s+")
+
 /** A tool name as words for the card label: "invoke_subagent" → "invoke subagent", "CronCreate" stays. */
 internal fun readableToolName(name: String): String =
-    name.trim().replace('_', ' ').replace(Regex("\\s+"), " ").ifBlank { "tool" }
+    name.trim().replace('_', ' ').replace(NAME_SPACES, " ").ifBlank { L.components.agentToolCallCard.unnamedTool }
 
-/** "(lines 3-9)" at the end of a file card's command. */
-private val LINE_RANGE_SUFFIX = Regex("\\s*\\(lines [^)]*\\)$")
-
-/** A path on a card: a tap copies the whole path, a long press shows the file's details. */
+/**
+ * A path on a card: a tap copies the whole path, a long press shows the file's details. Both are also actions for
+ * screen readers.
+ */
 @Composable
 private fun Modifier.pathGestures(path: String): Modifier {
     if (path.isBlank()) return this
     val context = LocalContext.current
     val links = LocalFileLinkHandler.current
-    return this.pointerInput(path) {
-        detectTapGestures(
-            onTap = {
-                if (SafeClipboard.copy(context, "Path", path)) Toast.makeText(context, L.components.agentToolCallCard.pathCopied, Toast.LENGTH_SHORT).show()
-            },
-            onLongPress = { links.onShowDetails(java.net.URLEncoder.encode(path, "UTF-8")) }
-        )
+    val copy = {
+        if (SafeClipboard.copy(context, "Path", path)) Toast.makeText(context, L.components.agentToolCallCard.pathCopied, Toast.LENGTH_SHORT).show()
     }
+    val details = { links.onShowDetails(java.net.URLEncoder.encode(path, "UTF-8")) }
+    return this
+        .semantics {
+            onClick { copy(); true }
+            onLongClick { details(); true }
+        }
+        .pointerInput(path, links) {
+            detectTapGestures(onTap = { copy() }, onLongPress = { details() })
+        }
 }
 
 /** Lines of a card's command shown before "Show full command". */
 private const val COMMAND_FOLD_LINES = 3
-
-/** Cards whose folded result was opened with "Show all N lines" (kept while the app runs, like the cards' own state). */
-internal object ToolLinesExpansion {
-    val open = androidx.compose.runtime.snapshots.SnapshotStateMap<String, Boolean>()
-}

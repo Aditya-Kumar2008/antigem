@@ -121,7 +121,8 @@ private fun PictureTile(image: ChatAttachment, name: String, whole: Boolean, onO
         Box(frame.heightIn(min = 72.dp, max = 340.dp), contentAlignment = Alignment.Center) {
             UserMessageImageItem(
                 attachment = image,
-                modifier = Modifier.fillMaxWidth(),
+                // while it is fetched or decoded: a light frame as high as the empty one was (nothing jumps)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
                 contentScale = ContentScale.Fit,
                 imageModifier = Modifier.fillMaxWidth(),
                 onFailed = { failed = true },
@@ -156,7 +157,7 @@ private fun UnavailableTile(name: String, height: androidx.compose.ui.unit.Dp) {
     }
 }
 
-/** The last tile when there are more pictures: the next one dimmed under "+N". */
+/** The last tile when there are more pictures: the next one dimmed under "+N"; the tile alone takes the tap. */
 @Composable
 private fun MoreTile(image: ChatAttachment, more: Int, onOpen: () -> Unit) {
     Box(
@@ -167,8 +168,8 @@ private fun MoreTile(image: ChatAttachment, more: Int, onOpen: () -> Unit) {
             .clickable(role = Role.Button, onClickLabel = L.components.agentToolCallCard.morePictures(more)) { onOpen() },
         contentAlignment = Alignment.Center
     ) {
-        UserMessageImageItem(attachment = image, modifier = Modifier.fillMaxSize(), sizePx = THUMB_PX, onImageClick = { onOpen() })
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).clickable { onOpen() }, contentAlignment = Alignment.Center) {
+        UserMessageImageItem(attachment = image, modifier = Modifier.fillMaxSize(), sizePx = THUMB_PX, onImageClick = null)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
             Text("+$more", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }

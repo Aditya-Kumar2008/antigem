@@ -73,6 +73,9 @@ type Manager struct {
 
 	jobMu sync.Mutex
 	job   *cliJob
+
+	// subagentParents: subagent chat id → the session that ran it (see subagentParent)
+	subagentParents sync.Map
 }
 
 func NewManager(homeDir, defaultCwd, customBin string) *Manager {
@@ -87,6 +90,7 @@ func NewManager(homeDir, defaultCwd, customBin string) *Manager {
 		sessions:   make(map[string]*Session),
 	}
 	go m.reapLoop()
+	go m.trimInlineMedia()
 	return m
 }
 

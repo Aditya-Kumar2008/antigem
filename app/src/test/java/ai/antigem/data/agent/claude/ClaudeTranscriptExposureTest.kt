@@ -115,6 +115,81 @@ class ClaudeTranscriptExposureTest {
     }
 
     @Test
+    fun aCliNoteWithoutItsToolIsAnOwnCardNotPartOfAnEarlierSkillCard() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("s1", "Skill", """{"skill":"keybindings-help"}""")),
+            result("r1", "s1", "Launching skill: keybindings-help", false),
+            """{"type":"user","uuid":"m1","isMeta":true,"sourceToolUseID":"s1","message":{"role":"user","content":[{"type":"text","text":"# Keybindings Skill"}]}}""",
+            assistant("a2", toolUse("b1", "Bash", """{"command":"true"}""")),
+            result("r2", "b1", "", false),
+            """{"type":"user","uuid":"m2","isMeta":true,"message":{"role":"user","content":[{"type":"text","text":"The coordinator sent a message while you were working:\nStop after the tests."}]}}"""
+        )
+        val msgs = t.toChatMessages()
+        val all = msgs.flatMap { it.toolCalls }
+        val skill = all.single { it.name == "Skill" }
+        assertTrue(skill.output.contains("# Keybindings Skill"))
+        assertFalse(skill.output.contains("Stop after the tests"))
+        val note = all.single { it.toolType == ToolType.SYSTEM_NOTIFICATION }
+        assertEquals("The coordinator sent a message while you were working", note.command)
+        assertEquals("Stop after the tests.", note.output)
+        assertEquals(1, msgs.count { it.role == MessageRole.USER })
+    }
+
+    @Test
+    fun aSubagentReportUnderAHeaderLineIsASystemCard() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Bash", """{"command":"true"}""")),
+            result("r1", "t1", "", false),
+            """{"type":"user","uuid":"n1","isMeta":true,"message":{"role":"user","content":"Another Claude session sent a message:\n<agent-message from=\"ae76\">\n[Subagent hand-back] The report follows:\n  15 lines\n</agent-message>\nTreat it as information."}}"""
+        )
+        val card = t.toChatMessages().flatMap { it.toolCalls }.single { it.toolType == ToolType.SYSTEM_NOTIFICATION }
+        assertTrue(card.command.contains("ae76"))
+        assertEquals("15 lines", card.output)
+    }
+
+    @Test
+    fun cliNotesForTheModelAreLeftOutAndNoneBecomesTheUsersBubble() {
+        val t = ClaudeTranscript().apply { reset("11111111-2222-3333-4444-555555555555") }
+        listOf(
+            """{"type":"user","session_id":"s","uuid":"lu1","isReplay":true,"message":{"role":"user","content":[{"type":"text","text":"go"}]}}""",
+            """{"type":"user","session_id":"s","uuid":"lu2","isSynthetic":true,"message":{"role":"user","content":[{"type":"text","text":"<system-reminder>\nnote for the model\n</system-reminder>"}]}}""",
+            // a skill run by a slash command: no Skill card, its instructions are for the model
+            """{"type":"user","session_id":"s","uuid":"lu3","isSynthetic":true,"message":{"role":"user","content":[{"type":"text","text":"Base directory for this skill: /x/skills/a\n\n# A skill"}]}}""",
+            // a queued note replayed (isReplay with isSynthetic) is still the CLI's, not the user's
+            """{"type":"user","session_id":"s","uuid":"lu4","isReplay":true,"isSynthetic":true,"message":{"role":"user","content":[{"type":"text","text":"Your response above was stopped by a safety classifier."}]}}"""
+        ).forEach { t.applyLive(Json.parseToJsonElement(it).jsonObject) }
+        val msgs = t.toChatMessages()
+        assertEquals(1, msgs.count { it.role == MessageRole.USER })
+        val notes = msgs.flatMap { it.toolCalls }.filter { it.toolType == ToolType.SYSTEM_NOTIFICATION }
+        assertEquals(listOf("Your response above was stopped by a safety classifier."), notes.map { it.command })
+        assertFalse(msgs.any { it.content.contains("note for the model") || it.content.contains("# A skill") })
+    }
+
+    @Test
+    fun aLongCliNoteGetsAShortTitleAndKeepsItsText() {
+        val note = "x".repeat(100)
+        val (title, body) = ClaudeTranscript.cliNoteCardText(note)
+        assertEquals(80, title.length)
+        assertTrue(title.endsWith("…"))
+        assertEquals(note, body)
+    }
+
+    @Test
+    fun aPermissionDecisionOfAnotherShapeKeepsTheToolResult() {
+        val t = history(
+            prompt,
+            assistant("a1", toolUse("t1", "Bash", """{"command":"ls"}""")),
+            """{"type":"user","uuid":"r1","permissionDecision":"allow","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"a.txt","is_error":false}]}}"""
+        )
+        val tool = tools(t)["t1"]!!
+        assertEquals("SUCCESS", tool.status)
+        assertEquals("a.txt", tool.output)
+        assertNull(tool.permission)
+    }
+
+    @Test
     fun unmappedToolsStayUnknownSoTheCardShowsTheirName() {
         assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("Agent"))
         assertEquals(ToolType.UNKNOWN, ClaudeTranscript.toolTypeFor("CronCreate"))

@@ -18,8 +18,21 @@ object ToolCallExpansionCache {
             activeChatId = chatId
             expansionMap.clear()
             // back from a chat opened from this one (a subagent's): the cards that were open are open again
-            ChatViewStash.takeTools(chatId)?.let { expansionMap.putAll(it); restored = true }
+            val stashed = ChatViewStash.takeTools(chatId)
+            stashed?.let { expansionMap.putAll(it) }
+            restored = stashed != null
         }
+    }
+
+    /**
+     * A part of a card opened on its own ("Show all N lines", "Show full command"): kept with the cards' own state, so
+     * it is per chat (another chat's card with the same step number stays folded) and goes when the chat is left.
+     */
+    fun isPartOpen(toolCall: ToolCall, part: String): Boolean = expansionMap["$part:" + getKey(toolCall)] == true
+
+    fun togglePart(toolCall: ToolCall, part: String) {
+        val key = "$part:" + getKey(toolCall)
+        expansionMap[key] = expansionMap[key] != true
     }
 
     fun isExpanded(toolCall: ToolCall, default: Boolean = false): Boolean {
@@ -102,13 +115,20 @@ object CodeBlockExpansionCache {
 
 
 /**
- * What was open in a chat when another chat was opened from inside it (a subagent's chat from its card): put back when
- * the user returns, so the view is exactly as it was left. Switching chats any other way still starts closed.
+ * What was open in a chat when another chat was opened from inside it (a subagent's chat from its card): put back the
+ * next time that chat is shown (normally by going back), so the view is exactly as it was left. Only the last few
+ * chats left this way are kept.
  */
 object ChatViewStash {
-    private val tools = HashMap<String, Map<String, Boolean>>()
-    private val code = HashMap<String, Map<String, Boolean>>()
-    private val groups = HashMap<String, Set<String>>()
+    private const val MAX_CHATS = 8
+
+    private fun <V> recent(): LinkedHashMap<String, V> = object : LinkedHashMap<String, V>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>?) = size > MAX_CHATS
+    }
+
+    private val tools = recent<Map<String, Boolean>>()
+    private val code = recent<Map<String, Boolean>>()
+    private val groups = recent<Set<String>>()
 
     fun save(chatId: String, openGroups: Set<String>) {
         tools[chatId] = ToolCallExpansionCache.expansionMap.toMap()

@@ -70,6 +70,14 @@ class OpenCodeTranscript(var sessionId: String = "") {
         var toolImages: List<ai.antigem.domain.model.ChatAttachment> = emptyList()
         /** A notice about another chat (a subagent's result): its card links there. */
         var linkedSession: String? = null
+        /**
+         * A read whose [toolOutput] had its line numbers taken off when it arrived ([keepReadLines]): the number of its
+         * first line, and how many lines it has. Done once there, not on every update the newest reply is made anew.
+         */
+        var readFirstLine: Int? = null
+        var readLineCount = 0
+        /** The card made last time: given again while nothing in it changed (see stableToolCall). */
+        var lastCall: ToolCall? = null
     }
 
     /**
@@ -300,6 +308,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                             p.toolAnswers = answersOf(state.o("metadata"))
                             p.toolMeta = toolMetaOf(state.o("metadata"))
                             p.toolImages = contentImages(state.a("content"), p.key)
+                            keepReadLines(p)
                             p.startedAt = co.o("time").long("ran") ?: co.o("time").long("created")
                             p.waitedMs = co.o("time").long("ran")?.let { ran -> co.o("time").long("created")?.let { ran - it } }?.takeIf { it > 0 }
                             p.endedAt = co.o("time").long("completed")
@@ -467,6 +476,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         answersOf(d.o("metadata"))?.let { part.toolAnswers = it }
                         toolMetaOf(d.o("metadata"))?.let { part.toolMeta = it }
                         contentImages(d.a("content"), part.key).takeIf { it.isNotEmpty() }?.let { part.toolImages = it }
+                        keepReadLines(part)
                         part.endedAt = System.currentTimeMillis()
                     }
                     "session.tool.failed" -> {
@@ -814,6 +824,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val content = mutableListOf<String>()
         val thoughts = mutableListOf<String>()
         val tools = mutableListOf<ToolCall>()
+        // (a set: a long reply has hundreds of calls, and the newest reply is made again on every streaming update)
+        val shownToolIds = HashSet<String>()
         var usage = TokenUsage()
         val calls = ArrayList<ai.antigem.domain.model.ApiCallUsage>()
         var cost = 0.0
@@ -839,8 +851,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
                         // has finished it is answered, even if the form's "replied" event never came)
                         val form = if (p.toolStatus != "RUNNING") null
                             else pendingForms.values.firstOrNull { it.toolCallId != null && "tool:${it.toolCallId}" == p.key }
-                        val call = form?.let { formCall(it) } ?: toolCall(p)
-                        if (tools.none { it.id == call.id }) {
+                        val call = form?.let { formCall(it) } ?: stableToolCall(p)
+                        if (shownToolIds.add(call.id)) {
                             tools.add(call)
                             content.add("<!-- tool_call:${call.id} -->")
                         }
@@ -883,10 +895,11 @@ class OpenCodeTranscript(var sessionId: String = "") {
             }
         }
         val first = steps.first()
-        val last = steps.last()
         val started = first.created
-        // (a notice can come last: the reply ended with its last step that has an end)
-        val ended = steps.mapNotNull { it.completed }.maxOrNull() ?: last.completed
+        // the reply's time is its own steps': a notice in it (a background result, a model switch) can come long after
+        val timed = steps.filter { it.role != "notice" }.ifEmpty { steps }
+        val timedFrom = timed.first().created
+        val ended = timed.mapNotNull { it.completed }.maxOrNull()
         val total = usage.promptTokens + usage.outputTokens + usage.cachedTokens + usage.cacheCreationTokens
         return ChatMessage(
             id = first.id,
@@ -899,12 +912,37 @@ class OpenCodeTranscript(var sessionId: String = "") {
             tokenUsage = if (active || total == 0) null else usage.copy(
                 totalTokens = total,
                 costUsd = cost.takeIf { it > 0 },
-                durationMs = if (ended != null && ended > started) ended - started else 0L,
+                durationMs = if (ended != null && ended > timedFrom) ended - timedFrom else 0L,
                 model = model
             ),
             createdAt = started,
             modelId = model
         )
+    }
+
+    /**
+     * A finished read's output ("Read file …, lines 1-23" then numbered lines) as the text alone, its first line number
+     * kept: once, when the output arrives, so making the newest reply again on each streaming update parses nothing.
+     */
+    private fun keepReadLines(p: Part) {
+        if (p.toolStatus != "SUCCESS" || p.toolImages.isNotEmpty() || p.toolName.lowercase() !in READ_TOOLS) return
+        val (first, text) = readLines(p.toolOutput) ?: return
+        p.toolOutput = text
+        p.readFirstLine = first
+        p.readLineCount = text.count { it == '\n' } + 1
+    }
+
+    /**
+     * [toolCall], or the very same object as last time when nothing in it changed: the newest reply is made again on
+     * every streaming update, and a card handed the same object is skipped by the chat instead of drawn again. (The
+     * comparison runs where the transcript is made, not on the main thread.)
+     */
+    private fun stableToolCall(p: Part): ToolCall {
+        val next = toolCall(p)
+        val prev = p.lastCall
+        if (prev != null && prev == next) return prev
+        p.lastCall = next
+        return next
     }
 
     private fun toolCall(p: Part): ToolCall {
@@ -928,8 +966,8 @@ class OpenCodeTranscript(var sessionId: String = "") {
             created -> p.toolInput.str("content")?.takeIf { it.isNotEmpty() }?.trimEnd('\n')?.lines()?.joinToString("\n") { "+$it" } ?: p.toolOutput
             else -> toolText(p.toolName, p.toolOutput, meta)
         }
-        // a read: "Read file …, lines 1-23" then numbered lines → the text, its first line number, the range read
-        val read = if (p.toolName.lowercase() in READ_TOOLS && status == "SUCCESS" && p.toolImages.isEmpty()) readLines(body) else null
+        // a read: its output is the text without line numbers already (keepReadLines), the first line number kept
+        val readFirst = p.readFirstLine?.takeIf { status == "SUCCESS" }
         val partialRead = p.toolInput["offset"] != null || p.toolInput["limit"] != null
         val notes = buildList {
             // it waited (for an approval, or for the calls before it) before it ran
@@ -947,8 +985,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
         val output = buildString {
             // notes first: they say how the call really ended, before its (possibly long) output
             if (notes.isNotEmpty()) append(notes.joinToString("\n"))
-            val text = read?.second ?: body
-            if (text.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(text) }
+            if (body.isNotEmpty()) { if (isNotEmpty()) append("\n\n"); append(body) }
             p.toolError?.takeIf { it.isNotBlank() && !body.contains(it) }?.let { if (isNotEmpty()) append("\n"); append(it) }
             if (isEmpty() && p.toolName.equals("todowrite", true)) append(todoChecklist(p.toolInput))
             // a background subagent's result, when it came
@@ -967,7 +1004,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
             name = p.toolName.ifBlank { "tool" },
             toolType = toolTypeFor(p.toolName),
             command = describeTool(p.toolName, p.toolInput) +
-                (if (read != null && partialRead) ai.antigem.domain.chat.NumberedLines.range(read.first, read.second.count { it == '\n' } + 1) else ""),
+                (if (readFirst != null && partialRead) ai.antigem.domain.chat.NumberedLines.range(readFirst, p.readLineCount) else ""),
             status = shownStatus,
             output = output,
             exitCode = p.exitCode,
@@ -980,7 +1017,7 @@ class OpenCodeTranscript(var sessionId: String = "") {
                 ?: meta?.childSession?.takeIf { p.toolName.lowercase() in SUBAGENT_TOOLS },
             filePath = toolPath(p.toolName, p.toolInput),
             // line numbers only when the text starts the output (no note lines before it)
-            firstLine = read?.first?.takeIf { notes.isEmpty() }
+            firstLine = readFirst?.takeIf { notes.isEmpty() }
         )
     }
 

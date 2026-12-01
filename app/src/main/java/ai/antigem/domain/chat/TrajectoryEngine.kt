@@ -105,7 +105,12 @@ class TrajectoryEngine {
      * not extracted again (their text, tool output, pictures). Rebuilt with only the current steps every time the
      * turns are read, so replaced steps never pile up.
      */
-    private class StepBlocks(val stepIndex: Int, val streaming: Boolean, val responded: Boolean, val trajectoryId: String, val blocks: List<TurnBlock>)
+    private class StepBlocks(
+        val stepIndex: Int, val streaming: Boolean, val responded: Boolean, val trajectoryId: String,
+        /** What was known of the step's detail when its blocks were made ([detailState]): they are made again when it changes. */
+        val detail: Int,
+        val blocks: List<TurnBlock>
+    )
     @Volatile private var stepBlocksCache = java.util.IdentityHashMap<Step, StepBlocks>()
 
     /**
@@ -152,34 +157,65 @@ class TrajectoryEngine {
 
     /**
      * Steps the live stream sent without their detail: it asks for the hub's PROD_UI verbosity, which leaves out an
-     * edit's diff, a viewed file's content and a picture's data. Their full copies (read once, see [takeStepsToLoad])
-     * replace them in [extractStepBlocks].
+     * edit's diff, a viewed file's content and a picture's data. Their cards say so ([ToolCall.detailPending]), and only
+     * a card the user opens reads its one step in full ([askFullStep], [applyFullStep]): opening a long chat reads
+     * nothing more, and only the steps looked at are kept.
      */
     private val fullSteps = java.util.concurrent.ConcurrentHashMap<Int, Step>()
-    private val slimSteps = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-    private val slimStepsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    // the stream's copy of each such step as a fingerprint ([stepKey]): a full copy is used only for the very same step
+    private val slimStepKeys = java.util.concurrent.ConcurrentHashMap<Int, String>()
+    private val fullStepsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    // steps whose full copy has nothing more either (by [stepKey]): their cards stop waiting for it
+    private val noDetailSteps = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
-    /** Finished steps whose full copy is still to be read (each is returned once). */
-    fun takeStepsToLoad(): List<Int> = slimSteps.filter { !fullSteps.containsKey(it) && slimStepsAsked.add(it) }.sorted()
+    /** True once per step, when its full copy is to be read now (false: already asked, or the stream sent it whole). */
+    fun askFullStep(stepIndex: Int): Boolean =
+        slimStepKeys.containsKey(stepIndex) && !fullSteps.containsKey(stepIndex) && fullStepsAsked.add(stepIndex)
+
+    /** Reading a step's full copy failed: opening its card again tries again. */
+    fun forgetFullStepAsk(stepIndex: Int) {
+        fullStepsAsked.remove(stepIndex)
+    }
 
     /**
-     * Full copies of steps arrived ([takeStepsToLoad]): their cards show the diff / file / picture now. Turns are
-     * replaced in place (never added or removed), as in [applyCheckpointDetails].
+     * A step's full copy arrived: of [candidates], the one that is the same step as the stream's (same [stepKey]) and
+     * really has its detail is kept, and the card shows the diff / file / picture now. When none does (the hub has
+     * nothing more, or sent another step) the card stops waiting. False when the step is not one without its detail
+     * (the chat moved on). Only that step's blocks are made again: a finished turn is replaced in place (never added or
+     * removed, as in [applyCheckpointDetails]); the running turn drops the cached blocks of that one step and is
+     * rebuilt when it is next read.
      */
-    fun applyFullSteps(steps: Map<Int, Step>) {
-        if (steps.isEmpty()) return
-        fullSteps.putAll(steps)
-        stepBlocksCache = java.util.IdentityHashMap()
-        for ((index, step) in steps) {
-            if (activeStepsMap.containsKey(index)) continue // the running turn is rebuilt from fullSteps
-            val target = completedTurns.indexOfLast { t -> t is ChatTurn.Assistant && t.blocks.any { it.stepIndex == index } }
-            if (target < 0) continue
-            val turn = completedTurns[target] as ChatTurn.Assistant
-            val blocks = mutableListOf<TurnBlock>()
-            extractStepBlocks(step, index, isStreaming = false, blocks = blocks)
-            completedTurns[target] = turn.copy(blocks = (turn.blocks.filterNot { it.stepIndex == index } + blocks).sortedBy { it.stepIndex })
+    fun applyFullStep(stepIndex: Int, candidates: List<Step>): Boolean {
+        val key = slimStepKeys[stepIndex] ?: return false
+        val step = candidates.firstOrNull { !isSlimStep(it) && stepKey(it) == key }
+        if (step != null) fullSteps[stepIndex] = step else noDetailSteps[stepIndex] = key
+        // the running turn: its blocks of this step are made again when it is next read (see detailState)
+        if (activeStepsMap.containsKey(stepIndex)) return true
+        val target = completedTurns.indexOfLast { t -> t is ChatTurn.Assistant && t.blocks.any { it.stepIndex == stepIndex } }
+        if (target < 0) return true
+        val turn = completedTurns[target] as ChatTurn.Assistant
+        val blocks = if (step != null) {
+            mutableListOf<TurnBlock>().also { extractStepBlocks(step, stepIndex, isStreaming = false, blocks = it) }
+        } else {
+            turn.blocks.filter { it.stepIndex == stepIndex }
+                .map { b -> if (b is TurnBlock.Tool) b.copy(toolCall = b.toolCall.copy(detailPending = false)) else b }
         }
+        completedTurns[target] = turn.copy(blocks = (turn.blocks.filterNot { it.stepIndex == stepIndex } + blocks).sortedBy { it.stepIndex })
+        return true
     }
+
+    /** What is known of a step's detail: 0 the stream's copy only, 1 its full copy, 2 its full copy had nothing more. */
+    private fun detailState(stepIndex: Int): Int = when {
+        fullSteps.containsKey(stepIndex) -> 1
+        noDetailSteps.containsKey(stepIndex) -> 2
+        else -> 0
+    }
+
+    /**
+     * What makes a step this step: its kind and when it was made (to the nanosecond). Not its tool call's id: the live
+     * stream's PROD_UI copy leaves `metadata.tool_call` out entirely, so only fields both copies carry can be compared.
+     */
+    private fun stepKey(step: Step): String = "${step.type}|${step.metadata?.created_at}"
 
     /** A finished edit without its diff, or a viewed file without content or picture: the stream left them out. */
     private fun isSlimStep(step: Step): Boolean {
@@ -289,8 +325,9 @@ class TrajectoryEngine {
         checkpointDetails.clear()
         checkpointDetailsAsked.clear()
         fullSteps.clear()
-        slimSteps.clear()
-        slimStepsAsked.clear()
+        slimStepKeys.clear()
+        fullStepsAsked.clear()
+        noDetailSteps.clear()
         taskResults.clear()
         taskPatchedTurns = java.util.IdentityHashMap()
         activeTurnStartStep = 0
@@ -830,8 +867,13 @@ class TrajectoryEngine {
                 return@map (b as TurnBlock.Tool).copy(toolCall = tool.copy(output = tool.output + "\n\n" + L.chat.trajectoryEngine.subagentReplyHeader + "\n" + reply))
             }
             if (tool.toolType != ToolType.BASH) return@map b
-            val (_, result) = taskResults.entries.firstOrNull { (id, _) -> tool.output.contains(L.chat.trajectoryEngine.movedToBackground(id)) }
-                ?.toPair() ?: return@map b
+            // the "moved to the background" note is the card's first line (see extractToolCallFromStep): only the start
+            // of the output is read, and the task's result is looked up by its id (a long chat has many shell cards,
+            // and every one is checked again when a task result comes in)
+            val head = tool.output.take(200).substringBefore('\n')
+            val taskId = TASK_ID.find(head)?.value ?: return@map b
+            if (head != L.chat.trajectoryEngine.movedToBackground(taskId)) return@map b
+            val result = taskResults[taskId] ?: return@map b
             changed = true
             (b as TurnBlock.Tool).copy(toolCall = tool.copy(
                 output = tool.output + "\n\n" + L.chat.trajectoryEngine.backgroundTaskResult + "\n" + result,
@@ -893,14 +935,15 @@ class TrajectoryEngine {
 
             val streaming = isStepRunning && isRunning
             val responded = userRespondedStepIndices.contains(stepIndex)
+            val detail = detailState(stepIndex)
             val known = lastBlocks[step]
             val entry = if (known != null && known.stepIndex == stepIndex && known.streaming == streaming &&
-                known.responded == responded && known.trajectoryId == trajectoryId) {
+                known.responded == responded && known.trajectoryId == trajectoryId && known.detail == detail) {
                 known
             } else {
                 val blocks = mutableListOf<TurnBlock>()
                 extractStepBlocks(step, stepIndex, isStreaming = streaming, blocks = blocks)
-                StepBlocks(stepIndex, streaming, responded, trajectoryId, blocks)
+                StepBlocks(stepIndex, streaming, responded, trajectoryId, detail, blocks)
             }
             nextBlocks[step] = entry
             activeBlocks.addAll(entry.blocks)
@@ -1191,9 +1234,44 @@ class TrajectoryEngine {
         isStreaming: Boolean,
         blocks: MutableList<TurnBlock>
     ) {
-        // the full copy of a step the stream sent without its detail (see takeStepsToLoad)
-        val step = fullSteps[stepIndex]?.takeIf { it.type == streamStep.type } ?: streamStep
-        if (step === streamStep && isSlimStep(step)) slimSteps.add(stepIndex)
+        // the full copy of a step the stream sent without its detail, once its card was opened (see applyFullStep)
+        val full = fullSteps[stepIndex]
+        val step = when {
+            full == null || full === streamStep -> full ?: streamStep
+            stepKey(full) == stepKey(streamStep) -> full
+            else -> {
+                // another step is at this index now (a revert, a run again): the old full copy is not about it
+                fullSteps.remove(stepIndex)
+                fullStepsAsked.remove(stepIndex)
+                streamStep
+            }
+        }
+        if (step !== streamStep || !isSlimStep(streamStep)) {
+            extractStepBlocksOf(step, stepIndex, isStreaming, blocks)
+            return
+        }
+        // without its detail: its cards say so, and opening one reads the step (nothing is read before that)
+        val key = stepKey(streamStep)
+        if (slimStepKeys.put(stepIndex, key).let { it != null && it != key }) fullStepsAsked.remove(stepIndex)
+        if (noDetailSteps[stepIndex] == key) {
+            // its full copy had nothing more: the card shows what there is
+            extractStepBlocksOf(streamStep, stepIndex, isStreaming, blocks)
+            return
+        }
+        val from = blocks.size
+        extractStepBlocksOf(streamStep, stepIndex, isStreaming, blocks)
+        for (i in from until blocks.size) {
+            val b = blocks[i]
+            if (b is TurnBlock.Tool) blocks[i] = b.copy(toolCall = b.toolCall.copy(detailPending = true))
+        }
+    }
+
+    private fun extractStepBlocksOf(
+        step: Step,
+        stepIndex: Int,
+        isStreaming: Boolean,
+        blocks: MutableList<TurnBlock>
+    ) {
         if (step.type == CortexStepType.CORTEX_STEP_TYPE_USER_INPUT || step.user_input != null) {
             return
         }
@@ -1280,15 +1358,26 @@ class TrajectoryEngine {
             val code = stepError?.error_code
             val errId = stepError?.error_id ?: ""
 
+            val cancelled = shortErr.contains("cancel", ignoreCase = true) ||
+                userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true)
+            // a problem of the agent itself (sign-in, quota, model, network), not of what the tool did
+            val agentTitle = when {
+                cancelled -> null
+                shortErr.contains("auth", ignoreCase = true) || userMsg.contains("auth", ignoreCase = true) -> L.chat.trajectoryEngine.authenticationRequired
+                shortErr.contains("quota", ignoreCase = true) || shortErr.contains("credit", ignoreCase = true) || code == 429 -> L.chat.trajectoryEngine.quotaUsageLimitExceeded
+                shortErr.contains("model not found", ignoreCase = true) || shortErr.contains("unknown model", ignoreCase = true) -> L.chat.trajectoryEngine.modelConfigurationError
+                shortErr.contains("network", ignoreCase = true) || shortErr.contains("connect", ignoreCase = true) -> L.chat.trajectoryEngine.networkServerConnectionError
+                else -> null
+            }
+
             // a tool that failed: keep its card (command, output, exit code) and add the error to it, instead of
-            // replacing the whole card with a generic error notice
+            // replacing the whole card with a generic error notice. When the agent itself hit a problem while the tool
+            // ran (sign-in, quota…), the card only says it failed and the notice below it says why, as before.
             if (step.type != CortexStepType.CORTEX_STEP_TYPE_ERROR_MESSAGE && isToolStep(step)) {
                 // the card of its kind when it has one (a failed edit_file names its file, not "code_action")
                 val failed = (specialStepBlock(step, stepIndex) as? TurnBlock.Tool)?.toolCall ?: extractToolCallFromStep(step, stepIndex)
                 if (failed != null) {
-                    val cancelled = shortErr.contains("cancel", ignoreCase = true) ||
-                        userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true)
-                    val errText = listOf(stepError?.user_error_message.orEmpty(), shortErr, fullErr)
+                    val errText = if (agentTitle != null) "" else listOf(stepError?.user_error_message.orEmpty(), shortErr, fullErr)
                         .map { it.trim() }.filter { it.isNotBlank() }.distinct().joinToString("\n")
                     blocks.add(
                         TurnBlock.Tool(
@@ -1299,17 +1388,13 @@ class TrajectoryEngine {
                             )
                         )
                     )
-                    return
+                    if (agentTitle == null) return
                 }
             }
 
             val title = when {
-                shortErr.contains("cancel", ignoreCase = true) || userMsg.contains("cancel", ignoreCase = true) || userMsg.contains("stopped by user", ignoreCase = true) -> L.chat.trajectoryEngine.generationStoppedByUser
-                shortErr.contains("auth", ignoreCase = true) || userMsg.contains("auth", ignoreCase = true) -> L.chat.trajectoryEngine.authenticationRequired
-                shortErr.contains("quota", ignoreCase = true) || shortErr.contains("credit", ignoreCase = true) || code == 429 -> L.chat.trajectoryEngine.quotaUsageLimitExceeded
-                shortErr.contains("model not found", ignoreCase = true) || shortErr.contains("unknown model", ignoreCase = true) -> L.chat.trajectoryEngine.modelConfigurationError
-                shortErr.contains("network", ignoreCase = true) || shortErr.contains("connect", ignoreCase = true) -> L.chat.trajectoryEngine.networkServerConnectionError
-                else -> L.chat.trajectoryEngine.agentExecutionError
+                cancelled -> L.chat.trajectoryEngine.generationStoppedByUser
+                else -> agentTitle ?: L.chat.trajectoryEngine.agentExecutionError
             }
 
             blocks.add(
@@ -1378,7 +1463,13 @@ class TrajectoryEngine {
             val title = if (c.is_accept) L.chat.trajectoryEngine.changesAccepted else L.chat.trajectoryEngine.changesRejected
             return notice(title, c.written_feedback)
         }
-        // the rest are tool cards: the base card (status, time, pictures) with their own command and output
+        // the rest are tool cards: the base card (status, time, pictures) with their own command and output. A plain tool
+        // step has none of these fields: it returns here, before its card is made (the caller makes it once)
+        val ownCard = step.command_status != null || step.send_command_input != null || step.read_terminal != null ||
+            step.view_file_outline != null || step.view_code_item != null || step.view_content_chunk != null ||
+            (step.code_action != null && step.metadata?.tool_call?.name.orEmpty() !in CODE_ACTION_TOOLS_WITH_CARDS) ||
+            step.file_change != null || step.invoke_subagent != null || step.browser_subagent != null
+        if (!ownCard) return null
         val base = extractToolCallFromStep(step, stepIndex) ?: return null
         fun card(name: String, type: ToolType, command: String, output: String, exitCode: Int? = null,
                  createdFile: Boolean = false, linked: String? = null) =
@@ -1925,13 +2016,18 @@ class TrajectoryEngine {
             val isImage = m.mime_type.startsWith("image/") || (m.mime_type.isBlank() && path.matches(IMAGE_PATH))
             val hasData = m.inline_data.size > 0
             if (!isImage || (!hasData && path.isBlank())) return@forEachIndexed
+            val mime = m.mime_type.ifBlank { "image/png" }
+            // inline bytes go straight to a file (no base64 text made and read back); base64 only if that fails
+            val file = if (hasData) ai.antigem.data.media.InlineMediaStore.fileForBytes(m.inline_data.toByteArray(), mime) else null
             list += ChatAttachment(
                 id = "tool_${stepIndex}_media_$i",
                 name = m.display_name.ifBlank { path.substringAfterLast('/') }.ifBlank { "image_${i + 1}" },
                 path = path,
                 isImage = true,
-                mimeType = m.mime_type.ifBlank { "image/png" },
-                base64 = if (hasData) m.inline_data.base64() else null
+                mimeType = mime,
+                localUri = file?.let { "file://${it.absolutePath}" },
+                size = file?.length() ?: 0L,
+                base64 = if (hasData && file == null) m.inline_data.base64() else null
             )
         }
         imageData.forEachIndexed { i, d ->
@@ -1954,7 +2050,12 @@ class TrajectoryEngine {
                 }
             }
         }
-        val images = if (list.isEmpty()) emptyList() else ai.antigem.data.media.InlineMediaStore.stored(list)
+        if (list.isEmpty()) {
+            // nothing to keep: a step without pictures is not held in memory (finding none again is cheap)
+            toolImageCache.remove(stepIndex)
+            return emptyList()
+        }
+        val images = ai.antigem.data.media.InlineMediaStore.stored(list)
         toolImageCache[stepIndex] = step to images
         return images
     }

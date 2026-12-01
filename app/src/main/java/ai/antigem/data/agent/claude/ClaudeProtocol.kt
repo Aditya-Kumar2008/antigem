@@ -183,8 +183,9 @@ data class ClaudeAssistantEvent(
     val parentUuid: String? = null,
     val isSidechain: Boolean = false,
     val timestamp: String? = null,
-    /** The API request that made this message (history rows). */
-    val requestId: String? = null
+    /** The API request that made this message (history rows; the live stream names it [request_id]). */
+    val requestId: String? = null,
+    val request_id: String? = null
 )
 
 @Serializable
@@ -208,8 +209,11 @@ data class ClaudeUserEvent(
     val timestamp: String? = null,
     val tool_use_result: JsonElement? = null,
     val toolUseResult: JsonElement? = null,
-    /** History: how the tool call of this result row was allowed ({decision, source, reasonType…}). */
-    val permissionDecision: JsonObject? = null,
+    /**
+     * History: how the tool call of this result row was allowed ({decision, source, reasonType…}). Any JSON: a shape
+     * other than an object is ignored instead of failing the whole row (and its tool result) to decode.
+     */
+    val permissionDecision: JsonElement? = null,
     /** History: the permission mode a prompt row was sent in ("auto", "acceptEdits", "plan"…). */
     val permissionMode: String? = null
 )

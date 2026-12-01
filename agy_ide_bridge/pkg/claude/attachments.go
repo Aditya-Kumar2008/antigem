@@ -84,10 +84,19 @@ func (m *Manager) serveAttachment(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// removeAttachments deletes a chat's saved attachments (the chat is deleted).
+// removeAttachments deletes a chat's saved attachments (the chat is deleted), its subagents' pictures with them.
 func (m *Manager) removeAttachments(sessionID string) {
 	if sessionIDRe.MatchString(sessionID) {
 		_ = os.RemoveAll(filepath.Join(m.attachmentsRoot(), sessionID))
+	}
+}
+
+// removeSubagentAttachments deletes the pictures saved from a subagent's history (the subagent is deleted; see
+// inlineMediaDir).
+func (m *Manager) removeSubagentAttachments(sessionID, subagentID string) {
+	m.subagentParents.Delete(subagentID)
+	if sessionIDRe.MatchString(sessionID) && subagentIDRe.MatchString(subagentID) {
+		_ = os.RemoveAll(filepath.Join(m.attachmentsRoot(), sessionID, subagentID))
 	}
 }
 

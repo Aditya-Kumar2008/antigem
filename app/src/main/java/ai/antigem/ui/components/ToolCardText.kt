@@ -37,7 +37,7 @@ internal fun tidyPageText(text: String): String {
 }
 
 private val IMAGE_NAME_ONLY = Regex("image(_\\d+)?", RegexOption.IGNORE_CASE)
-private val LINE_RANGE = Regex("\\s*\\(lines [^)]*\\)$")
+internal val LINE_RANGE = Regex("\\s*\\(lines [^)]*\\)$")
 
 /** A picture's label: the read file's name when the agent only numbered it ("image_1"). */
 internal fun pictureLabel(name: String, command: String, count: Int): String {
@@ -73,7 +73,7 @@ internal fun shellImagePaths(command: String, output: String, home: String?): Li
     // "cd <folder> && tool a.png": bare names after it are files of that folder
     var folder: String? = null
     val fromCommand = command.split(SEGMENT_SPLIT).flatMap { seg ->
-        val words = seg.trim().split(Regex("\\s+")).dropWhile { ENV_ASSIGN.containsMatchIn(it) || it == "sudo" || it == "nohup" }
+        val words = seg.trim().split(COMMAND_SPACES).dropWhile { ENV_ASSIGN.containsMatchIn(it) || it == "sudo" || it == "nohup" }
         val tool = words.firstOrNull()?.trim('"', '\'')?.substringAfterLast('/').orEmpty()
         if (tool == "cd") {
             folder = words.getOrNull(1)?.trim('"', '\'')?.takeIf { it.startsWith("/") || it.startsWith("~/") }?.trimEnd('/')
@@ -96,6 +96,9 @@ internal fun shellImagePaths(command: String, output: String, home: String?): Li
         .distinct()
         .take(12)
 }
+
+/** Runs of white space between a command's words (made once, not per segment). */
+private val COMMAND_SPACES = Regex("\\s+")
 
 /** The app's home folder in a path (any app id: the agents run in the main app, this may be the debug one). */
 private val APP_HOME = Regex("^/data/(?:user/\\d+|data)/[^/]+/files/home(?=/|$)")
@@ -153,6 +156,34 @@ internal fun shellImages(command: String, output: String, home: String?): List<C
                 }
             )
         }
+
+/** How much of a shell card's output is searched for pictures: its end (where "Saved to x.png" lines are). */
+internal const val SHELL_PICTURE_SCAN_CHARS = 32_000
+
+/** How much of a failed command's output its folded card reads for its last lines. */
+internal const val FAILED_TAIL_CHARS = 16_000
+
+/**
+ * The pictures of shell cards, found once per card and output: the search (a regex over the output, a file check per
+ * name) runs off the main thread, and a card scrolled back into view finds its answer here without searching again.
+ */
+internal object ShellImageCache {
+    private val found = object : LinkedHashMap<String, List<ChatAttachment>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ChatAttachment>>?) = size > 256
+    }
+
+    /** A card's key: its id, its command and its output, told apart by length and end (no pass over all of it). */
+    fun key(id: String, command: String, output: String): String =
+        "$id|${command.hashCode()}|${output.length}|${output.takeLast(64).hashCode()}"
+
+    @Synchronized
+    fun get(key: String): List<ChatAttachment>? = found[key]
+
+    @Synchronized
+    fun put(key: String, images: List<ChatAttachment>) {
+        found[key] = images
+    }
+}
 
 /** Lines a card shows before "Show all N lines" (an edit's diff gets more: it is what the card was opened for). */
 internal const val CARD_FOLD_LINES = 12

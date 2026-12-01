@@ -32,7 +32,6 @@ object LanguageRepo {
     const val CONTRIBUTING = "$PAGE/blob/HEAD/CONTRIBUTING.md"
     const val SHARE_FORM = "$PAGE/issues/new?template=share-translation.yml"
     const val PROBLEM_FORM = "$PAGE/issues/new?template=translation-problem.yml"
-    const val REQUEST_FORM = "$PAGE/issues/new?template=request-language.yml"
     private const val RAW = "https://raw.githubusercontent.com/$REPO"
     /** HEAD = the repository's default branch. */
     const val INDEX_URL = "$RAW/HEAD/index.json"

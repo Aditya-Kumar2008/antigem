@@ -111,6 +111,8 @@ class ClaudeTranscript {
         val stepIndex: Int,
         val turn: AssistantTurn
     ) {
+        /** The card made last time ([stableCall]): given again while nothing in it changed. */
+        var lastCall: ToolCall? = null
         var status = "RUNNING"
         var output = ""
         var progress: String? = null
@@ -176,6 +178,7 @@ class ClaudeTranscript {
         taskToTool.clear()
         activeTurn = null
         resumable = false
+        skillResult = null
         promptMode = null
         currentStreamMessageId = null
         stepCounter = 0
@@ -315,6 +318,7 @@ class ClaudeTranscript {
         when (ev.type) {
             "message_start" -> {
                 currentStreamMessageId = ev.message?.id
+                skillResult = null
                 ev.message?.usage?.let { recordCache(it, System.currentTimeMillis()) }
                 val turn = activeTurn ?: resumeOrBeginTurn()
                 turn.isStreaming = true
@@ -368,6 +372,7 @@ class ClaudeTranscript {
         // events re-emitted after /compact carry the uuids we already showed
         if (e.uuid != null && !seenUuids.add(e.uuid)) return
         e.uuid?.let { lastEventUuid = it }
+        skillResult = null
         val synthetic = e.message.model == "<synthetic>"
         // a synthetic message outside a turn (e.g. output of a live model switch) is complete on arrival
         val turn = activeTurn ?: (if (synthetic) beginAssistantTurn() else resumeOrBeginTurn()).also {
@@ -382,7 +387,8 @@ class ClaudeTranscript {
             turn.lastAt = t
         }
         e.message.stop_reason?.let { turn.stopReason = it }
-        e.requestId?.let { turn.requestIds.add(it) }
+        val requestId = e.requestId ?: e.request_id
+        requestId?.let { turn.requestIds.add(it) }
         if (!synthetic) e.message.model?.let {
             sessionModel = it
             turn.model = it
@@ -391,7 +397,7 @@ class ClaudeTranscript {
         e.message.usage?.let { u ->
             if (!synthetic) {
                 turn.lastMessageUsage = u
-                turn.callUsage[msgId] = u to (e.requestId ?: turn.callUsage[msgId]?.second)
+                turn.callUsage[msgId] = u to (requestId ?: turn.callUsage[msgId]?.second)
                 // history: no message_start events, so the cache timer comes from the stored timestamps
                 parseTime(e.timestamp)?.let { recordCache(u, it) }
             }
@@ -457,16 +463,22 @@ class ClaudeTranscript {
             val structured = e.tool_use_result ?: e.toolUseResult
             for (r in toolResults) applyToolResult(
                 r, if (toolResults.size == 1) structured else null,
-                parseTime(e.timestamp), e.permissionDecision?.takeIf { toolResults.size == 1 }
+                parseTime(e.timestamp), (e.permissionDecision as? JsonObject)?.takeIf { toolResults.size == 1 }
             )
             e.uuid?.let { lastEventUuid = it }
             return
         }
         val texts = blocks.filter { it.type == "text" }.mapNotNull { it.text }
         val joined = texts.joinToString("\n").trim()
+        // rows the CLI writes itself: history marks them isMeta, the live stream isSynthetic (the CLI sets it for
+        // exactly those rows, replays of queued ones included). They are never a prompt of the user.
+        val cliRow = e.isMeta || e.isSynthetic
         // background task results and subagent reports are delivered as user rows: show them as system cards,
-        // not as the user's own bubble (and don't split the reply around them)
-        if (joined.startsWith("<task-notification>") || joined.startsWith("<agent-message ")) {
+        // not as the user's own bubble (and don't split the reply around them). A report can come as a meta row
+        // under a header line ("Another Claude session sent a message:").
+        if (joined.startsWith("<task-notification>") || joined.startsWith("<agent-message ") ||
+            (cliRow && joined.startsWith("<agent-message ", joined.indexOf('\n') + 1))
+        ) {
             addSystemCard(joined)
             e.uuid?.let { lastEventUuid = it }
             return
@@ -483,10 +495,8 @@ class ClaudeTranscript {
             return
         }
         if (joined.startsWith("<local-command-caveat>")) return
-        // rows the CLI writes itself: history marks them isMeta, the live stream isSynthetic (a loaded skill's
-        // instructions, image size notes). They are never a prompt of the user.
-        if (e.isMeta || (e.isSynthetic && !e.isReplay)) {
-            attachMetaText(joined, e.sourceToolUseID)
+        if (cliRow) {
+            addCliText(joined, e.sourceToolUseID)
             e.uuid?.let { lastEventUuid = it }
             return
         }
@@ -547,8 +557,17 @@ class ClaudeTranscript {
     /** The permission mode of the latest prompt (history rows carry it), for the reply's details. */
     private var promptMode: String? = null
 
-    /** A turn just ended with a `result` and no prompt came since: a reply the CLI starts on its own continues it. */
+    /**
+     * A turn just ended with a `result` and no prompt came since: a reply the CLI starts on its own continues it. Any
+     * new turn after it (a prompt, a synthetic message of a model switch, an error card) ends this.
+     */
     private var resumable = false
+
+    /**
+     * The Skill call whose result was the last tool result: the instructions the CLI writes right after it (live rows
+     * don't name their tool) belong to its card. Cleared by the next assistant row and once used.
+     */
+    private var skillResult: ToolState? = null
 
     /**
      * The turn for a reply that starts while none is open. The CLI answers a background task's notification (or a
@@ -665,6 +684,8 @@ class ClaudeTranscript {
         }
         turns.add(turn)
         activeTurn = turn
+        // the turn that ended with a `result` is no longer the last one (see resumable)
+        resumable = false
         return turn
     }
 
@@ -690,8 +711,10 @@ class ClaudeTranscript {
         // pictures in the result are shown on the card: no "[image]" line for them in the text
         tool.images = resultImages(r.content, id).ifEmpty {
             // a picture the bridge left out of the history: the read file is on this phone, shown from there
-            if (tool.name == "Read") localImage(tool.input?.get("file_path")?.jsonPrimitive?.contentOrNull, id) else emptyList()
+            if (tool.name == "Read") localImage((tool.input?.get("file_path") as? JsonPrimitive)?.contentOrNull, id) else emptyList()
         }
+        // a loaded skill's instructions come in the next row (see skillResult)
+        skillResult = tool.takeIf { it.name == "Skill" }
         val text = contentText(r.content, imagePlaceholder = tool.images.isEmpty()).replace(TOOL_USE_ERROR_TAG, "")
         val isError = r.is_error == true
         tool.createdFile = tool.name == "Write" && !isError &&
@@ -746,12 +769,15 @@ class ClaudeTranscript {
         touch(turn)
     }
 
-    /** A `<task-notification>` or `<agent-message>` row as a system card in the current (or last) reply. */
-    private fun addSystemCard(raw: String) {
+    /**
+     * A `<task-notification>` or `<agent-message>` row as a system card in the current (or last) reply; [card] gives the
+     * title and body of any other note the CLI wrote (see addCliText).
+     */
+    private fun addSystemCard(raw: String, card: Pair<String, String>? = null) {
         val turn = activeTurn ?: (turns.lastOrNull() as? AssistantTurn) ?: beginAssistantTurn().also { it.isStreaming = false }
-        val (title, body) = systemCardText(raw)
+        val (title, body) = card ?: systemCardText(raw)
         // a background task's notification: its outcome also goes on the card of the call that started the task
-        TOOL_USE_ID.find(raw)?.groupValues?.get(1)?.trim()?.let { tools[it] }?.let { started ->
+        if (card == null) TOOL_USE_ID.find(raw)?.groupValues?.get(1)?.trim()?.let { tools[it] }?.let { started ->
             started.backgroundResult = title
             touch(started.turn)
         }
@@ -765,17 +791,25 @@ class ClaudeTranscript {
     }
 
     /**
-     * A CLI-written row: a skill's instructions go under the Skill card that loaded them (history names it in
-     * sourceToolUseID; live, it is the latest Skill call of the reply); the rest is dropped.
+     * A row the CLI wrote itself (not a prompt of the user):
+     *  - a skill's instructions go under the Skill card that loaded them (history names it in sourceToolUseID; live
+     *    rows don't, there it is the Skill call whose result came right before, see skillResult);
+     *  - notes meant only for the model are left out: system reminders, picture sizes, the instructions of a skill run
+     *    by a slash command;
+     *  - anything else is shown as a system card, as it tells what happened in the chat: a message of the coordinator
+     *    or of another session, a reply stopped by the safety classifier, a retry the CLI asked for.
      */
-    private fun attachMetaText(text: String, sourceToolUseId: String?) {
-        if (text.isBlank() || text.startsWith("[Image: original")) return
-        val skill = sourceToolUseId?.let { tools[it] }?.takeIf { it.name == "Skill" }
-            ?: (activeTurn ?: (turns.lastOrNull() as? AssistantTurn))?.parts?.asReversed()
-                ?.firstNotNullOfOrNull { p -> (p as? Part.Tool)?.let { tools[it.toolUseId] }?.takeIf { it.name == "Skill" } }
-            ?: return
-        skill.output = listOf(skill.output, text).filter { it.isNotBlank() }.joinToString("\n\n")
-        touch(skill.turn)
+    private fun addCliText(text: String, sourceToolUseId: String?) {
+        if (text.isBlank() || text.startsWith("<system-reminder>") || text.startsWith("[Image: original")) return
+        val skill = (sourceToolUseId?.let { tools[it] } ?: skillResult)?.takeIf { it.name == "Skill" }
+        skillResult = null
+        if (skill != null) {
+            skill.output = listOf(skill.output, text).filter { it.isNotBlank() }.joinToString("\n\n")
+            touch(skill.turn)
+            return
+        }
+        if (text.startsWith("Base directory for this skill:")) return
+        addSystemCard(text, cliNoteCardText(text))
     }
 
     private fun addLocalCommandOutput(raw: String) {
@@ -832,6 +866,8 @@ class ClaudeTranscript {
         val contentParts = mutableListOf<String>()
         val thoughts = mutableListOf<String>()
         val toolCalls = mutableListOf<ToolCall>()
+        // (a set: a long reply has hundreds of calls, and this runs on every streamed token)
+        val shownToolIds = HashSet<String>()
         for (part in turn.parts) {
             when (part) {
                 is Part.Thinking -> {
@@ -846,8 +882,8 @@ class ClaudeTranscript {
                 is Part.Tool -> {
                     val tool = tools[part.toolUseId] ?: continue
                     if (tool.name in HIDDEN_TOOLS) continue
-                    if (toolCalls.none { it.id == tool.id }) {
-                        toolCalls.add(tool.toToolCall())
+                    if (shownToolIds.add(tool.id)) {
+                        toolCalls.add(tool.stableCall())
                         contentParts.add("<!-- tool_call:${tool.id} -->")
                     }
                 }
@@ -886,6 +922,19 @@ class ClaudeTranscript {
         )
     }
 
+    /**
+     * [toToolCall], or the very same object as last time when nothing in it changed: the reply is made again on every
+     * streamed token, and a card handed the same object is skipped by the chat instead of drawn again. (The comparison
+     * runs here, on the transcript's worker, not on the main thread.)
+     */
+    private fun ToolState.stableCall(): ToolCall {
+        val next = toToolCall()
+        val prev = lastCall
+        if (prev != null && prev == next) return prev
+        lastCall = next
+        return next
+    }
+
     private fun ToolState.toToolCall(): ToolCall {
         val obj = input ?: JsonObject(emptyMap())
         val shownOutput = when {
@@ -919,13 +968,17 @@ class ClaudeTranscript {
         /** A Claude Code subagent's transcript id ("agent-<agentId>", listed by the bridge): read-only. */
         fun isSubagentId(id: String?): Boolean = id?.startsWith("agent-") == true
 
-        /** The name of the cards made from task notifications and subagent reports (see addSystemCard). */
+        /** The name of the cards made from task notifications, subagent reports and other CLI notes (see addSystemCard). */
         const val SYSTEM_TOOL = "system_notice"
         private val TOOL_USE_ERROR_TAG = Regex("</?tool_use_error>")
         private val NOTIFICATION_HIDDEN = setOf("summary", "tool-use-id", "note")
         private val TOOL_USE_ID = Regex("<tool-use-id>(.*?)</tool-use-id>", RegexOption.DOT_MATCHES_ALL)
         private val BASH_EXIT_CODE = Regex("^\\s*(?:Error: )?Exit code (-?\\d+)")
         private val XML_FIELD = Regex("<([a-z][a-z-]*)>(.*?)</\\1>", RegexOption.DOT_MATCHES_ALL)
+        private val AGENT_MESSAGE = Regex("<agent-message from=\"([^\"]+)\">(.*?)(?:</agent-message>|\\z)", RegexOption.DOT_MATCHES_ALL)
+        private val SUBAGENT_TOKENS = Regex("<subagent_tokens>(\\d+)")
+        private val SUBAGENT_TOOL_USES = Regex("<tool_uses>(\\d+)")
+        private val SUBAGENT_DURATION = Regex("<duration_ms>(\\d+)")
 
         /** XML character references back to their characters (&amp; last, so "&amp;lt;" stays "&lt;"). */
         fun unescapeXml(v: String): String = if ('&' !in v) v else
@@ -933,7 +986,7 @@ class ClaudeTranscript {
 
         /** Title and body of a system card: a notification's summary and fields, or a subagent's report. */
         fun systemCardText(raw: String): Pair<String, String> {
-            val agent = Regex("<agent-message from=\"([^\"]+)\">(.*?)(?:</agent-message>|\\z)", RegexOption.DOT_MATCHES_ALL).find(raw)
+            val agent = AGENT_MESSAGE.find(raw)
             if (agent != null) {
                 val report = agent.groupValues[2].substringAfter("The report follows:", agent.groupValues[2])
                     .lines().joinToString("\n") { it.removePrefix("  ") }.trim()
@@ -950,12 +1003,25 @@ class ClaudeTranscript {
             val body = fields.entries.filter { it.key !in NOTIFICATION_HIDDEN && !(it.key == "result" && it.value.startsWith("This agent's report was delivered")) }
                 .joinToString("\n") { (k, v) ->
                     if (k != "usage") "$k: $v" else "usage: " + listOfNotNull(
-                        Regex("<subagent_tokens>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
-                        Regex("<tool_uses>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentToolUses(it) },
-                        Regex("<duration_ms>(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { String.format(java.util.Locale.US, "%.1fs", it / 1000.0) }
+                        SUBAGENT_TOKENS.find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
+                        SUBAGENT_TOOL_USES.find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { L.agent.claudeTranscript.agentToolUses(it) },
+                        SUBAGENT_DURATION.find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { String.format(java.util.Locale.US, "%.1fs", it / 1000.0) }
                     ).joinToString(" · ").ifBlank { v }
                 }
             return title to body.ifBlank { raw }
+        }
+
+        /**
+         * Title and body of a system card for another note the CLI wrote (see addCliText): its first line is the title
+         * ("The coordinator sent a message while you were working"); the body is the rest under such a header line,
+         * else the whole note.
+         */
+        internal fun cliNoteCardText(text: String): Pair<String, String> {
+            val note = text.trim()
+            val first = note.substringBefore('\n').trim()
+            val rest = note.substringAfter('\n', "").trim()
+            val title = first.removeSuffix(":").let { if (it.length > 80) it.take(79).trimEnd() + "…" else it }
+            return title to (if (first.endsWith(":") && rest.isNotEmpty()) rest else note)
         }
 
         /** Internal tools that are not interesting to show as cards. */
@@ -1120,11 +1186,12 @@ class ClaudeTranscript {
             is JsonPrimitive -> content.contentOrNull.orEmpty()
             is JsonArray -> content.mapNotNull { el ->
                 val o = el as? JsonObject ?: return@mapNotNull null
-                when (o["type"]?.jsonPrimitive?.contentOrNull) {
-                    "text" -> o["text"]?.jsonPrimitive?.contentOrNull
+                // (safe casts: a field of another shape is skipped, it never fails the whole row)
+                when ((o["type"] as? JsonPrimitive)?.contentOrNull) {
+                    "text" -> (o["text"] as? JsonPrimitive)?.contentOrNull
                     "image" -> if (imagePlaceholder) "[image]" else null
                     // ToolSearch answers with the tools it loaded
-                    "tool_reference" -> o["tool_name"]?.jsonPrimitive?.contentOrNull?.let { L.agent.claudeTranscript.loadedTool(it) }
+                    "tool_reference" -> (o["tool_name"] as? JsonPrimitive)?.contentOrNull?.let { L.agent.claudeTranscript.loadedTool(it) }
                     else -> null
                 }
             }.joinToString("\n")
@@ -1198,20 +1265,23 @@ class ClaudeTranscript {
         private val HARNESS_NOTE = Regex("(?s)\\[Harness note, not part of the agent's report:.*?]\\s*(?=\\nagentId:|\\n\\s*\\n|$)")
         private val AGENT_ID_LINE = Regex("(?m)^agentId: .*$")
         private val USAGE_BLOCK = Regex("(?s)<usage>(.*?)</usage>")
+        private val BLANK_LINES = Regex("\\n{3,}")
+        private val USAGE_NUMBERS = listOf("subagent_tokens", "total_tokens", "tool_uses", "duration_ms")
+            .associateWith { k -> Regex("(?m)^\\s*$k:\\s*(\\d+)") }
 
         /**
          * A subagent's result as the card shows it: its report (the CLI's hand-back notes, its id line and the raw usage
          * block taken off) and one line of what it used: "20.7k tokens · 2 tool uses · 11.5s".
          */
         internal fun agentResultText(text: String, structured: JsonObject?): String {
-            val report = (structured?.get("handbackReport") as? JsonObject)?.get("text")?.jsonPrimitive?.contentOrNull
+            val report = ((structured?.get("handbackReport") as? JsonObject)?.get("text") as? JsonPrimitive)?.contentOrNull
                 ?.takeIf { it.isNotBlank() }
             var body = if (text.startsWith("[Subagent hand-back]")) text.substringAfter("\n\n", text) else text
             val usage = USAGE_BLOCK.find(body)?.groupValues?.get(1)
             body = body.replace(USAGE_BLOCK, "").replace(HANDBACK_NOTE, "").replace(HARNESS_NOTE, "").replace(AGENT_ID_LINE, "")
-                .lines().joinToString("\n") { it.trimEnd() }.replace(Regex("\\n{3,}"), "\n\n").trim()
+                .lines().joinToString("\n") { it.trimEnd() }.replace(BLANK_LINES, "\n\n").trim()
             val usageLine = usage?.let { u ->
-                fun num(k: String) = Regex("(?m)^\\s*$k:\\s*(\\d+)").find(u)?.groupValues?.get(1)?.toLongOrNull()
+                fun num(k: String) = USAGE_NUMBERS.getValue(k).find(u)?.groupValues?.get(1)?.toLongOrNull()
                 listOfNotNull(
                     (num("subagent_tokens") ?: num("total_tokens"))?.let { L.agent.claudeTranscript.agentTokens(compactCount(it)) },
                     num("tool_uses")?.let { L.agent.claudeTranscript.agentToolUses(it) },
@@ -1238,8 +1308,8 @@ class ClaudeTranscript {
                 if (links != null) {
                     val list = links.mapNotNull { el ->
                         val o = el as? JsonObject ?: return@mapNotNull null
-                        val url = o["url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                        val title = o["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val url = (o["url"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                        val title = (o["title"] as? JsonPrimitive)?.contentOrNull.orEmpty()
                         url to title
                     }.distinctBy { it.first }.joinToString("\n") { (url, title) -> if (title.isBlank()) "• $url" else "• $title: $url" }
                     out = out.replaceRange(m.range, L.agent.claudeTranscript.searchLinks + "\n" + list)

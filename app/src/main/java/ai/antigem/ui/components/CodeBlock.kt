@@ -86,6 +86,8 @@ fun isPreviewableCode(code: String, language: String): Boolean {
             (trimmed.contains("<script", ignoreCase = true) && trimmed.contains("</script>", ignoreCase = true)) ||
             (trimmed.contains("<style", ignoreCase = true) && trimmed.contains("</style>", ignoreCase = true))
     if (whole) return true
+    // a drawing often starts with its xml header, a comment or a doctype before the <svg> tag
+    if (lang == "svg") return trimmed.contains("<svg", ignoreCase = true)
     // a short snippet (a tag or two in an explanation) and plain xml (a config, a layout) stay plain code blocks
     if (lang in listOf("html", "htm", "xhtml", "web", "webapp")) {
         return trimmed.contains("<body", ignoreCase = true) || trimmed.count { it == '\n' } + 1 >= PREVIEW_MIN_LINES

@@ -145,12 +145,12 @@ fun TokenUsageDetailsSheet(usage: TokenUsage, onViewPayload: (() -> Unit)?, onDi
                         add(Triple(Icons.Outlined.Functions, L.components.tokenUsageDetails.total to grouped(total), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         if (usage.durationMs > 0) add(Triple(Icons.Outlined.Timer, L.components.tokenUsageDetails.time to durationText(usage.durationMs), MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)))
                         usage.costUsd?.takeIf { it > 0 }?.let { add(Triple(Icons.Outlined.Paid, L.components.tokenUsageDetails.cost to formatCostFull(it), c.accentTeal)) }
-                        // how the reply ended and was made (Claude history)
-                        val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
-                        usage.stopReason?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Flag, L.components.tokenUsageDetails.stopReason to it, muted)) }
-                        usage.permissionMode?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Shield, L.components.tokenUsageDetails.permissionMode to it, muted)) }
+                        // how the reply ended and was made (Claude history): plain rows, like Total and Time
+                        val plain = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                        usage.stopReason?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Flag, L.components.tokenUsageDetails.stopReason to it, plain)) }
+                        usage.permissionMode?.takeIf { it.isNotBlank() }?.let { add(Triple(Icons.Outlined.Shield, L.components.tokenUsageDetails.permissionMode to it, plain)) }
                         if (usage.requestIds.isNotEmpty()) add(Triple(Icons.Outlined.Tag, L.components.tokenUsageDetails.apiRequests to
-                            (usage.requestIds.size.toString() + " · " + usage.requestIds.last()), muted))
+                            (usage.requestIds.size.toString() + " · " + usage.requestIds.last()), plain))
                     }
                     rows.forEachIndexed { i, (icon, kv, color) ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))

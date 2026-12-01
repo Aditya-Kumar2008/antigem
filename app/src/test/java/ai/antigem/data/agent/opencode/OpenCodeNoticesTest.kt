@@ -41,6 +41,8 @@ class OpenCodeNoticesTest {
         assertTrue(notices.any { it.output.contains("Connection lost") })
         // thinking tokens are counted apart in the reply's usage
         assertEquals(7, msgs.first { it.role == MessageRole.ASSISTANT }.tokenUsage!!.reasoningTokens)
+        // the notices that came after the reply (until 3300) don't stretch its time: 2001 → 2700
+        assertEquals(699L, msgs.first { it.role == MessageRole.ASSISTANT }.tokenUsage!!.durationMs)
     }
 
     @Test

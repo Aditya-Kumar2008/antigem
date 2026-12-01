@@ -3055,6 +3055,9 @@ private fun maskInlineCode(s: String): String {
     return out.toString()
 }
 
+/** Runs of white space in a `<details>` summary (made once, not per block). */
+private val SUMMARY_SPACES = Regex("\\s+")
+
 /** A `<details>` block read by [parseDetailsAt]: the block, the line after it, and text that followed `</details>`. */
 internal class DetailsParse(val block: MarkdownBlock.Details, val next: Int, val trailing: String)
 
@@ -3111,7 +3114,7 @@ internal fun parseDetailsAt(lines: List<String>, start: Int): DetailsParse {
         summary = m.groupValues[1]
         body = body.substringAfter('\n', "")
     }
-    summary = summary.replace(INLINE_HTML_TAG, "").replace(Regex("\\s+"), " ").trim().ifBlank { L.common.details }
+    summary = summary.replace(INLINE_HTML_TAG, "").replace(SUMMARY_SPACES, " ").trim().ifBlank { L.common.details }
     return DetailsParse(MarkdownBlock.Details(summary = summary, body = body.trim(), defaultOpen = defaultOpen), i, trailing)
 }
 

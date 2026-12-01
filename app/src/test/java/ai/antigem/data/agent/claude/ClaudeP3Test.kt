@@ -64,6 +64,27 @@ class ClaudeP3Test {
     }
 
     @Test
+    fun aReplyAfterASyntheticTurnDoesNotContinueIt() {
+        val t = ClaudeTranscript().apply { reset("11111111-2222-3333-4444-555555555555") }
+        listOf(
+            """{"type":"user","session_id":"s","uuid":"lu1","isReplay":true,"message":{"role":"user","content":[{"type":"text","text":"start"}]}}""",
+            """{"type":"assistant","session_id":"s","uuid":"la1","message":{"id":"lm1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"started"}],"usage":{"input_tokens":50,"output_tokens":12}}}""",
+            """{"type":"result","session_id":"s","subtype":"success","is_error":false,"duration_ms":2000,"total_cost_usd":0.01,"usage":{"input_tokens":50,"output_tokens":12}}""",
+            // a message the CLI makes on its own outside a turn (a live model switch): a turn of its own
+            """{"type":"assistant","session_id":"s","uuid":"ls1","message":{"id":"ms1","role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Set model to Opus"}]}}""",
+            """{"type":"assistant","session_id":"s","uuid":"la2","request_id":"req_live","message":{"id":"lm2","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"finished"}],"usage":{"input_tokens":60,"output_tokens":20}}}""",
+            """{"type":"result","session_id":"s","subtype":"success","is_error":false,"duration_ms":1500,"total_cost_usd":0.03,"usage":{"input_tokens":60,"output_tokens":20}}"""
+        ).forEach { t.applyLive(Json.parseToJsonElement(it).jsonObject) }
+        val replies = t.toChatMessages().filter { it.role == MessageRole.ASSISTANT }
+        assertEquals(3, replies.size)
+        // the live stream names a message's API request "request_id"
+        assertEquals(listOf("req_live"), replies[2].tokenUsage!!.requestIds)
+        assertTrue(replies[1].content.contains("Set model to Opus"))
+        assertTrue(replies[2].content.contains("finished"))
+        assertFalse(replies[2].content.contains("Set model"))
+    }
+
+    @Test
     fun notificationTextIsUnescaped() {
         val (title, _) = ClaudeTranscript.systemCardText("<task-notification>\n<status>completed</status>\n<summary>Background command \"cd x &amp;&amp; make &gt; log\" completed</summary>\n</task-notification>")
         assertTrue(title, title.contains("cd x && make > log"))

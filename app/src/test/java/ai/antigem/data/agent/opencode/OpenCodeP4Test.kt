@@ -38,6 +38,25 @@ class OpenCodeP4Test {
     }
 
     @Test
+    fun aLiveReadLosesItsLineNumbersOnceAndStaysSoWhileTheReplyStreams() {
+        val t = OpenCodeTranscript("ses_test")
+        fun ev(type: String, json: String) = t.apply(type, Json.parseToJsonElement(json).jsonObject)
+        ev("session.execution.started", """{"sessionID":"ses_test"}""")
+        ev("session.step.started", """{"sessionID":"ses_test","assistantMessageID":"msg_a"}""")
+        ev("session.tool.called", """{"sessionID":"ses_test","assistantMessageID":"msg_a","id":"r1","name":"read","input":{"path":"/p/a.py","offset":5,"limit":2}}""")
+        ev("session.tool.success", """{"sessionID":"ses_test","assistantMessageID":"msg_a","id":"r1","name":"read","content":[{"type":"text","text":"Read file /p/a.py, lines 5-6\n5: x = 1\n6: y = 2"}]}""")
+        val first = t.toChatMessages("ses_test").flatMap { it.toolCalls }.single()
+        // the streaming reply is made again: the read is the same, not parsed (nor stripped) again
+        ev("session.text.delta", """{"sessionID":"ses_test","assistantMessageID":"msg_a","delta":"Done"}""")
+        val again = t.toChatMessages("ses_test").flatMap { it.toolCalls }.single()
+        for (read in listOf(first, again)) {
+            assertEquals("x = 1\ny = 2", read.output)
+            assertEquals(5, read.firstLine)
+            assertEquals("a.py (lines 5-6)", read.command)
+        }
+    }
+
+    @Test
     fun readsGetLineNumbersAndSubagentResultsTheirCard() {
         val calls = load(
             """{"id":"msg_u1","type":"user","time":{"created":2000},"text":"go"}""",

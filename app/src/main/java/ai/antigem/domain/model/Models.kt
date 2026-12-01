@@ -54,8 +54,27 @@ data class ToolCall(
     /** The file or folder the tool worked on, as a full path (the card shows it shortened under its header). */
     val filePath: String? = null,
     /** A file read: the number of the first line of [output] (the card draws line numbers from it). */
-    val firstLine: Int? = null
+    val firstLine: Int? = null,
+    /**
+     * Antigravity: the live stream sent this step without its detail (an edit's diff, a read file's text, a picture).
+     * Opening the card reads that one step in full ([ToolDetailRequests]); nothing is read for cards never opened.
+     */
+    val detailPending: Boolean = false
 )
+
+/**
+ * Cards whose full step is read only when they are opened ([ToolCall.detailPending]). The Antigravity backend sets
+ * [handler]; a card calls [request] once it is open and still pending. Repeated calls for one card are cheap: the
+ * backend asks for each step once.
+ */
+object ToolDetailRequests {
+    @Volatile
+    var handler: ((ToolCall) -> Unit)? = null
+
+    fun request(toolCall: ToolCall) {
+        if (toolCall.detailPending) handler?.invoke(toolCall)
+    }
+}
 
 @Serializable
 data class TokenUsage(

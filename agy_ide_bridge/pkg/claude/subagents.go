@@ -117,8 +117,9 @@ func subagentRunning(meta subagentMeta, fi os.FileInfo, parent SessionState) boo
 	return parent.Live && time.Since(fi.ModTime()) < subagentStaleAfter
 }
 
-// deleteSubagent removes a subagent's transcript and meta file, with the subagents it started itself. The chat that
-// ran it keeps working: its own transcript holds the subagent's result (resuming it needs no subagent file).
+// deleteSubagent removes a subagent's transcript, meta file and saved pictures, with the subagents it started itself.
+// The chat that ran it keeps working: its own transcript holds the subagent's result (resuming it needs no subagent
+// file).
 func (m *Manager) deleteSubagent(id string) error {
 	path := m.findSubagentTranscript(id)
 	if path == "" {
@@ -155,6 +156,7 @@ func (m *Manager) deleteSubagent(id string) error {
 		if err := os.Remove(filepath.Join(dir, d+".jsonl")); err != nil && !os.IsNotExist(err) && firstErr == nil {
 			firstErr = err
 		}
+		m.removeSubagentAttachments(sessionID, d)
 	}
 	_ = m.forgetSubagentTitles(doomed)
 	return firstErr
