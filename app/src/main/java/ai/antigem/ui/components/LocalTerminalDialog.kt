@@ -1,5 +1,6 @@
 package ai.antigem.ui.components
 
+import ai.antigem.theme.terminalWallpaper
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -652,7 +653,9 @@ fun LocalTerminalContent(
                         } else Modifier
                     )
                     .clipToBounds()
-                    .background(backgroundColor)
+                    // the theme's wallpaper (or the user's picture) behind the terminal's text, more faded than in the
+                    // chat; plain for a run's terminal and when Settings → Terminal turns it off (TEST, see ThemeExtras)
+                    .then(if (customSession == null) Modifier.terminalWallpaper(backgroundColor) else Modifier.background(backgroundColor))
                     .padding(horizontal = 4.dp)
             ) {
                 key(activeSession.id) {

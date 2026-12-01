@@ -4678,6 +4678,32 @@ private fun TerminalSubScreen(
                     )
                 }
 
+                // The theme's wallpaper (or the user's picture) behind the terminal's text
+                Row(
+                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(ai.antigem.theme.ChatWallpaper.inTerminal, { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) }),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(L.settings.dialog.wallpaperInTheTerminal, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = L.settings.dialog.theThemesWallpaperOrYourPicture,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        )
+                    }
+                    Switch(
+                        checked = ai.antigem.theme.ChatWallpaper.inTerminal,
+                        modifier = Modifier.mergedIntoRow(),
+                        onCheckedChange = { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = ClaudeTerracotta
+                        )
+                    )
+                }
+
                 // Where on the left edge the drawer swipe beats gesture navigation's Back
                 Column {
                     Text(L.settings.dialog.drawerSwipeArea, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)

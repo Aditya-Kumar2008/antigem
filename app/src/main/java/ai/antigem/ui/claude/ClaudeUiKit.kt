@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -159,7 +160,9 @@ fun ControlChip(
             }
         ),
         shape = RoundedCornerShape(14.dp),
-        color = if (highlighted) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
+        // the tint mixed onto the background, solid: over a theme's wallpaper a see-through tint let the picture
+        // show through and the chip's text got hard to read (OpenCode's green Thinking chip on Mountain Mist)
+        color = if (highlighted) color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.background) else MaterialTheme.colorScheme.background,
         border = BorderStroke(1.dp, if (highlighted) color.copy(alpha = 0.45f) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
     ) {
         Row(Modifier.padding(horizontal = 9.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {

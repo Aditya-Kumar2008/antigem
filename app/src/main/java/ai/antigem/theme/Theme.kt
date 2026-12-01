@@ -133,10 +133,13 @@ fun GeminiTheme(
         add(androidx.compose.ui.platform.LocalClipboard provides safeClipboard)
         if (rtl) add(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Rtl)
     }.toTypedArray()
+    // the theme's font, for the few themes that have one (TEST, see ThemeExtras)
+    val themeId = ThemeManager.themeFor(darkTheme).id
+    val typography = androidx.compose.runtime.remember(themeId) { ThemeExtras.typographyFor(themeId) }
     CompositionLocalProvider(*provided) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = typography,
             content = content
         )
     }

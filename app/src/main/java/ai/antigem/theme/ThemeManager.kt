@@ -217,6 +217,8 @@ object ThemeManager {
         if (lightId == id) { lightId = BuiltInThemes.LIGHT_DEFAULT; prefs?.edit()?.putString("light_id", lightId)?.apply() }
         if (darkId == id) { darkId = BuiltInThemes.DARK_DEFAULT; prefs?.edit()?.putString("dark_id", darkId)?.apply() }
         persist()
+        // its own wallpaper picture goes with it
+        if (t.wallpaper == AppTheme.WALLPAPER_IMAGE) ChatWallpaper.deleteThemeImage(t.id)
         return t.id == id
     }
 
@@ -233,15 +235,23 @@ object ThemeManager {
         put("id", t.id); put("name", t.name); put("dark", t.dark); put("about", t.about)
         t.base?.let { put("base", it) }
         put("colors", JSONObject().apply { t.colors.forEach { (k, v) -> put(k, ThemeTokens.hex(v)) } })
+        t.wallpaper?.let { put("wallpaper", it) }
+        t.wallpaperFade?.let { put("wallpaper_fade", it.toDouble()) }
     }
 
     fun fromJson(o: JSONObject): AppTheme? {
         val name = o.optString("name").trim().ifBlank { return null }
         val colors = LinkedHashMap<String, Long>()
         o.optJSONObject("colors")?.let { c -> c.keys().forEach { k -> if (k in ThemeTokens.keys) ThemeTokens.parse(c.optString(k))?.let { colors[k] = it } } }
+        // a wallpaper: a built-in drawn one (art:<id>) or the theme's own picture; anything else is dropped
+        val wallpaper = o.optString("wallpaper").trim().takeIf {
+            it == AppTheme.WALLPAPER_IMAGE || (it.startsWith(AppTheme.WALLPAPER_ART) && themeHasArt(it.removePrefix(AppTheme.WALLPAPER_ART)))
+        }
+        val fade = if (o.has("wallpaper_fade")) o.optDouble("wallpaper_fade").toFloat().takeIf { !it.isNaN() }?.coerceIn(0f, 0.95f) else null
         return AppTheme(
             id = o.optString("id").trim(), name = name.take(40), dark = o.optBoolean("dark"),
-            about = o.optString("about").take(200), builtIn = false, base = o.optString("base").ifBlank { null }, colors = colors
+            about = o.optString("about").take(200), builtIn = false, base = o.optString("base").ifBlank { null }, colors = colors,
+            wallpaper = wallpaper, wallpaperFade = fade
         )
     }
 

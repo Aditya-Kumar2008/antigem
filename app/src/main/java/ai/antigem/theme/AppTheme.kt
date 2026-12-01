@@ -25,8 +25,20 @@ data class AppTheme(
     /** Custom themes: the theme they build on. */
     val base: String? = null,
     /** Token → ARGB. Built-in: the theme's colors. Custom: only the changed ones. */
-    val colors: Map<String, Long> = emptyMap()
-)
+    val colors: Map<String, Long> = emptyMap(),
+    /**
+     * A custom theme's wallpaper: "art:<id>" (the drawn wallpaper of the built-in theme <id>, see ThemeExtras) or
+     * [WALLPAPER_IMAGE] (its own picture, kept by ChatWallpaper). Null: none (a built-in theme's art goes by its id).
+     */
+    val wallpaper: String? = null,
+    /** How much the theme's background covers its own picture, 0..0.95 (raised to what readability needs). */
+    val wallpaperFade: Float? = null
+) {
+    companion object {
+        const val WALLPAPER_IMAGE = "image"
+        const val WALLPAPER_ART = "art:"
+    }
+}
 
 /** Every color a theme can set, with what it is used for. */
 object ThemeTokens {
@@ -443,12 +455,49 @@ object BuiltInThemes {
 
     val all: List<AppTheme> by lazy {
         listOf(
-            // light, best first: the first is the default and the first RECOMMENDED_COUNT are marked as recommended
+            // light, best first: the first is the default and the first RECOMMENDED_COUNT are marked as recommended. The
+            // themes with a wallpaper come right after the default (TEST)
             antigem(false),
             seeded("lavender", L.theme.appTheme.lavender, L.theme.appTheme.softLilacWithAVioletAccent, false,
                 0xFFF8F6FD, 0xFFF8F6FD, 0xFFFFFFFF, 0xFFECE7F8, 0xFF241B3A, 0xFF655B7F,
                 0xFF7C3AED, 0xFFA855F7, 0xFFDB2777, 0xFF15803D, 0xFFB45309, 0xFFDC2626, 0xFF2563EB,
                 0xFF1E1830, listOf(0xFFD8B4FE, 0xFFFDE68A, 0xFFA7F3D0, 0xFFFDBA74, 0xFF7E7396, 0xFF93C5FD, 0xFFFDE68A, 0xFFE4DDF5)),
+            // the light worlds: a wallpaper drawn behind the chat and the sidebar (ThemeExtras, ThemeArt), after the two best plain ones
+            seeded("mountain_mist", L.theme.appTheme.mountainMist, L.theme.appTheme.mistyMountainRidgesUnderAPale, false,
+                0xFFEEF2F6, 0xFFEEF2F6, 0xFFFFFFFF, 0xFFE0E7EE, 0xFF1E2A36, 0xFF556677,
+                0xFF3B6E8F, 0xFF5B8C7A, 0xFF8A6FB0, 0xFF2F7D4F, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF1B2733, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("sunny_sky", L.theme.appTheme.sunnySky, L.theme.appTheme.aSoftBlueSkyWithAWarmSun, false,
+                0xFFF2F7FC, 0xFFF2F7FC, 0xFFFFFFFF, 0xFFE3ECF6, 0xFF1C2733, 0xFF566576,
+                0xFF2F7DD1, 0xFFE58E2A, 0xFF7C6FD6, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF1B2430, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("green_meadow", L.theme.appTheme.greenMeadow, L.theme.appTheme.rollingGreenHillsWithTinyFlowers, false,
+                0xFFF4F8F1, 0xFFF4F8F1, 0xFFFFFFFF, 0xFFE3EDDC, 0xFF1E2A1F, 0xFF59685A,
+                0xFF3F8F4F, 0xFFD08A1E, 0xFF8E6FC9, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF1B261D, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("seaside", L.theme.appTheme.seaside, L.theme.appTheme.aSandyShoreSoftWavesAndSeagulls, false,
+                0xFFF3F8FA, 0xFFF3F8FA, 0xFFFFFFFF, 0xFFE0ECF1, 0xFF17262E, 0xFF536873,
+                0xFF1C8FB0, 0xFFE0784A, 0xFF7C6FD6, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF15232B, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("desert_dawn", L.theme.appTheme.desertDawn, L.theme.appTheme.aBigSoftSunRisingOverSand, false,
+                0xFFFBF5EE, 0xFFFBF5EE, 0xFFFFFFFF, 0xFFF1E6D8, 0xFF2B2118, 0xFF6E5E4E,
+                0xFFC2652A, 0xFFB8862A, 0xFF8E6FC9, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF2B2118, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("lavender_fields", L.theme.appTheme.lavenderFields, L.theme.appTheme.rowsOfLavenderRunningToThe, false,
+                0xFFF8F5FC, 0xFFF8F5FC, 0xFFFFFFFF, 0xFFECE6F6, 0xFF241D33, 0xFF625A75,
+                0xFF7C5CC4, 0xFFC2588F, 0xFF3F8F7F, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF211B2E, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
+            seeded("autumn_leaves", L.theme.appTheme.autumnLeaves, L.theme.appTheme.aLeafyBranchFallingLeavesAnd, false,
+                0xFFFBF6F0, 0xFFFBF6F0, 0xFFFFFFFF, 0xFFF2E8DC, 0xFF2A1F17, 0xFF6E5D4F,
+                0xFFC0562B, 0xFFB57A1F, 0xFF8A6E3C, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
+                0xFF2A1F17, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
+            ).whiteOnRedButtons(),
             seeded("sky", L.theme.appTheme.sky, L.theme.appTheme.crispAiryLightBlue, false,
                 0xFFF5F8FC, 0xFFF5F8FC, 0xFFFFFFFF, 0xFFE3EBF5, 0xFF0F1B2D, 0xFF52637A,
                 0xFF2563EB, 0xFF0EA5E9, 0xFF7C3AED, 0xFF16A34A, 0xFFB45309, 0xFFDC2626, 0xFF0284C7,
@@ -479,6 +528,62 @@ object BuiltInThemes {
                 0xFF0D0E12, 0xFF0D0E12, 0xFF16181D, 0xFF1F2229, 0xFFECEDF0, 0xFF9297A3,
                 0xFF8B9CFF, 0xFF6E7FF3, 0xFFC4A1FF, 0xFF4ADE80, 0xFFF5B454, 0xFFF87171, 0xFF60A5FA,
                 0xFF111318, listOf(0xFFC4A1FF, 0xFF7DD3FC, 0xFF9FE2B0, 0xFFF9B98A, 0xFF5E6573, 0xFF8BB4FF, 0xFFF5D08A, 0xFFB8BDC8)),
+            // the dark worlds: a wallpaper drawn behind the chat and the sidebar (ThemeExtras, ThemeArt), after the two best plain ones
+            seeded("starry_night", L.theme.appTheme.starryNight, L.theme.appTheme.aNavySkyFullOfStarsWith, true,
+                0xFF0B1026, 0xFF0B1026, 0xFF141B38, 0xFF1C2547, 0xFFEEF1FF, 0xFFA3ABD1,
+                0xFF8EA8FF, 0xFFB69CFF, 0xFFFFD580, 0xFF5EE0A0, 0xFFFFD166, 0xFFFF6B81, 0xFF7CC4FF,
+                0xFF080C1D, listOf(0xFFB69CFF, 0xFF8EC5FF, 0xFFA7F3D0, 0xFFFFD580, 0xFF6F78A3, 0xFF8EA8FF, 0xFFFFD580, 0xFFD5DAF5)
+            ).whiteOnRedButtons(),
+            seeded("nebula", L.theme.appTheme.nebula, L.theme.appTheme.violetAndMagentaCloudsOfGasStars, true,
+                0xFF0E0A1F, 0xFF0E0A1F, 0xFF181331, 0xFF221B42, 0xFFF1ECFF, 0xFFA9A1C9,
+                0xFFC084FC, 0xFFF472B6, 0xFF67E8F9, 0xFF4ADE80, 0xFFFBBF24, 0xFFFB7185, 0xFF7DD3FC,
+                0xFF0A0717, listOf(0xFFF472B6, 0xFF67E8F9, 0xFFA7F3D0, 0xFFFDBA74, 0xFF7C7399, 0xFFC084FC, 0xFFFDE68A, 0xFFDDD6F3)
+            ).whiteOnRedButtons(),
+            seeded("moonlit_lake", L.theme.appTheme.moonlitLake, L.theme.appTheme.aFullMoonShimmeringOnAStill, true,
+                0xFF0A1424, 0xFF0A1424, 0xFF122036, 0xFF1A2A44, 0xFFEAF0FA, 0xFF9AA9C0,
+                0xFF93C5FD, 0xFFC4B5FD, 0xFFFDE68A, 0xFF4ADE80, 0xFFFBBF24, 0xFFFB7185, 0xFF7DD3FC,
+                0xFF07101D, listOf(0xFFC4B5FD, 0xFF7DD3FC, 0xFFA7F3D0, 0xFFFDE68A, 0xFF6B7A93, 0xFF93C5FD, 0xFFFDE68A, 0xFFD5DEEB)
+            ).whiteOnRedButtons(),
+            seeded("ocean_dusk", L.theme.appTheme.oceanDusk, L.theme.appTheme.aSunsetGlowOverCalmWaves, true,
+                0xFF0D1726, 0xFF0D1726, 0xFF14213A, 0xFF1B2C47, 0xFFE8F1FF, 0xFF9DB0C8,
+                0xFF4FC3F7, 0xFFFF9E7A, 0xFFC4A1FF, 0xFF4ADE80, 0xFFFBBF24, 0xFFFB7185, 0xFF67E8F9,
+                0xFF0A111D, listOf(0xFFC4A1FF, 0xFF7DD3FC, 0xFFA7F3D0, 0xFFFFB38A, 0xFF6B7F99, 0xFF4FC3F7, 0xFFFDE68A, 0xFFD3DEEC)
+            ).whiteOnRedButtons(),
+            seeded("firefly_forest", L.theme.appTheme.fireflyForest, L.theme.appTheme.tallTreesAndFirefliesGlowingIn, true,
+                0xFF0B1610, 0xFF0B1610, 0xFF13221A, 0xFF1B2E23, 0xFFE7F3EA, 0xFF9BB3A2,
+                0xFFA3E635, 0xFF4ADE80, 0xFFFDE047, 0xFF4ADE80, 0xFFFBBF24, 0xFFF87171, 0xFF7DD3FC,
+                0xFF08110C, listOf(0xFFC4B5FD, 0xFFFDE047, 0xFFA3E635, 0xFFFDBA74, 0xFF6B8474, 0xFF86EFAC, 0xFFFDE68A, 0xFFD3E4D8)
+            ).whiteOnRedButtons(),
+            seeded("dune_night", L.theme.appTheme.duneNight, L.theme.appTheme.desertDunesUnderWarmStarsAnd, true,
+                0xFF140F1F, 0xFF140F1F, 0xFF1E1730, 0xFF2A2040, 0xFFF5EEE6, 0xFFB3A69C,
+                0xFFF5B971, 0xFFE88B5A, 0xFFA78BFA, 0xFF86EFAC, 0xFFFCD34D, 0xFFFB7185, 0xFF93C5FD,
+                0xFF0E0A17, listOf(0xFFE88B5A, 0xFFA78BFA, 0xFFA7F3D0, 0xFFF5B971, 0xFF857A8C, 0xFF93C5FD, 0xFFFCD34D, 0xFFE6DCD3)
+            ).whiteOnRedButtons(),
+            seeded("neon_skyline", L.theme.appTheme.neonSkyline, L.theme.appTheme.aSynthwaveSunBehindACityOf, true,
+                0xFF0F0B1E, 0xFF0F0B1E, 0xFF19132E, 0xFF241B40, 0xFFF1EDFF, 0xFFA7A0C8,
+                0xFFF472B6, 0xFF22D3EE, 0xFFA78BFA, 0xFF4ADE80, 0xFFFACC15, 0xFFFB7185, 0xFF22D3EE,
+                0xFF0A0715, listOf(0xFFF472B6, 0xFF22D3EE, 0xFFA7F3D0, 0xFFFACC15, 0xFF7A7399, 0xFFA78BFA, 0xFFFDBA74, 0xFFDCD6F2)
+            ).whiteOnRedButtons(),
+            seeded("deep_sea", L.theme.appTheme.deepSea, L.theme.appTheme.lightRaysBubblesAndKelpInThe, true,
+                0xFF04161F, 0xFF04161F, 0xFF0A2230, 0xFF102D3D, 0xFFE2F5F8, 0xFF8FB3BC,
+                0xFF22D3EE, 0xFF2DD4BF, 0xFFA5B4FC, 0xFF4ADE80, 0xFFFBBF24, 0xFFFB7185, 0xFF67E8F9,
+                0xFF03111A, listOf(0xFFA5B4FC, 0xFF67E8F9, 0xFF86EFAC, 0xFFFDBA74, 0xFF5E8590, 0xFF22D3EE, 0xFFFDE68A, 0xFFCDE5EA)
+            ).whiteOnRedButtons(),
+            seeded("ember_peaks", L.theme.appTheme.emberPeaks, L.theme.appTheme.volcanicPeaksAGlowingHorizonAnd, true,
+                0xFF140C0A, 0xFF140C0A, 0xFF1E1412, 0xFF2A1C18, 0xFFF6EAE4, 0xFFB59E94,
+                0xFFFB923C, 0xFFF43F5E, 0xFFFBBF24, 0xFF4ADE80, 0xFFFBBF24, 0xFFF87171, 0xFF7DD3FC,
+                0xFF0E0807, listOf(0xFFF43F5E, 0xFFFBBF24, 0xFFBEF264, 0xFFFB923C, 0xFF8A766E, 0xFFFDBA74, 0xFFFDE68A, 0xFFEADBD4)
+            ).whiteOnRedButtons(),
+            seeded("winter_night", L.theme.appTheme.winterNight, L.theme.appTheme.snowFallingOverPinesAndA, true,
+                0xFF0B1220, 0xFF0B1220, 0xFF131C2E, 0xFF1B263B, 0xFFEEF3FA, 0xFF9DAAC0,
+                0xFF93C5FD, 0xFFC7D2FE, 0xFFE0F2FE, 0xFF6EE7B7, 0xFFFDE68A, 0xFFFB7185, 0xFF7DD3FC,
+                0xFF080E1A, listOf(0xFFC7D2FE, 0xFF7DD3FC, 0xFF6EE7B7, 0xFFFDE68A, 0xFF6C7A90, 0xFF93C5FD, 0xFFFDBA74, 0xFFDCE3EE)
+            ).whiteOnRedButtons(),
+            seeded("twilight_peaks", L.theme.appTheme.twilightPeaks, L.theme.appTheme.theLastPinkLightBehindPurple, true,
+                0xFF120F24, 0xFF120F24, 0xFF1C1834, 0xFF262145, 0xFFF2EEFF, 0xFFA8A2C8,
+                0xFFC4B5FD, 0xFFF9A8D4, 0xFFFDBA74, 0xFF6EE7B7, 0xFFFCD34D, 0xFFFB7185, 0xFF93C5FD,
+                0xFF0C0A1A, listOf(0xFFF9A8D4, 0xFF93C5FD, 0xFF6EE7B7, 0xFFFDBA74, 0xFF7B7599, 0xFFC4B5FD, 0xFFFCD34D, 0xFFDDD8F0)
+            ).whiteOnRedButtons(),
             midnightAurora(),
             seeded("graphite", L.theme.appTheme.graphite, L.theme.appTheme.warmCharcoalWithAGlowingAmber, true,
                 0xFF121212, 0xFF121212, 0xFF1B1B1C, 0xFF262628, 0xFFEDEBE8, 0xFFA29E98,
@@ -539,6 +644,9 @@ object BuiltInThemes {
                 0xFF00212B, listOf(0xFF859900, 0xFFB58900, 0xFF2AA198, 0xFFD33682, 0xFF6C8288, 0xFF268BD2, 0xFFCB4B16, 0xFF93A1A1))
         )
     }
+
+    /** Red buttons (Exit, Delete) with white text on a deep red, whatever the theme's brighter red works out to. */
+    private fun AppTheme.whiteOnRedButtons() = copy(colors = colors + mapOf("error" to 0xFFDA373C, "on_error" to 0xFFFFFFFF))
 
     fun default(dark: Boolean): AppTheme = all.first { it.id == if (dark) DARK_DEFAULT else LIGHT_DEFAULT }
 

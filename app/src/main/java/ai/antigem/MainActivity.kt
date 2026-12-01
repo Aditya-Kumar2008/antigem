@@ -1128,6 +1128,14 @@ class MainActivity : ComponentActivity() {
                                         onDone = { ai.antigem.i18n.LanguageUpdateCheck.clear() }
                                     )
                                 }
+
+                                // Themes with a wallpaper are new: told once, the last of the start-up notices, only when no other
+                                // dialog is open (it waits a moment, then shows the wallpaper themes of the side on screen)
+                                ai.antigem.ui.settings.WallpaperThemesIntro(
+                                    free = appUpdateCheckDone && pendingUpdateInfo == null && !showBetaOffNotice &&
+                                        languageUpdateOffer == null && !showNetworkInspectorDialog && !showSwitcherToolsInstall &&
+                                        incomingFiles == null
+                                )
                             }
                         }
                     }

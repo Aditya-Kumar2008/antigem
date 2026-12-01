@@ -1,5 +1,6 @@
 package ai.antigem.ui.chat
 
+import ai.antigem.theme.themeWallpaper
 import ai.antigem.ui.components.ChatToast
 import ai.antigem.ui.components.ChatToastType
 import ai.antigem.ui.components.AppToastHelper
@@ -1764,7 +1765,8 @@ fun ChatScreen(
         androidx.compose.ui.platform.LocalUriHandler provides safeUriHandler,
         ai.antigem.ui.components.LocalSnackbarHostState provides snackbarHostState
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        // the theme's wallpaper behind the whole chat screen (TEST: only a few themes have one, see ThemeExtras)
+        Box(modifier = Modifier.fillMaxSize().themeWallpaper()) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 // while the artifacts panel or fullscreen floating terminal is open over it, keep TalkBack & D-pad focus out of the chat behind it
@@ -2415,11 +2417,12 @@ fun ChatScreen(
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        // see-through over the theme's wallpaper (TEST, see ThemeExtras)
+                        containerColor = ai.antigem.theme.chatPartBackground()
                     )
                 )
             },
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = ai.antigem.theme.chatPartBackground(),
             contentWindowInsets = WindowInsets.statusBars
         ) { paddingValues ->
             // Synchronized container that moves seamlessly with the IME keyboard

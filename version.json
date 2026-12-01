@@ -92,6 +92,9 @@
     "version_code": 153,
     "version_name": "2.0.6-beta.4",
     "changelog": [
+      "Added themes with a wallpaper, drawn behind the chat, the sidebar and the terminal: 11 dark worlds (Starry Night, Nebula, Moonlit Lake, Ocean Dusk, Firefly Forest, Dune Night, Neon Skyline, Deep Sea, Ember Peaks, Winter Night, Twilight Peaks) and 7 light ones (Mountain Mist, Sunny Sky, Green Meadow, Seaside, Desert Dawn, Lavender Fields, Autumn Leaves). They have a picture badge in Settings → Themes",
+      "Use your own picture as the chat wallpaper: Settings → Themes → Chat wallpaper. It is always faded enough for the text to stay readable, and softened by default; a Fade slider and a Soften switch adjust it",
+      "AI agents can make themes with a wallpaper through the Theme MCP: one of the drawn ones, or their own picture (a file on the phone, a link or an inline image)",
       "Added Prompts at the end of the chips above the chat's input box: tap it for a list of your prompts in this chat and jump to any of them, or long-press it for previous / next arrows",
       "Tool cards in chats now show what the agent really did (Claude Code, OpenCode, Antigravity): the real tool name and exit code, pictures the tool made or read, colored diffs with line numbers, files it created, and file reads with their line numbers",
       "File cards show the file's full path and an Open file button, long commands fold on their card, and one eye button switches a code block between code and preview",
