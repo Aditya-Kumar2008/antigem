@@ -4,6 +4,7 @@ import ai.antigem.domain.model.MessageRole
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -78,5 +79,12 @@ class ClaudeP3Test {
         assertEquals("Allowed by your permission mode", p("""{"decision":"accept","source":"config","reasonType":"mode"}"""))
         assertEquals("Allowed by your settings", p("""{"decision":"accept","source":"config","reasonType":"other"}"""))
         assertEquals("You allowed it (once)", p("""{"decision":"accept","grantScope":"once","reasonCode":"workingDir","source":"user_temporary"}"""))
+        // only the answers that are not the everyday one get a line on the card
+        fun routine(json: String) = ClaudeTranscript.isRoutinePermission(Json.parseToJsonElement(json).jsonObject)
+        assertTrue(routine("""{"decision":"accept","source":"config","reasonType":"mode"}"""))
+        assertTrue(routine("""{"decision":"accept","source":"config","reasonType":"other"}"""))
+        assertFalse(routine("""{"decision":"accept","source":"config","reasonType":"classifier"}"""))
+        assertFalse(routine("""{"decision":"accept","grantScope":"once","source":"user_temporary"}"""))
+        assertFalse(routine("""{"decision":"reject","source":"config","reasonCode":"unknown"}"""))
     }
 }

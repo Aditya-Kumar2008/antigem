@@ -701,7 +701,8 @@ class ClaudeTranscript {
             ((structured as? JsonObject)?.get("agentId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
                 ?.let { tool.linkedConversationId = "agent-$it" }
         }
-        permission?.let { tool.permission = permissionText(it) }
+        // a call your mode or settings simply allowed says nothing new on every card: only the other answers show
+        permission?.takeUnless { isRoutinePermission(it) }?.let { tool.permission = permissionText(it) }
         tool.output = toolOutput(tool, text, structured)
         if (tool.name == "Read" && !isError && tool.images.isEmpty()) readLines(tool, structured as? JsonObject)
         // the output is made: keep only the small fields the card still shows (a Write's whole file, an Edit's old and
@@ -1060,6 +1061,16 @@ class ClaudeTranscript {
         }
 
         /** A tool result's text; a picture in it is an "[image]" line unless [imagePlaceholder] is false (shown on the card). */
+        /** True for a call that was allowed by the permission mode or the settings: no prompt, no auto-mode check, no hook. */
+        fun isRoutinePermission(d: JsonObject): Boolean {
+            fun f(k: String) = (d[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            if (f("decision") != "accept" && f("decision") != "allow") return false
+            val source = f("source").orEmpty()
+            val reason = f("reasonType") ?: f("reasonCode")?.takeIf { it != "unknown" }
+            if (source.startsWith("user") || source == "hook" || reason == "hook" || reason == "classifier") return false
+            return reason == "mode" || source == "config" || source.isBlank()
+        }
+
         /**
          * A tool's permissionDecision as words: "Allowed by your settings (permission mode)", "Allowed by the auto-mode
          * check", "You allowed it (once)", "Denied by your settings".
