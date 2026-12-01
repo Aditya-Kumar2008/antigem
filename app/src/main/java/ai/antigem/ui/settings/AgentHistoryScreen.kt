@@ -119,8 +119,8 @@ fun AgentHistoryScreen() {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val count = when {
                 chats.isEmpty() -> ""
-                q.isEmpty() -> L.settings.agentHistory.chatscountSavedChatValue(chats.size, if (chats.size == 1) "" else "s")
-                else -> L.settings.agentHistory.showncountOfChatscountSavedChatValue(shown.size, chats.size, if (chats.size == 1) "" else "s")
+                q.isEmpty() -> L.settings.agentHistory.savedChats(chats.size)
+                else -> L.settings.agentHistory.shownOfSavedChats(chats.size, shown.size)
             }
             Text(count, fontSize = 12.sp, color = muted, modifier = Modifier.weight(1f))
             if (loading) CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = L.common.loading }, strokeWidth = 2.dp)

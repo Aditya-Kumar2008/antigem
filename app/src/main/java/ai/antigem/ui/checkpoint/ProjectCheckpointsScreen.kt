@@ -196,7 +196,7 @@ fun ProjectCheckpointsScreen() {
             cleanFor = null
             scope.launch {
                 ProjectCheckpoints.delete(p.path, olderThanDays = days).fold(
-                    { r -> AppToastHelper.showToast(L.checkpoint.projectCheckpoints.deletedDeletedCheckpointValueFormatbytes(r.deleted, if (r.deleted == 1) "" else "s", formatBytes((r.sizeBefore - r.sizeAfter).coerceAtLeast(0))), ChatToastType.SUCCESS) },
+                    { r -> AppToastHelper.showToast(L.checkpoint.projectCheckpoints.deletedCheckpointsFreed(r.deleted, formatBytes((r.sizeBefore - r.sizeAfter).coerceAtLeast(0))), ChatToastType.SUCCESS) },
                     ::toastError
                 )
             }

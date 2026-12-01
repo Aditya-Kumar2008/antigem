@@ -1217,7 +1217,15 @@ class BrowserSessionManager private constructor() {
                     tab.cancelLoadingWatchdog(mainHandler)
                     tab.lastError = err
                     tab.isLoading = false
-                    return super.onRenderProcessGone(view, detail)
+                    // every WebView of the app shares one renderer: one that leaves its death unhandled (returns false)
+                    // makes Chromium kill the whole app, also when another view's page (a chat block) was what died.
+                    // This view can't be used again: it leaves its tab, which builds a new one when it is shown again
+                    // (ensureWebViewAttached)
+                    if (view != null) {
+                        if (tab.webView === view) tab.webView = null
+                        ai.antigem.ui.components.ChatWebViewCache.destroyView(view, rendererAlive = false)
+                    }
+                    return true
                 }
 
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {

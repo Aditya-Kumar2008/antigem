@@ -383,7 +383,7 @@ fun ChrootManageScreen(
         val (stateText, stateColor) = when {
             s == null -> L.common.checking to AppColors.textSecondary
             s.error != null -> s.error to AppColors.danger
-            procs > 0 -> L.settings.chrootSettingsScreens.runningProcsProcessValueValue2(procs, if (procs == 1) "" else "es", (s.sinceEpochSec?.let { " · for ${formatAge(it)}" } ?: "")) to AppColors.success
+            procs > 0 -> L.settings.chrootSettingsScreens.runningProcesses(procs, (s.sinceEpochSec?.let { L.settings.chrootSettingsScreens.forAge(formatAge(it)) } ?: "")) to AppColors.success
             mounted -> L.settings.chrootSettingsScreens.mountedNothingRunning2 to AppColors.warning
             else -> L.common.stopped to AppColors.textSecondary
         }
@@ -733,8 +733,8 @@ private fun ChrootUserSection(install: ChrootInstall, cardBg: Color, cardBorder:
 private fun formatAge(sinceEpochSec: Long): String {
     val secs = (System.currentTimeMillis() / 1000 - sinceEpochSec).coerceAtLeast(0)
     return when {
-        secs < 60 -> "${secs}s"
-        secs < 3600 -> "${secs / 60} min"
+        secs < 60 -> L.settings.chrootSettingsScreens.ageSeconds(secs)
+        secs < 3600 -> L.settings.chrootSettingsScreens.ageMinutes(secs / 60)
         secs < 86400 -> L.settings.chrootSettingsScreens.valueHValue2Min(secs / 3600, (secs % 3600) / 60)
         else -> L.settings.chrootSettingsScreens.valueDValue2H(secs / 86400, (secs % 86400) / 3600)
     }

@@ -535,7 +535,7 @@ private fun ProviderSignInSheet(backend: OpenCodeChatBackend, integ: OpenCodeAut
                         Spacer(Modifier.width(8.dp))
                         val left = a.expiresAt?.let { ((it - now) / 1000).coerceAtLeast(0) }
                         Text(
-                            L.opencode.providers.waitingForYouToFinishSigning((left?.let { " · ${it / 60}:${String.format("%02d", it % 60)} left" } ?: "")),
+                            L.opencode.providers.waitingForYouToFinishSigning((left?.let { L.opencode.providers.timeLeft("${it / 60}:${String.format("%02d", it % 60)}") } ?: "")),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
                         )
                     }

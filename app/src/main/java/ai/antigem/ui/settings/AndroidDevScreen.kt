@@ -283,7 +283,7 @@ private fun InstallStep(state: AndroidDevManager.State, cardBg: Color, cardBorde
 
         if (isInstallTask(state.task) || isInstallTask(state.logTask)) BatchProgress(state)
         if (!busy) {
-            if (plan.isNotEmpty()) Hint(L.settings.androidDev.installsPlancountPartValueValue2(plan.size, if (plan.size == 1) "" else "s", plan.joinToString(", ") { it.label }))
+            if (plan.isNotEmpty()) Hint(L.settings.androidDev.installsParts(plan.size, plan.joinToString(", ") { it.label }))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(enabled = plan.isNotEmpty(), onClick = { AndroidDevManager.installAll(plan) }) {
                     Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))

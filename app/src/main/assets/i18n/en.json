@@ -1150,7 +1150,10 @@
     "checkpoint.projectCheckpoints.youCanChangeThisAnyTime": "You can change this any time in Settings → Project checkpoints.",
     "checkpoint.projectCheckpoints.keepCheckpoints": "Keep checkpoints",
     "checkpoint.projectCheckpoints.notForThisProject": "Not for this project",
-    "checkpoint.projectCheckpoints.deletedDeletedCheckpointValueFormatbytes": "Deleted {deleted} checkpoint{value} · {formatBytes} freed",
+    "checkpoint.projectCheckpoints.deletedCheckpointsFreed": {
+      "one": "Deleted {count} checkpoint · {formatBytes} freed",
+      "other": "Deleted {count} checkpoints · {formatBytes} freed"
+    },
     "checkpoint.restore.chatAndFiles": "Chat and files",
     "checkpoint.restore.theChatGoesBackToBefore": "The chat goes back to before this message (its text returns to the input box) and the files go back too",
     "checkpoint.restore.filesOnly": "Files only",
@@ -1186,9 +1189,11 @@
     "checkpoint.restore.undoRestore": "Undo restore",
     "checkpoint.restore.valueMinAgo": "{value} min ago",
     "checkpoint.restore.valueHAgo": "{value} h ago",
-    "checkpoint.restore.otherrunningchatsOtherChatValueStill": "{otherRunningChats} other chat{value} still running in this project and may change files again after the restore.",
+    "checkpoint.restore.otherChatsStillRunning": {
+      "one": "{count} other chat is still running in this project and may change files again after the restore.",
+      "other": "{count} other chats are still running in this project and may change files again after the restore."
+    },
     "checkpoint.restore.onlyTheProjectFilesGoBack": "Only the project files go back; the chat stays as it is",
-    "checkpoint.restore.sAre": "s are",
     "checkpoint.restore.undoBringsTheFilesBackThe": "Undo brings the files back; the chat part can't be undone.",
     "checkpoint.restore.filesStayAsTheyAreNow": "Files stay as they are now ({count} would differ from this checkpoint).",
     "checkpoint.restore.filesStayAsTheyAreNow2": "Files stay as they are now.",
@@ -1247,6 +1252,8 @@
     "claude.chatControls.running": "running",
     "claude.chatControls.done": "done",
     "claude.chatControls.cacheWarmAboutValueMinLeft": "Cache warm, about {value} min left ({value2} cache). Messages sent before it expires reuse it and cost less.",
+    "claude.chatControls.oneHour": "1-hour",
+    "claude.chatControls.fiveMinute": "5-minute",
     "claude.chatControls.theWholeConversationValueIsSent": "• The whole conversation{value} is sent to the new provider again, without cache, so the next reply costs far more than usual.",
     "claude.chatControls.thisModelHasNoAutoMode": "This model has no Auto mode; chats on it start in Manual.",
     "claude.chatControls.claudeCodeIsStartingToList": "Claude Code is starting to list them; this can take a moment.",
@@ -1456,16 +1463,31 @@
     "claude.providers.applyFetch": "Apply & fetch",
     "claude.providers.reset": "Reset",
     "claude.providers.settingsJsonSetsValueProviderChats": "settings.json sets {value}. Provider chats override these, so they cannot change a provider's model or key.",
-    "claude.providers.restartedRestartedChatValue": "Restarted {restarted} chat{value}",
+    "claude.providers.restartedChats": {
+      "one": "Restarted {count} chat",
+      "other": "Restarted {count} chats"
+    },
     "claude.providers.modelAnsweredValue": "{model} answered{value}",
     "claude.providers.theServerListedEntriesEntriesBut": "The server listed {entries} entries but none could be used (no usable id{value}). Open Field mapping and pick the id field.",
     "claude.providers.sendsOneShortMessageToValue": "Sends one short message to {value} with these exact settings.",
-    "claude.providers.pagesPageValueReadPaginationValue2": "{pages} page{value} read · pagination: {value2}",
+    "claude.providers.pagesReadPagination": {
+      "one": "{count} page read · pagination: {pagination}",
+      "other": "{count} pages read · pagination: {pagination}"
+    },
     "claude.providers.detectedFromTheFirstAnswerHas": "Detected from the first answer: has_more + last_id (Anthropic), nextPageToken / next_page_token (Google), or a next URL.{value}",
+    "claude.providers.lastFetchPages": {
+      "one": " Last fetch: {count} page, {pagination}.",
+      "other": " Last fetch: {count} pages, {pagination}."
+    },
     "claude.providers.openrouterKimiDeepseekZAiTheir": "OpenRouter, Kimi, DeepSeek, Z.ai… Their models are listed in the chat's model picker under Claude's own. A chat on one of them uses its key, headers and limits; your Claude login and other chats stay as they are.",
     "claude.providers.newChatsAndChatsYouReopen": "New chats and chats you reopen use these settings right away. Chats that are already running on {name} keep the settings they started with until they restart (the conversation is kept). You can also use \"Restart chat\" in a chat's menu.",
-    "claude.providers.busyStillReplyingRestartValueWhen": "; {busy} still replying: restart {value} when done",
-    "claude.providers.whatLineMustLookLikeName": "{what}: \"{line}\" must look like NAME{separator}{value}",
+    "claude.providers.stillReplyingRestartWhenDone": {
+      "one": "; {count} still replying: restart it when done",
+      "other": "; {count} still replying: restart them when done"
+    },
+    "claude.providers.lineMustLookLike": "{what}: \"{line}\" must look like {example}",
+    "claude.providers.nameColonValue": "NAME: value",
+    "claude.providers.nameSeparatorValue": "NAME{separator}value",
     "claude.providers.orFilteredOutByOnlyFree": ", or filtered out by \"only free models\"",
     "claude.providers.theServerAnsweredValueButNo": "The server answered{value} but no models could be read. If the raw response does contain models, open Field mapping and point at them; otherwise it comes from the provider (empty account, permissions or headers).",
     "claude.providers.theModelIdTypedBelow": "the model id typed below",
@@ -2546,7 +2568,14 @@
     "components.networkInspector.errorMessage": "Error Message",
     "components.networkInspector.noRequestHeadersRecorded": "No request headers recorded.",
     "components.networkInspector.noResponseHeadersRecorded": "No response headers recorded.",
-    "components.networkInspector.logscountCallsRecordedActivestreams": "{logsCount} calls recorded · {activeStreams} active stream{value}",
+    "components.networkInspector.callsRecorded": {
+      "one": "{count} call recorded",
+      "other": "{count} calls recorded"
+    },
+    "components.networkInspector.activeStreams": {
+      "one": "{count} active stream",
+      "other": "{count} active streams"
+    },
     "components.networkInspector.all": "All",
     "components.networkInspector.connected": "Connected",
     "components.pageOverview.largeCards": "Large cards",
@@ -2573,7 +2602,10 @@
     "components.projectPickerBottom.chatWithoutAttachingToADirectory": "Chat without attaching to a directory",
     "components.projectPickerBottom.useGitRepository": "Use Git Repository...",
     "components.projectPickerBottom.browseOrOpenOtherFolder": "Browse or Open Other Folder...",
-    "components.projectPickerBottom.projectscountAvailableWorkspaceValue": "{projectsCount} available workspace{value}",
+    "components.projectPickerBottom.availableWorkspaces": {
+      "one": "{count} available workspace",
+      "other": "{count} available workspaces"
+    },
     "components.queuedMessagesCard.n1QueuedMessage": "1 queued message",
     "components.queuedMessagesCard.messagescountQueuedMessages": "{messagesCount} queued messages",
     "components.queuedMessagesCard.sendsWhenTheAgentIsDone": "Sends when the agent is done",
@@ -2802,7 +2834,10 @@
     "drawer.chatHistoryDrawer.noChatsInThisCategory": "No chats in this category.",
     "drawer.chatHistoryDrawer.newJarvisChat": "New Jarvis chat",
     "drawer.chatHistoryDrawer.anyAgentAndModelGiveIt": "Any agent and model. Give it a big job: it plans, runs teams of agents and keeps going",
-    "drawer.chatHistoryDrawer.filteredcountChatValueFound": "{filteredCount} chat{value} found",
+    "drawer.chatHistoryDrawer.chatsFound": {
+      "one": "{count} chat found",
+      "other": "{count} chats found"
+    },
     "drawer.chatHistoryDrawer.areYouSureYouWantTo": "Are you sure you want to delete \"{value}\"? This will permanently remove all messages and trajectory data.",
     "drawer.chatHistoryDrawer.noValueChatsFoundMatchingSearchquery": "No {value}chats found matching \"{searchQuery}\"",
     "drawer.chatHistoryDrawer.noChatsMatchQueryTryDifferent": "No chats match \"{query}\". Try different keywords or reset filters.",
@@ -3478,7 +3513,10 @@
     "ide.gitSourceControlView.commitFailed": "Commit failed",
     "ide.gitSourceControlView.notPushed": "Not pushed",
     "ide.gitSourceControlView.noChangedFilesInThisCommit": "No changed files in this commit",
-    "ide.gitSourceControlView.pushUnpushedcountUnpushedCommitValueOn": "Push {unpushedCount} unpushed commit{value} on branch '{value2}' to the remote repository?",
+    "ide.gitSourceControlView.pushUnpushedCommitsOnBranch": {
+      "one": "Push {count} unpushed commit on branch '{branch}' to the remote repository?",
+      "other": "Push {count} unpushed commits on branch '{branch}' to the remote repository?"
+    },
     "ide.gitSourceControlView.pushCommittedChangesOnBranchValue": "Push committed changes on branch '{value}' to the remote repository?",
     "ide.imageAssetViewer.failedToLoadImage": "Failed to load image",
     "ide.imageAssetViewer.couldNotPreviewImageAsset": "Could not preview image asset",
@@ -3661,8 +3699,14 @@
     "jarvis.commandCenter.buildADarkModeToggleIn": "Build a dark-mode toggle in the settings screen of my active project, have a reviewer team check it and run the tests. Don't stop until it works.",
     "jarvis.commandCenter.createTwoTeamsBuildersClaudeTo": "Create two teams: builders (Claude) to implement and reviewers (Antigravity) to review and test. Then fix all failing tests in this project.",
     "jarvis.commandCenter.investigateWhyTheAppIsSlow": "Investigate why the app is slow to start, try the three most promising fixes in parallel and tell me which one wins.",
-    "jarvis.commandCenter.activecountTaskValueWorkingNewsComes": "{activeCount} task{value} working · news comes in by itself",
-    "jarvis.commandCenter.minecountFinishedTaskValue": "{mineCount} finished task{value}",
+    "jarvis.commandCenter.tasksWorking": {
+      "one": "{count} task working · news comes in by itself",
+      "other": "{count} tasks working · news comes in by itself"
+    },
+    "jarvis.commandCenter.finishedTasks": {
+      "one": "{count} finished task",
+      "other": "{count} finished tasks"
+    },
     "jarvis.commandCenter.noMissionYetAskForSomething": "No mission yet. Ask for something big (\"build the settings screen, test it and don't stop until it works\"): Jarvis writes the plan here and works through it.",
     "jarvis.commandCenter.stepInProgress": "In progress",
     "jarvis.commandCenter.stepBlocked": "Blocked",
@@ -4096,7 +4140,10 @@
     "jarvis.settings.voiceValue": "Voice: {value}",
     "jarvis.settings.readingFilesAndSearchingIsApproved": "Reading files and searching is approved; anything else is read out and needs a yes.",
     "jarvis.settings.policyJarvisOwnToolsNeverNeed": "{policy} Jarvis' own tools never need approval. The chat on screen is only handled while hands-free mode is on (tasks always are).",
-    "jarvis.settings.currentChatCountMessageValue": "Current chat: {count} message{value}",
+    "jarvis.settings.currentChatMessages": {
+      "one": "Current chat: {count} message",
+      "other": "Current chat: {count} messages"
+    },
     "jarvis.settings.aHandsFreeAssistantForThe": "A hands-free assistant for the whole app: talk to open projects and files, run and watch tasks, answer approvals, change settings, ask for help or your usage. Off by default; nothing listens until you turn it on.",
     "jarvis.settings.theJarvisChatsYouOpenedYourself": "The Jarvis chats you opened yourself (New Jarvis chat) also show in All and the agent tabs; the voice chats Jarvis opens by itself stay under Jarvis.",
     "jarvis.settings.jarvisTalksToANormalHidden": "Jarvis talks to a normal hidden chat of this agent (find it under Jarvis in the chat list). A fast model feels best for voice; big jobs run as tasks in their own chats.",
@@ -4483,7 +4530,10 @@
     "miniapps.miniAppUi.letNameUseWhat": "Let {name} use {what}?",
     "miniapps.miniAppUi.throughServerAnAppCanRun": "Through {server} an app can run commands, tap and type on your phone, or read and act in the browser, depending on the tool. A mistake or a bad app can delete things, send messages or leak what's on screen. Only continue if you trust this app completely. By default AntiGem still asks you before each call (App info → Ask before each call).",
     "miniapps.miniAppUi.valueDataAntigemMiniAppsId": "{value}\nData: ~/.antigem/mini-apps/{id}",
-    "miniapps.miniAppUi.reminderscountReminderValueScheduledNext": "{remindersCount} reminder{value} scheduled · next {value2}",
+    "miniapps.miniAppUi.remindersScheduledNext": {
+      "one": "{count} reminder scheduled · next {time}",
+      "other": "{count} reminders scheduled · next {time}"
+    },
     "miniapps.miniAppUi.inOptlongMs": " in {optLong} ms",
     "miniapps.miniAppUi.valueIsRequiredWithoutItName": "\"{value}\" is required: without it {name} won't open. Turn it off anyway?",
     "miniapps.miniAppUi.remindersMayComeLateAntigemHas": "Reminders may come late: AntiGem has no \"Alarms & reminders\" access.",
@@ -4715,6 +4765,7 @@
     "opencode.providers.pasteTheProvidersApiKeyValue": "Paste the provider's API key{value}",
     "opencode.providers.allValueProviders": "All {value} providers",
     "opencode.providers.waitingForYouToFinishSigning": "Waiting for you to finish signing in{value}",
+    "opencode.providers.timeLeft": " · {time} left",
     "opencode.providers.signInWithASubscriptionChatgpt": "Sign in with a subscription (ChatGPT, GitHub Copilot, SuperGrok, Claude…) or an API key. Their models then show in the model picker; {modelsCount} are available now.",
     "opencode.settings.opencodeCli": "OpenCode CLI",
     "opencode.settings.installUpdateAndRestartOpencode": "Install, update and restart OpenCode",
@@ -5196,8 +5247,14 @@
     "settings.agentHistory.removeThisSavedChat": "Remove this saved chat?",
     "settings.agentHistory.theAgentsCanNoLongerLook": "The agents can no longer look it up, and this chat is not saved again. The chat itself stays.",
     "settings.agentHistory.couldNotRemoveTheChat": "Could not remove the chat.",
-    "settings.agentHistory.chatscountSavedChatValue": "{chatsCount} saved chat{value}",
-    "settings.agentHistory.showncountOfChatscountSavedChatValue": "{shownCount} of {chatsCount} saved chat{value}",
+    "settings.agentHistory.savedChats": {
+      "one": "{count} saved chat",
+      "other": "{count} saved chats"
+    },
+    "settings.agentHistory.shownOfSavedChats": {
+      "one": "{shownCount} of {count} saved chat",
+      "other": "{shownCount} of {count} saved chats"
+    },
     "settings.agentHistory.noSavedChatMatchesQ": "No saved chat matches \"{q}\".",
     "settings.agentHistory.theyAreNotSavedAgainNew": "They are not saved again; new chats are. The chats themselves stay.",
     "settings.agentMemory.agentMemoryHistory": "Agent memory & history",
@@ -5284,8 +5341,16 @@
     "settings.agentSkills.installAPluginFromGithub": "Install a plugin from GitHub",
     "settings.agentSkills.downloadingAndInstalling": "Downloading and installing…",
     "settings.agentSkills.noSkillsFoundInRepoValue": "No skills found in {repo}{value} (no folder with a SKILL.md).",
-    "settings.agentSkills.skillscountSkillValueInRepo": "{skillsCount} skill{value} in {repo}",
-    "settings.agentSkills.addedInstalledcountSkillValue": "Added {installedCount} skill{value}",
+    "settings.agentSkills.skillsInRepo": {
+      "one": "{count} skill in {repo}",
+      "other": "{count} skills in {repo}"
+    },
+    "settings.agentSkills.addedSkills": {
+      "one": "Added {count} skill",
+      "other": "Added {count} skills"
+    },
+    "settings.agentSkills.countReplaced": " ({count} replaced)",
+    "settings.agentSkills.startANewChatToUseThem": ". Start a new chat to use them.",
     "settings.agentSkills.yourSkillsValue": "Your skills{value}",
     "settings.agentSkills.aGithubRepositoryOwnerRepoOr": "A GitHub repository (owner/repo), or a link to a folder in one. Every folder with a SKILL.md in it is a skill; you pick which ones to add.",
     "settings.agentSkills.removeName": "Remove {name}?",
@@ -5389,7 +5454,10 @@
     "settings.androidDev.cleanGradleCache": "Clean Gradle cache",
     "settings.androidDev.removeFlutter2": "Remove Flutter",
     "settings.androidDev.removeAll": "Remove all",
-    "settings.androidDev.installsPlancountPartValueValue2": "Installs {planCount} part{value}: {value2}.",
+    "settings.androidDev.installsParts": {
+      "one": "Installs {count} part: {parts}.",
+      "other": "Installs {count} parts: {parts}."
+    },
     "settings.androidDev.alsoInstallsValue": "Also installs: {value}",
     "settings.androidDev.createsAHelloWorldAppIn": "Creates a hello-world app in ~/{pROJECTS_DIR} and builds its debug APK. The first build of each kind downloads Gradle and libraries (several hundred MB) and takes 5–15 minutes; later builds are much faster.",
     "settings.androidDev.keepAntigemOpenTheScreenStays": "Keep AntiGem open: the screen stays on while this runs. Stopping half way is safe; install the part again to finish it.",
@@ -5567,7 +5635,13 @@
     "settings.chrootSettingsScreens.thisPhoneRunsTheUbuntuChroot": "This phone runs the Ubuntu chroot right now. {title} still uses the tools of AntiGem's built-in environment, so it is off here for now.",
     "settings.chrootSettingsScreens.whereAgentsRun": "Where agents run",
     "settings.chrootSettingsScreens.everythingInPathIsDeletedThe": "Everything in {path} is deleted: the user's home, installed packages, agent logins and chats made in it{value}.",
-    "settings.chrootSettingsScreens.runningProcsProcessValueValue2": "Running · {procs} process{value}{value2}",
+    "settings.chrootSettingsScreens.runningProcesses": {
+      "one": "Running · {count} process{since}",
+      "other": "Running · {count} processes{since}"
+    },
+    "settings.chrootSettingsScreens.forAge": " · for {age}",
+    "settings.chrootSettingsScreens.ageSeconds": "{seconds}s",
+    "settings.chrootSettingsScreens.ageMinutes": "{minutes} min",
     "settings.chrootSettingsScreens.whatIsMountedInsideItRight": "What is mounted inside it right now{value}",
     "settings.chrootSettingsScreens.notPackageNamesValue": "Not package names: {value}",
     "settings.chrootSettingsScreens.leavesOutTheHomeFoldersLogins": "Leaves out the home folders, logins and history, AntiGem's files, logs and the apt lists. Pick a folder: {prebuiltAsset} and its .sha256 are written there, ready for the GitHub release {pREBUILT_TAG} that the \"AntiGem Ubuntu (prebuilt)\" source downloads. Slow (xz): several minutes.",
@@ -6162,7 +6236,10 @@
     "settings.dialog.releaseChangelogs": "Release Changelogs",
     "settings.dialog.viewTagNotesApkDownloads": "View tag notes & APK downloads",
     "settings.dialog.headersValue": "Headers: {value}",
-    "settings.dialog.toolscountDiscoveredToolValue": "{toolsCount} Discovered Tool{value}",
+    "settings.dialog.discoveredTools": {
+      "one": "{count} Discovered Tool",
+      "other": "{count} Discovered Tools"
+    },
     "settings.dialog.remoteServerModeIsOnThe": "Remote server mode is on: the terminal and shell runs use the SSH login from Settings > Servers{value}. Nothing to set here.",
     "settings.dialog.couldNotRetrieveDaemonPermissionsAnd": "Could not retrieve daemon permissions and security state:\n{value}\n\nMake sure AGY is running (e.g. agy --hub) and check your Server settings.",
     "settings.dialog.runsOfThinkingAndToolCalls": "Runs of thinking and tool calls in a row fold into one pill that shows the progress; tap it to see the steps. Off: every step is its own tile.",
@@ -6847,7 +6924,10 @@
     "settings.rea.removesReaTheJadxAndApktool": "Removes REA, the JADX and apktool jars, hermes-dec and the rea-mcp launcher. {value} REA servers in your agents stop working until you install it again.",
     "settings.rea.alsoInstallsValue": "Also installs: {value}",
     "settings.rea.directlyEveryAllowedToolIsA": "Directly: every allowed tool is a normal MCP tool, so there is no lookup step, but each is sent with every request: {value}{value2}",
-    "settings.rea.connectionsReaConnectionValueOpen": "{connections} REA connection{value} open · {requests} requests{value2}",
+    "settings.rea.reaConnectionsOpen": {
+      "one": "{count} REA connection open · {requests} requests{last}",
+      "other": "{count} REA connections open · {requests} requests{last}"
+    },
     "settings.rea.costPerRequest": "{cost} per request",
     "settings.rea.reaHasOver200ToolsTool": "REA has over 200 tools. Tool groups decide which tools each REA server lets the agent use; on a server that shows its tools directly, every tool also costs context on each request. Start with the built-in groups and change them any time: add or remove tools, or create your own.",
     "settings.rea.keepAntigemOpenTheScreenStays": "Keep AntiGem open: the screen stays on while this runs. Stopping half way is safe; install the part again to finish it.",
@@ -7214,6 +7294,14 @@
     "settings.webViewExtensions.customAntigemPluginMcp": "Custom AntiGem Plugin MCP",
     "settings.webViewExtensions.enableOrInstallAPluginIn": "Enable or install a plugin in Settings → Custom AntiGem Plugins first.",
     "settings.webViewExtensions.nameLabelToolcountMcpToolsValue": "{name} · {label} · {toolCount} MCP tools{value}",
+    "settings.webViewExtensions.skillsCount": {
+      "one": " · {count} skill",
+      "other": " · {count} skills"
+    },
+    "settings.webViewExtensions.nameTools": {
+      "one": "{name} · {count} tool",
+      "other": "{name} · {count} tools"
+    },
     "settings.webViewExtensions.fromRepoValue": "From {repo}{value}",
     "settings.webViewExtensions.addAnEnabledPluginToYour": "Add an enabled plugin to your model in MCP settings → Custom AntiGem Plugin MCP; its skills come with it as get_skills / get_skill tools. In chat, type /plu: to point the model at a plugin or one of its skills. Updating or reloading restarts that plugin's worker; its MCP connection and stored data are kept.",
     "settings.x11Desktop.installTheLinuxEnvironmentFirst": "Install the Linux environment first",
@@ -7718,6 +7806,7 @@
     "local.chatUi.aChangeHereStartsTheModels": "A change here starts the model's conversation over on the next message (it re-reads the chat once).",
     "local.chatUi.resetAllToTheModelsDefaults": "Reset all to the model's defaults",
     "local.chatUi.readsTextAndImagesValue": "Reads text and images{value}",
+    "local.chatUi.audioNotInTheAppYet": " (audio: not in the app yet)",
     "local.chatUi.textOnly": "Text only",
     "local.chatUi.inMemory": "in memory",
     "local.chatUi.loadingBusyIntoMemory": "Loading {busy} into memory…",

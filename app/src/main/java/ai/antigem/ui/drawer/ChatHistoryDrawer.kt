@@ -853,7 +853,7 @@ fun ChatHistoryDrawer(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = L.drawer.chatHistoryDrawer.filteredcountChatValueFound(filtered.size, if (filtered.size != 1) "s" else ""),
+                        text = L.drawer.chatHistoryDrawer.chatsFound(filtered.size),
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                     )

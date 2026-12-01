@@ -148,7 +148,7 @@ fun CheckpointRestoreSheet(
                     } else if (otherRunningChats > 0) {
                         Spacer(Modifier.height(10.dp))
                         Notice(Icons.Outlined.WarningAmber, AppColors.warning,
-                            L.checkpoint.restore.otherrunningchatsOtherChatValueStill(otherRunningChats, if (otherRunningChats == 1) " is" else L.checkpoint.restore.sAre))
+                            L.checkpoint.restore.otherChatsStillRunning(otherRunningChats))
                     }
                     if (onRestoreChat != null) {
                         Spacer(Modifier.height(16.dp))

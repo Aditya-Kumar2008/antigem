@@ -110,6 +110,12 @@ private class PreviewWebViewClient(private val onLink: (String) -> Unit) : andro
         if (request.isForMainFrame) { onLink(request.url.toString()); return true }
         return false
     }
+
+    // all of the app's WebViews share one renderer: a death left unhandled makes Chromium kill the whole app
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        ChatWebViewCache.onRendererGone(view)
+        return true
+    }
 }
 
 /** Asks before a preview's link opens outside AntiGem, with the full URL shown. */

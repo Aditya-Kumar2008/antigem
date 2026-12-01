@@ -385,7 +385,7 @@ fun LocalChatSettingsPanel(prefs: LocalAgentPreferences, model: LocalLlmModel?, 
 
 /** What a model reads, in a few words ("Text, images"); audio is not used by the app yet. */
 fun localModelInputs(m: LocalLlmModel): String =
-    if (m.images) L.local.chatUi.readsTextAndImagesValue((if (m.audio) " (audio: not in the app yet)" else "")) else L.local.chatUi.textOnly
+    if (m.images) L.local.chatUi.readsTextAndImagesValue((if (m.audio) L.local.chatUi.audioNotInTheAppYet else "")) else L.local.chatUi.textOnly
 
 /** The model picker of a Local chat: the downloaded models, what each reads, the one in memory (unload), more models. */
 @Composable

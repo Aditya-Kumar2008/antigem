@@ -318,4 +318,11 @@ private class SandboxClient(private val conversationId: String, private val onLo
         200 -> "OK"; 201 -> L.cloud.preview.created; 204 -> L.cloud.preview.noContent; 304 -> L.cloud.preview.notModified; 400 -> L.cloud.preview.badRequest; 401 -> L.cloud.preview.unauthorized
         403 -> L.cloud.preview.forbidden; 404 -> L.cloud.preview.notFound; 500 -> L.cloud.preview.internalServerError; 502 -> L.cloud.preview.badGateway; else -> L.cloud.preview.status
     }
+
+    // all of the app's WebViews share one renderer: a death left unhandled makes Chromium kill the whole app. The view
+    // is dropped (opening the preview again builds a new one)
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        ai.antigem.ui.components.ChatWebViewCache.onRendererGone(view)
+        return true
+    }
 }

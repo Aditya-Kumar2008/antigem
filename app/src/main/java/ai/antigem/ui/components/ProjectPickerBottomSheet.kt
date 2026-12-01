@@ -130,7 +130,7 @@ fun ProjectPickerDialog(
                                 modifier = Modifier.semantics { heading() }
                             )
                             Text(
-                                text = L.components.projectPickerBottom.projectscountAvailableWorkspaceValue(projects.size, if (projects.size == 1) "" else "s"),
+                                text = L.components.projectPickerBottom.availableWorkspaces(projects.size),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )

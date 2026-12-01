@@ -670,7 +670,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     val carry by P.carryOver.state.collectAsState()
                     JSwitch(L.jarvis.settings.carryTheConversationOver, L.jarvis.settings.aNewChatStartsWithThe, carry) { P.carryOver.set(it) }
                     val count by P.currentChatMessages.state.collectAsState()
-                    Text(L.jarvis.settings.currentChatCountMessageValue(count, if (count == 1) "" else "s"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    Text(L.jarvis.settings.currentChatMessages(count), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     OutlinedButton(onClick = { JarvisController.newSession(carry = carry); Toast.makeText(context, L.jarvis.settings.theNextMessageStartsANew, Toast.LENGTH_SHORT).show() }) {
                         Text(L.jarvis.settings.startAFreshChatNow)
                     }

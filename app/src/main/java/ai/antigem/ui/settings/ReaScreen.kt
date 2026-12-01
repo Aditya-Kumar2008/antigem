@@ -520,7 +520,7 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
         if (bridge.running) {
             CopyLine(bridge.endpoint, mono = true)
             Mono(
-                L.settings.rea.connectionsReaConnectionValueOpen(bridge.connections, if (bridge.connections == 1) "" else "s", bridge.requests, (bridge.lastActivity?.let { L.settings.rea.lastValue(it) } ?: ""))
+                L.settings.rea.reaConnectionsOpen(bridge.connections, bridge.requests, (bridge.lastActivity?.let { L.settings.rea.lastValue(it) } ?: ""))
             )
         }
         Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

@@ -106,7 +106,7 @@ fun JarvisCommandStrip(chatId: String, onOpenChat: (String) -> Unit, toolsMissin
     val subtitle = when {
         status != null -> status
         active.any { it.state.needsUser } -> L.jarvis.commandCenter.aTaskNeedsADecision
-        active.isNotEmpty() -> L.jarvis.commandCenter.activecountTaskValueWorkingNewsComes(active.size, if (active.size == 1) "" else "s")
+        active.isNotEmpty() -> L.jarvis.commandCenter.tasksWorking(active.size)
         mission.status == "done" -> L.jarvis.commandCenter.missionComplete
         mission.status == "paused" -> L.jarvis.commandCenter.missionPaused
         mission.isEmpty -> L.jarvis.commandCenter.giveMeABigJobI
@@ -166,7 +166,7 @@ fun JarvisCommandStrip(chatId: String, onOpenChat: (String) -> Unit, toolsMissin
             }
             active.forEach { t -> TaskPill(t) { onOpenChat(t.id) } }
             if (active.isEmpty() && mine.isNotEmpty()) {
-                Text(L.jarvis.commandCenter.minecountFinishedTaskValue(mine.size, if (mine.size == 1) "" else "s"), fontSize = 11.sp, color = onSurface.copy(alpha = 0.5f))
+                Text(L.jarvis.commandCenter.finishedTasks(mine.size), fontSize = 11.sp, color = onSurface.copy(alpha = 0.5f))
             }
         }
         if (toolsMissing) {

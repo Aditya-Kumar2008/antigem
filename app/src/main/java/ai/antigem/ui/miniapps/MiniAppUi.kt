@@ -549,7 +549,7 @@ private fun BackgroundSection(app: MiniApp, tick: Int, refresh: () -> Unit) {
     Text(L.miniapps.miniAppUi.background, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 20.dp, bottom = 4.dp))
     if (reminders.length() > 0) {
         val next = reminders.optJSONObject(0)?.optLong("at") ?: 0L
-        Text(L.miniapps.miniAppUi.reminderscountReminderValueScheduledNext(reminders.length(), if (reminders.length() == 1) "" else "s", time.format(Date(next))), style = MaterialTheme.typography.bodyMedium)
+        Text(L.miniapps.miniAppUi.remindersScheduledNext(reminders.length(), time.format(Date(next))), style = MaterialTheme.typography.bodyMedium)
     }
     for (i in 0 until tasks.length()) {
         val t = tasks.getJSONObject(i)

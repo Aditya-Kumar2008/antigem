@@ -205,7 +205,7 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
             } else {
                 val count = picked.values.count { it }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(L.settings.agentSkills.skillscountSkillValueInRepo(res.skills.size, if (res.skills.size == 1) "" else "s", res.repo), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text(L.settings.agentSkills.skillsInRepo(res.skills.size, res.repo), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     if (res.skills.size > 1) TextButton(onClick = {
                         val all = count < res.skills.size
                         res.skills.forEach { picked[it.path] = all }
@@ -243,9 +243,9 @@ fun AgentSkillsPanel(agent: AgentKind, accent: Color, onChanged: () -> Unit = {}
                                     .onSuccess { r ->
                                         val updated = r.replaced.size
                                         toast(buildString {
-                                            append(L.settings.agentSkills.addedInstalledcountSkillValue(r.installed.size, if (r.installed.size == 1) "" else "s"))
-                                            if (updated > 0) append(" ($updated replaced)")
-                                            append(". Start a new chat to use them.")
+                                            append(L.settings.agentSkills.addedSkills(r.installed.size))
+                                            if (updated > 0) append(L.settings.agentSkills.countReplaced(updated))
+                                            append(L.settings.agentSkills.startANewChatToUseThem)
                                         })
                                         found = null
                                         source = ""

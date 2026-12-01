@@ -1348,7 +1348,7 @@ fun GitSourceControlView(
             text = {
                 Column {
                     if (unpushedCount > 0) {
-                        Text(L.ide.gitSourceControlView.pushUnpushedcountUnpushedCommitValueOn(unpushedCount, if (unpushedCount > 1) "s" else "", status?.branch ?: "HEAD"))
+                        Text(L.ide.gitSourceControlView.pushUnpushedCommitsOnBranch(unpushedCount, status?.branch ?: "HEAD"))
                     } else {
                         Text(L.ide.gitSourceControlView.pushCommittedChangesOnBranchValue(status?.branch ?: "HEAD"))
                     }

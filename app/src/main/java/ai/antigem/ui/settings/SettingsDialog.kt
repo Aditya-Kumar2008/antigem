@@ -3538,7 +3538,7 @@ private fun McpSubScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Icon(imageVector = Icons.Default.Build, contentDescription = null, tint = ClaudeTerracotta, modifier = Modifier.size(14.dp))
                                         Text(
-                                            text = L.settings.dialog.toolscountDiscoveredToolValue(server.tools.size, if (server.tools.size > 1) "s" else ""),
+                                            text = L.settings.dialog.discoveredTools(server.tools.size),
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface

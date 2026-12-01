@@ -113,7 +113,7 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(extension.folderName, style = MaterialTheme.typography.titleMedium)
-                            Text(L.settings.webViewExtensions.nameLabelToolcountMcpToolsValue(extension.name, PluginVersions.label(extension.version), extension.toolCount, (if (extension.skillCount > 0) " · ${extension.skillCount} skills" else "")), style = MaterialTheme.typography.bodySmall)
+                            Text(L.settings.webViewExtensions.nameLabelToolcountMcpToolsValue(extension.name, PluginVersions.label(extension.version), extension.toolCount, (if (extension.skillCount > 0) L.settings.webViewExtensions.skillsCount(extension.skillCount) else "")), style = MaterialTheme.typography.bodySmall)
                             extension.source?.let { Text(L.settings.webViewExtensions.fromRepoValue(it.repo, (if (it.ref.isNotBlank()) "@${it.ref}" else "")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (extension.needsApproval) Text(L.settings.webViewExtensions.notApprovedNewInThisFolder, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                         }
@@ -227,7 +227,7 @@ fun WebViewExtensionMcpPicker(onDismiss: () -> Unit, onSelect: (BrowserExtension
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                         Text(extension.folderName)
-                        Text("${extension.name} · ${extension.toolCount} tools" + (if (extension.skillCount > 0) " · ${extension.skillCount} skills" else ""), style = MaterialTheme.typography.bodySmall)
+                        Text(L.settings.webViewExtensions.nameTools(extension.toolCount, extension.name) + (if (extension.skillCount > 0) L.settings.webViewExtensions.skillsCount(extension.skillCount) else ""), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

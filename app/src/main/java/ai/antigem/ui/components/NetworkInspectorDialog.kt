@@ -129,7 +129,7 @@ fun NetworkInspectorDialog(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = L.components.networkInspector.logscountCallsRecordedActivestreams(logs.size, activeStreams, if (activeStreams == 1) "" else "s"),
+                                text = "${L.components.networkInspector.callsRecorded(logs.size)} · ${L.components.networkInspector.activeStreams(activeStreams)}",
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

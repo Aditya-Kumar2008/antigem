@@ -276,6 +276,30 @@ object YouTubeMediaSessionManager {
                 }
             }
 
+            webViewClient = object : android.webkit.WebViewClient() {
+                // as with no client: a page that leaves the player (a "Watch on YouTube" tap) opens in its own app
+                override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                    if (!request.isForMainFrame) return false
+                    runCatching {
+                        view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    return true
+                }
+
+                // all of the app's WebViews share one renderer: a death left unhandled makes Chromium kill the whole
+                // app. This player can't be used again: it is forgotten (the next play builds a new one) and destroyed
+                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                    runOnMainThread {
+                        if (activeWebView === view) {
+                            activeWebView = null
+                            activeVideoId = null
+                        }
+                    }
+                    ai.antigem.ui.components.ChatWebViewCache.destroyView(view, rendererAlive = false)
+                    return true
+                }
+            }
+
             addJavascriptInterface(
                 YouTubeMediaJsInterface(
                     onStateChange = { state, currentTimeMs, durationMs ->

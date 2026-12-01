@@ -466,7 +466,8 @@ private class BlockState(val client: BlockClient) {
 
 @SuppressLint("SetJavaScriptEnabled")
 private fun newBlockWebView(ctx: Context, origin: String, kept: Boolean, zoom: Boolean): WebView = WebView(ctx).apply {
-    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+    // no hardware layer: a WebView already draws on the GPU, and a layer of its own is one more full-size off-screen
+    // copy, made again each time the card scrolls back on screen (and redrawn whenever the page changes)
     setBackgroundColor(android.graphics.Color.TRANSPARENT)
     settings.apply {
         javaScriptEnabled = true
@@ -528,9 +529,9 @@ private class BlockClient(@Volatile var origin: String, private val kept: Boolea
         return true
     }
 
-    // the chat's view: a dead renderer would otherwise crash the app (the fullscreen view keeps WebView's default)
+    // a dead renderer would otherwise crash the app (all of its WebViews share one): the chat's view is dropped and built
+    // again by the cache; the fullscreen one is destroyed (closing it and opening it again builds a new one)
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-        if (!kept) return super.onRenderProcessGone(view, detail)
         ChatWebViewCache.onRendererGone(view)
         return true
     }
