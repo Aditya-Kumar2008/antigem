@@ -1182,9 +1182,15 @@ func (h *Handler) FsBrowseHandler(w http.ResponseWriter, r *http.Request) {
 
 	var subdirs []models.ProjectSummary
 	var items []models.FsItemNode
+	// Android's storage layer can list a name twice (seen: "Android" in /sdcard); the app keys rows by path
+	seen := make(map[string]struct{}, len(entries))
 
 	for _, e := range entries {
 		name := e.Name()
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
 		fullPath := filepath.Join(dir, name)
 		var size int64
 		var modTime int64

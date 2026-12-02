@@ -342,8 +342,9 @@ fun ChatScreen(
     onNavigateToNotes: (() -> Unit)? = null,
     onNavigateToFiles: (() -> Unit)? = null,
     // Y (root px) where the bottom input area starts, including the jump-to-top/bottom button that floats just above
-    // it; the floating app switcher keeps above it while the keyboard is open
-    onBottomAreaTopChanged: (Float) -> Unit = {}
+    // it; the floating app switcher keeps above it while the keyboard is open. null while the text box is expanded over
+    // the screen: the switcher then stays where the user put it, like on screens without an input box
+    onBottomAreaTopChanged: (Float?) -> Unit = {}
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -2481,7 +2482,7 @@ fun ChatScreen(
                             // This box ends where the input area starts; the jump button sits 12dp + 38dp above that.
                             // Y only: the chat is hidden by moving it sideways, which doesn't change it.
                             val bottomY = coords.localToRoot(Offset(0f, coords.size.height.toFloat())).y
-                            onBottomAreaTopChanged(bottomY - with(density) { (12 + 38).dp.toPx() })
+                            onBottomAreaTopChanged(if (inputExpanded) null else bottomY - with(density) { (12 + 38).dp.toPx() })
                         }
                 ) {
                     val sysStatus = systemConnectionState.status

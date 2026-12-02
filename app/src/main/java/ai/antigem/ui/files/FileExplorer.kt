@@ -569,7 +569,8 @@ fun FileExplorer(
         }
     }
 
-    val shown = remember(entries, settings) { arrange(entries, settings) }
+    // rows are keyed by path: a listing that repeats a name (Android storage can) would crash the list
+    val shown = remember(entries, settings) { arrange(entries, settings).distinctBy { it.path } }
     val visible: List<ExplorerEntry> = when {
         searching && deep -> deepResults.orEmpty()
         searching && query.isNotBlank() -> shown.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -649,7 +650,7 @@ fun FileExplorer(
                                     scope.launch {
                                         deepLoading = true
                                         src().search(path, query.trim(), settings.showHidden)
-                                            .onSuccess { deepResults = it.first; deepTruncated = it.second }
+                                            .onSuccess { deepResults = it.first.distinctBy { e -> e.path }; deepTruncated = it.second }
                                             .onFailure { snack(it.message ?: L.files.fileExplorer.searchFailed) }
                                         deepLoading = false
                                     }
@@ -662,7 +663,7 @@ fun FileExplorer(
                                     scope.launch {
                                         deepLoading = true
                                         src().search(path, query.trim(), settings.showHidden)
-                                            .onSuccess { deepResults = it.first; deepTruncated = it.second }
+                                            .onSuccess { deepResults = it.first.distinctBy { e -> e.path }; deepTruncated = it.second }
                                             .onFailure { snack(it.message ?: L.files.fileExplorer.searchFailed) }
                                         deepLoading = false
                                     }

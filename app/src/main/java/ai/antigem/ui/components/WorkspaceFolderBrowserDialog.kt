@@ -61,7 +61,7 @@ fun WorkspaceFolderBrowserDialog(
             if (res != null) {
                 currentPath = res.currentPath
                 parentPath = res.parentPath
-                directories = res.directories
+                directories = res.directories.distinctBy { it.path }
             } else {
                 errorMessage = L.components.workspaceFolderBrowser.cannotReadDirectoryMakeSureThe
             }
