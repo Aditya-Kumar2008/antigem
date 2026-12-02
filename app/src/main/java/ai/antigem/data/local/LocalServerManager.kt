@@ -430,9 +430,9 @@ object LocalServerManager {
         ai.antigem.data.adb.DeviceAccess.ensureTerminalCommands(appContext)
         // after an app update the package hooks and the dpkg wrapper are refreshed here too, not only in a new terminal
         TermuxRelocation.ensurePackageHooks(appContext)
-        // termux-* commands: AntiGem's dispatcher, and the termux-api package that provides the commands
+        // termux-* commands: AntiGem's dispatcher; then the default packages (termux-api, which provides the commands, and ripgrep)
         LocalEnvironmentManager.ensureTermuxApiDispatcher(appContext)
-        LocalEnvironmentManager.ensureTermuxApiPackage(appContext)
+        LocalEnvironmentManager.ensureDefaultPackages(appContext)
 
         val command = resolveServerCommand(appContext)
         if (command == null) {

@@ -349,6 +349,7 @@ object LocalEnvironmentManager {
     /** The termux-* commands all go to AntiGem's Termux:API app ([termuxApiAppPackage]). */
     const val TERMUX_API_PROVIDER_EXTERNAL = "external"
     private const val PREF_TERMUX_API_PACKAGE_INSTALLED = "termux_api_package_auto_installed"
+    private const val PREF_RIPGREP_PACKAGE_INSTALLED = "ripgrep_package_auto_installed"
 
     /** One of the two at a time: [TERMUX_API_PROVIDER_EXTERNAL], or else [TERMUX_API_PROVIDER_BUILTIN]. */
     fun getTermuxApiProvider(context: Context): String {
@@ -420,36 +421,47 @@ object LocalEnvironmentManager {
     }
 
     /**
-     * Installs the termux-api package (the termux-* commands) when it is missing, once: a user who removes it later
-     * keeps it removed. Repairs it when older AntiGem versions damaged it. In the background; needs the network
-     * (without it, tried again at the next start).
+     * The packages every built-in environment gets: termux-api (the termux-* commands) and ripgrep (`rg`, which the
+     * agents search code with). Each one is installed when it is missing, once: a user who removes it later keeps it
+     * removed. termux-api is also repaired when older AntiGem versions damaged it. All missing ones go in one apt run,
+     * in the background; it needs the network (without it, tried again at the next start). When nothing is missing
+     * this is only a file check per package.
      */
-    fun ensureTermuxApiPackage(context: Context) {
+    fun ensureDefaultPackages(context: Context) {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences("anti_gem_terminal_prefs", Context.MODE_PRIVATE)
-        val installed = isTermuxApiPackageInstalled(appContext)
-        val damaged = installed && isTermuxApiPackageDamaged(appContext)
-        if (installed && !damaged) {
-            if (!prefs.getBoolean(PREF_TERMUX_API_PACKAGE_INSTALLED, false)) prefs.edit().putBoolean(PREF_TERMUX_API_PACKAGE_INSTALLED, true).apply()
-            return
+        val prefixDir = getPrefixDir(appContext)
+        val defaults = listOf("termux-api" to PREF_TERMUX_API_PACKAGE_INSTALLED, "ripgrep" to PREF_RIPGREP_PACKAGE_INSTALLED)
+        fun isInstalled(pkg: String) = File(prefixDir, "var/lib/dpkg/info/$pkg.list").isFile
+        val damaged = isTermuxApiPackageInstalled(appContext) && isTermuxApiPackageDamaged(appContext)
+        val toInstall = mutableListOf<Pair<String, String>>()
+        for ((pkg, pref) in defaults) {
+            if (isInstalled(pkg)) {
+                if (!prefs.getBoolean(pref, false)) prefs.edit().putBoolean(pref, true).apply()
+                if (pkg == "termux-api" && damaged) toInstall += pkg to pref
+            } else if (!prefs.getBoolean(pref, false)) {
+                toInstall += pkg to pref
+            } // else: removed by the user
         }
-        if (!installed && prefs.getBoolean(PREF_TERMUX_API_PACKAGE_INSTALLED, false)) return // removed by the user
-        if (termuxApiPackageJob?.isActive == true) return
-        termuxApiPackageJob = managerScope.launch {
+        if (toInstall.isEmpty()) return
+        if (defaultPackagesJob?.isActive == true) return
+        defaultPackagesJob = managerScope.launch {
             val keep = "-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+            val names = toInstall.joinToString(" ") { it.first }
+            // --reinstall only changes the installed ones (a damaged termux-api); the missing ones are installed
             val command = "apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y -q $keep " +
-                (if (damaged) "--reinstall " else "") + "termux-api"
+                (if (damaged) "--reinstall " else "") + names
             val result = executeCommand(command = command, context = appContext, timeoutSeconds = 600)
-            if (result.exitCode == 0 && isTermuxApiPackageInstalled(appContext)) {
-                prefs.edit().putBoolean(PREF_TERMUX_API_PACKAGE_INSTALLED, true).apply()
-                ensureTermuxApiDispatcher(appContext)
+            if (result.exitCode == 0) {
+                for ((pkg, pref) in toInstall) if (isInstalled(pkg)) prefs.edit().putBoolean(pref, true).apply()
+                if (toInstall.any { it.first == "termux-api" }) ensureTermuxApiDispatcher(appContext)
             } else {
-                Log.w(TAG, "Installing termux-api failed (exit ${result.exitCode}): ${result.output.takeLast(500)}")
+                Log.w(TAG, "Installing $names failed (exit ${result.exitCode}): ${result.output.takeLast(500)}")
             }
         }
     }
 
-    private var termuxApiPackageJob: Job? = null
+    private var defaultPackagesJob: Job? = null
 
     /**
      * The dispatcher (see [ensureTermuxApiDispatcher]): every call goes to the one handler of the chosen mode.
