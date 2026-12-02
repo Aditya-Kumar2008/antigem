@@ -9666,7 +9666,9 @@
     "cloud.agyCloudUi.connectionsUnavailableNote": "Connection options (GitHub, Drive…) load from the Antigravity server once Cloud agents are enabled for this account.",
     "cloud.agyCloudUi.openWebPage": "Open web page",
     "components.settingsResetNotice.settingsWereReset": "Settings were reset",
-    "components.settingsResetNotice.antigemsSettingsFileOnThisPhone": "AntiGem's settings file on this phone was damaged, so the app could not read it. This happens in the phone's storage, most often when the phone turns off or restarts suddenly while saving.\n\nSo the app keeps working, the settings were rebuilt. The ones with a backup copy came back: theme, app text size, terminal, the Termux or Ubuntu environment, server addresses and the floating switcher. Others are back to their defaults: chosen models, tool switches, command approval rules, chat text size and pets. Please check those in Settings.\n\nYour chats, notes, Private Space, agent logins and installed tools are stored elsewhere and were not touched."
+    "components.settingsResetNotice.antigemsSettingsFileOnThisPhone": "AntiGem's settings file on this phone was damaged, so the app could not read it. This happens in the phone's storage, most often when the phone turns off or restarts suddenly while saving.\n\nSo the app keeps working, the settings were rebuilt. The ones with a backup copy came back: theme, app text size, terminal, the Termux or Ubuntu environment, server addresses and the floating switcher. Others are back to their defaults: chosen models, tool switches, command approval rules, chat text size and pets. Please check those in Settings.\n\nYour chats, notes, Private Space, agent logins and installed tools are stored elsewhere and were not touched.",
+    "components.chatInputBar.expandTheTextBox": "Expand the text box",
+    "components.chatInputBar.shrinkTheTextBox": "Shrink the text box"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

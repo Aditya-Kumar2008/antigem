@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
         // temporary video / attachment / share copies left from earlier runs
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { ai.antigem.data.files.CacheJanitor.trimAll(applicationContext, force = true) }
         resetTerminalLauncherOnce()
+        ai.antigem.data.preferences.TerminalLauncherManager.restoreTerminalActivity(this)
         // the Network Interceptor's on/off switch (its page, MCP presets and switcher item follow it)
         ai.antigem.data.netcap.NetcapFeature.init(this)
         ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)

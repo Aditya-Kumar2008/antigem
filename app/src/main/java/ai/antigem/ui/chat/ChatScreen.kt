@@ -1011,6 +1011,9 @@ fun ChatScreen(
     val inputState = remember {
         viewModel.getDraft(currentConv?.id ?: "new").let { TextFieldState(it.text, it.selection) }
     }
+    // the text box expanded over the whole screen (its button shows from the third line); the same inputState, so the
+    // text, cursor and keyboard stay as they are
+    var inputExpanded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(currentConv?.id) {
         val newKey = currentConv?.id ?: "new"
@@ -1032,6 +1035,7 @@ fun ChatScreen(
                     selection = draft.selection
                 }
             }
+            inputExpanded = false
             ToolCallExpansionCache.setChat(newKey)
             CodeBlockExpansionCache.setChat(newKey)
         }
@@ -1632,6 +1636,11 @@ fun ChatScreen(
         navigateBackConversation()
     }
 
+    // Back shrinks the expanded text box first (registered last, so it comes before the handlers above)
+    BackHandler(enabled = inputExpanded && !drawerState.isOpen && !showArtifactsDrawer) {
+        inputExpanded = false
+    }
+
     val currentUriHandler = androidx.compose.ui.platform.LocalUriHandler.current
 
     // tapped paths that are not Markdown: text opens in the IDE, anything else (video, PDF, archive…) asks which app
@@ -2048,7 +2057,9 @@ fun ChatScreen(
         }
         Scaffold(
             snackbarHost = {},
-            topBar = {
+            topBar = topBar@{
+                // no bar while the text box is expanded: the box reaches the top of the screen
+                if (inputExpanded) return@topBar
                 // The chat's title on the left, the agents' status dot with the project on the right. A thin line shows
                 // under the bar only once messages scroll beneath it.
                 val scrolledUnder by remember(listState) { derivedStateOf { listState.canScrollBackward } }
@@ -2435,7 +2446,9 @@ fun ChatScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        // the expanded text box takes the screen: the chat folds to nothing but stays loaded, so its
+                        // scroll position is still there when the box shrinks back
+                        .then(if (inputExpanded) Modifier.height(0.dp) else Modifier.weight(1f))
                         .fillMaxWidth()
                         .onGloballyPositioned { coords ->
                             // This box ends where the input area starts; the jump button sits 12dp + 38dp above that.
@@ -3172,7 +3185,7 @@ fun ChatScreen(
 
                 // Dynamic Bridge / Project / Model Initialization Banner
                 AnimatedVisibility(
-                    visible = isAgyChat && !bridgeStatusMessage.isNullOrBlank(),
+                    visible = isAgyChat && !bridgeStatusMessage.isNullOrBlank() && !inputExpanded,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
@@ -3208,7 +3221,7 @@ fun ChatScreen(
 
                 // Disconnection / Reconnecting Inline Banner (Compact, non-intrusive with Reconnect action)
                 AnimatedVisibility(
-                    visible = isAgyChat && (isServerOnline == false || isReconnecting) && messages.isNotEmpty(),
+                    visible = isAgyChat && (isServerOnline == false || isReconnecting) && messages.isNotEmpty() && !inputExpanded,
                     enter = expandVertically() + fadeIn(),
                     exit = shrinkVertically() + fadeOut()
                 ) {
@@ -3357,80 +3370,83 @@ fun ChatScreen(
                     }
                 }
 
-                // Claude Code chat: status notice (the empty chat shows the full prompt instead) and chat controls
-                if (isClaudeChat) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = claudeStartup != null,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        ai.antigem.ui.claude.ClaudeStartupNotice(claudeStartup ?: "")
-                    }
-                    if (messages.isNotEmpty() && !serverRestarting) {
-                        ai.antigem.ui.claude.ClaudeStatusBanner(
-                            state = claudeChatState,
-                            onSignIn = { showClaudeLogin = true },
-                            onSetup = openClaudeSetup,
-                            onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
-                            onRetry = { viewModel.claudeAccount.refreshStatus() }
+                // the agents' strips make room while the text box is expanded
+                if (!inputExpanded) {
+                    // Claude Code chat: status notice (the empty chat shows the full prompt instead) and chat controls
+                    if (isClaudeChat) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = claudeStartup != null,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            ai.antigem.ui.claude.ClaudeStartupNotice(claudeStartup ?: "")
+                        }
+                        if (messages.isNotEmpty() && !serverRestarting) {
+                            ai.antigem.ui.claude.ClaudeStatusBanner(
+                                state = claudeChatState,
+                                onSignIn = { showClaudeLogin = true },
+                                onSetup = openClaudeSetup,
+                                onRestartServer = { ai.antigem.data.local.LocalServerManager.restartServer(context) },
+                                onRetry = { viewModel.claudeAccount.refreshStatus() }
+                            )
+                        }
+                        if (!isReadOnlyChat) ai.antigem.ui.claude.ClaudeControlsStrip(
+                            viewModel.claudeBackend, viewModel.claudePrefs,
+                            subagents = chatSubagents,
+                            // like a conversation:// link: Back returns to this chat
+                            onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
                         )
                     }
-                    if (!isReadOnlyChat) ai.antigem.ui.claude.ClaudeControlsStrip(
-                        viewModel.claudeBackend, viewModel.claudePrefs,
-                        subagents = chatSubagents,
-                        // like a conversation:// link: Back returns to this chat
-                        onOpenSubagent = { id -> fileLinkHandler.onOpenConversation(id) }
-                    )
-                }
-                if (isOpenCodeChat) {
-                    ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
-                }
-                if (isCodexChat) {
-                    ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
-                }
-                if (ai.antigem.ui.local.isLocalChatOnScreen()) {
-                    ai.antigem.ui.local.LocalControlsStripOnScreen()
-                }
-                // Antigravity chat: permission preset, thinking level, context window
-                if (isAgyChat && !isReadOnlyChat) {
-                    AgyControlsStrip(
-                        viewModel = viewModel,
-                        isCloud = currentConv?.isCloud == true,
-                        hubOnline = systemConnectionState.isHubOnline,
-                        onOpenPermissionSettings = {
-                            requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
-                            showSettingsDialog = true
-                        },
-                        onCompact = agyCompact
-                    )
-                }
-
-                // Jarvis chat: its command strip (mission, teams' tasks, voice replies, autopilot)
-                if (jarvisEnabled && currentConv != null && (isJarvisTextChat || jarvisConversations.any { it.id == currentConv?.id })) {
-                    val jarvisToolsMissing = remember(messages) {
-                        messages.lastOrNull { it.role == ai.antigem.domain.model.MessageRole.ASSISTANT }?.content
-                            ?.contains(ai.antigem.data.jarvis.JarvisSkill.MCP_MISSING) == true
+                    if (isOpenCodeChat) {
+                        ai.antigem.ui.opencode.OpenCodeControlsStrip(viewModel.openCodeBackend)
                     }
-                    ai.antigem.ui.jarvis.JarvisCommandStrip(chatId = currentConv!!.id, onOpenChat = openJarvisLinkedChat, toolsMissing = jarvisToolsMissing)
-                }
+                    if (isCodexChat) {
+                        ai.antigem.ui.codex.CodexControlsStrip(viewModel.codexBackend)
+                    }
+                    if (ai.antigem.ui.local.isLocalChatOnScreen()) {
+                        ai.antigem.ui.local.LocalControlsStripOnScreen()
+                    }
+                    // Antigravity chat: permission preset, thinking level, context window
+                    if (isAgyChat && !isReadOnlyChat) {
+                        AgyControlsStrip(
+                            viewModel = viewModel,
+                            isCloud = currentConv?.isCloud == true,
+                            hubOnline = systemConnectionState.isHubOnline,
+                            onOpenPermissionSettings = {
+                                requestedSettingsSection = ai.antigem.ui.settings.SettingsSection.COMMANDS
+                                showSettingsDialog = true
+                            },
+                            onCompact = agyCompact
+                        )
+                    }
 
-                // a minimized Antigravity voice call
-                ai.antigem.ui.voice.AgyVoiceCallPill(
-                    agentWorking = isActivelyRunning && currentConv?.id == voiceCall.conversationId
-                )
+                    // Jarvis chat: its command strip (mission, teams' tasks, voice replies, autopilot)
+                    if (jarvisEnabled && currentConv != null && (isJarvisTextChat || jarvisConversations.any { it.id == currentConv?.id })) {
+                        val jarvisToolsMissing = remember(messages) {
+                            messages.lastOrNull { it.role == ai.antigem.domain.model.MessageRole.ASSISTANT }?.content
+                                ?.contains(ai.antigem.data.jarvis.JarvisSkill.MCP_MISSING) == true
+                        }
+                        ai.antigem.ui.jarvis.JarvisCommandStrip(chatId = currentConv!!.id, onOpenChat = openJarvisLinkedChat, toolsMissing = jarvisToolsMissing)
+                    }
 
-                // an Antigravity cloud chat: its project, web preview, run a command, the chat on the web
-                if (isAgyChat && currentConv?.isCloud == true) {
-                    ai.antigem.ui.cloud.CloudChatStrip(
-                        projectName = cloudProjects.firstOrNull { it.id == currentConv?.cloudProjectId }?.name,
-                        onProject = { showCloudProjects = true },
-                        onPreview = {
-                            if (messages.isEmpty()) ai.antigem.ui.components.AppToastHelper.showToast(
-                                L.chat.screen.sendTheCloudAgentAMessage, ai.antigem.ui.components.ChatToastType.INFO
-                            ) else showCloudPreview = true
-                        },
-                        onRunCommand = { showCloudRunCommand = true }
+                    // a minimized Antigravity voice call
+                    ai.antigem.ui.voice.AgyVoiceCallPill(
+                        agentWorking = isActivelyRunning && currentConv?.id == voiceCall.conversationId
                     )
+
+                    // an Antigravity cloud chat: its project, web preview, run a command, the chat on the web
+                    if (isAgyChat && currentConv?.isCloud == true) {
+                        ai.antigem.ui.cloud.CloudChatStrip(
+                            projectName = cloudProjects.firstOrNull { it.id == currentConv?.cloudProjectId }?.name,
+                            onProject = { showCloudProjects = true },
+                            onPreview = {
+                                if (messages.isEmpty()) ai.antigem.ui.components.AppToastHelper.showToast(
+                                    L.chat.screen.sendTheCloudAgentAMessage, ai.antigem.ui.components.ChatToastType.INFO
+                                ) else showCloudPreview = true
+                            },
+                            onRunCommand = { showCloudRunCommand = true }
+                        )
+                    }
                 }
 
                 // a subagent's chat can only be read: a note instead of the input
@@ -3486,6 +3502,7 @@ fun ChatScreen(
                             handleCodexCommand(codexCmd)
                             viewModel.clearDraft(activeConversationKey)
                             inputState.clearText()
+                            inputExpanded = false
                             return@ChatInputBar
                         }
                         // Antigravity's /context is the app's dialog (the hub has no such command)
@@ -3494,6 +3511,7 @@ fun ChatScreen(
                             showAgyContext = true
                             viewModel.clearDraft(activeConversationKey)
                             inputState.clearText()
+                            inputExpanded = false
                             return@ChatInputBar
                         }
                         val unreadable = if (isClaudeChat) attachments.filter { a ->
@@ -3515,6 +3533,7 @@ fun ChatScreen(
                         }
                         viewModel.clearDraft(activeConversationKey)
                         inputState.clearText()
+                        inputExpanded = false
                     },
                     onStopStreaming = { showStopConfirmDialog = true },
                     attachments = attachments,
@@ -3537,7 +3556,10 @@ fun ChatScreen(
                     onSendQueuedNow = { viewModel.sendQueuedNow(it) },
                     onDeleteQueued = { viewModel.deleteQueued(it) },
                     onStartVoiceCall = if (isAgyChat) onStartVoiceCall else null,
-                    voiceCallActive = voiceCall.active
+                    voiceCallActive = voiceCall.active,
+                    expanded = inputExpanded,
+                    onExpandedChange = { inputExpanded = it },
+                    modifier = if (inputExpanded) Modifier.weight(1f) else Modifier
                 )
             }
         }

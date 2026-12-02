@@ -68,21 +68,8 @@ object TerminalLauncherManager {
         val pm = context.packageManager
         val antiTerm = getAntiTermComponent(context)
         val classic = getClassicTermComponent(context)
-        val direct = getDirectActivityComponent(context)
 
         try {
-            // Ensure direct activity is not acting as a duplicate launcher if aliases exist
-            try {
-                val directState = pm.getComponentEnabledSetting(direct)
-                if (directState != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
-                    pm.setComponentEnabledSetting(
-                        direct,
-                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                        PackageManager.DONT_KILL_APP
-                    )
-                }
-            } catch (_: Exception) {}
-
             if (!enabled) {
                 // Disable both aliases
                 setComponentSafe(pm, antiTerm, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
@@ -101,6 +88,22 @@ object TerminalLauncherManager {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error updating launcher component settings: ${e.message}", e)
+        }
+    }
+
+    /**
+     * Older versions turned TerminalActivity itself off whenever the icon setting changed. The icons still worked (an
+     * alias opens even when its target is off), but the home-screen "Terminal window" shortcut opens TerminalActivity
+     * directly and silently did nothing. Turn it back on (manifest default) if it is still off.
+     */
+    fun restoreTerminalActivity(context: Context) {
+        try {
+            val pm = context.packageManager
+            val direct = getDirectActivityComponent(context)
+            if (pm.getComponentEnabledSetting(direct) == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+                setComponentSafe(pm, direct, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+            }
+        } catch (_: Exception) {
         }
     }
 
