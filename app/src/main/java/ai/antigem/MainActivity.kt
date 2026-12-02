@@ -302,6 +302,9 @@ class MainActivity : ComponentActivity() {
                 .collectAsState(initial = switcherPrefs.getPageOverviewModeSync())
             val pageOverviewKeepScroll by switcherPrefs.pageOverviewKeepScroll
                 .collectAsState(initial = switcherPrefs.getPageOverviewKeepScrollSync())
+            // off: the pills only keep above the keyboard, not above the chat's input box (Settings → Appearance)
+            val switcherKeepAboveInput by switcherPrefs.floatingSwitcherKeepAboveInput
+                .collectAsState(initial = switcherPrefs.getFloatingSwitcherKeepAboveInputSync())
             val switcherTapOpensOverview = pageOverviewMode == "SWITCHER"
             val overviewPillEnabled = pageOverviewMode == "OWN_PILL"
             val floatingSwitcherScale by switcherPrefs.floatingSwitcherScale
@@ -945,7 +948,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenOverview = togglePageOverview,
                                     // the chat stays composed (moved off-screen) under other screens: use it only when shown
                                     bottomAreaTopPx = {
-                                        if (currentViewMode == AppViewMode.CHAT) chatBottomAreaTop.value else null
+                                        if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
                                     },
                                     onNavigateToChat = {
                                         previousViewMode = currentViewMode
@@ -1001,7 +1004,7 @@ class MainActivity : ComponentActivity() {
                                         tapOpensOverview = true,
                                         onOpenOverview = togglePageOverview,
                                         bottomAreaTopPx = {
-                                            if (currentViewMode == AppViewMode.CHAT) chatBottomAreaTop.value else null
+                                            if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
                                         },
                                         // it never opens the icon panel
                                         onNavigateToChat = {},

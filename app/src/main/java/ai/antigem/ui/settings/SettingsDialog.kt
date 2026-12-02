@@ -2247,6 +2247,8 @@ private fun AppearanceSubScreen(
                                 }
                             }
                         }
+                        // a short last row keeps the same cell width
+                        repeat(4 - rowIcons.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
 

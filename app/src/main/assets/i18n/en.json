@@ -9670,7 +9670,9 @@
     "components.chatInputBar.expandTheTextBox": "Expand the text box",
     "components.chatInputBar.shrinkTheTextBox": "Shrink the text box",
     "settings.dialog.chatMenuHeaderItem": "Chat menu (share, rename, delete…)",
-    "chat.screen.chatMenu": "Chat menu"
+    "chat.screen.chatMenu": "Chat menu",
+    "settings.switcherOverviewSettings.keepAboveTheInputBox": "Keep above the input box",
+    "settings.switcherOverviewSettings.keepAboveTheInputBoxHint": "While typing in a chat, the pills move up above the input box. Off: they only stay above the keyboard and can sit over the input box."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

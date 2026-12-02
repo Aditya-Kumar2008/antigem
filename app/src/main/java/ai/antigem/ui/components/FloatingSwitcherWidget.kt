@@ -82,8 +82,13 @@ val FloatingSwitcherHandleIcons: List<Pair<String, ImageVector>> = listOf(
     "layers" to Icons.Outlined.Layers,
     "hub" to Icons.Outlined.Hub,
     "drag" to Icons.Outlined.DragIndicator,
-    "spark" to Icons.Outlined.AutoAwesome
+    "spark" to Icons.Outlined.AutoAwesome,
+    // the first switcher's pill: an arrow toward where the bar opens (this one is only its sample in the picker)
+    FLOATING_SWITCHER_ARROW_ICON to Icons.Outlined.ChevronLeft
 )
+
+/** Handle icon id of the direction arrow, which turns with the pill's corner and the bar's orientation. */
+const val FLOATING_SWITCHER_ARROW_ICON = "arrow"
 
 fun floatingSwitcherHandleIcon(id: String): ImageVector =
     FloatingSwitcherHandleIcons.firstOrNull { it.first == id }?.second ?: FloatingSwitcherHandleIcons.first().second
@@ -194,6 +199,15 @@ fun FloatingSwitcherWidget(
     val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val currentTapOpensOverview by rememberUpdatedState(tapOpensOverview)
     val currentOnOpenOverview by rememberUpdatedState(onOpenOverview)
+
+    // The pill's icon. The "arrow" choice points toward where the bar opens (away from the anchored corner).
+    val pillIcon: ImageVector = handleIconOverride ?: if (handleIcon == FLOATING_SWITCHER_ARROW_ICON) {
+        if (isVertical) {
+            if (anchorBottom) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore
+        } else {
+            if (anchorRight) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight
+        }
+    } else floatingSwitcherHandleIcon(handleIcon)
 
     // Directional arrow in the expanded panel: collapse points back to the anchor.
     val collapseArrowIcon: ImageVector = if (isVertical) {
@@ -501,9 +515,9 @@ fun FloatingSwitcherWidget(
                     shadowElevation = 8.dp
                 ) {
                     if (!isExpanded) {
-                        // Collapsed Compact Pill with the chosen icon (never an arrow, so it can't be mistaken for the chat's
-                        // jump-to-top/bottom button). Touch is handled by the widget's gesture handler above
-                        // (tap / double-tap / drag).
+                        // Collapsed Compact Pill with the chosen icon (by default not an arrow, so it can't be mistaken for
+                        // the chat's jump-to-top/bottom button; the "arrow" choice brings the first switcher's back).
+                        // Touch is handled by the widget's gesture handler above (tap / double-tap / drag).
                         // 44dp = same footprint as the expanded panel's arrow cell, so the pill doesn't shift on toggle.
                         Row(
                             modifier = Modifier
@@ -524,7 +538,7 @@ fun FloatingSwitcherWidget(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = handleIconOverride ?: floatingSwitcherHandleIcon(handleIcon),
+                                imageVector = pillIcon,
                                 contentDescription = if (tapOpensOverview) L.components.floatingSwitcherWidget.openPageOverview else L.components.floatingSwitcherWidget.expandSwitcher,
                                 tint = ClaudeTerracotta,
                                 modifier = Modifier.size(20.dp)
