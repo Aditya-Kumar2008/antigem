@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -671,11 +672,18 @@ func (m *HubManager) Start() error {
 	if prefix := os.Getenv("PREFIX"); prefix != "" {
 		usrBin = filepath.Join(prefix, "bin")
 	}
+	// On the phone (Termux, the android build) /bin is a link to /system/bin, but termux-exec rewrites /bin/X to
+	// $PREFIX/bin/X, so a system-only command (which, toybox, wm) found through /bin fails to run. Leave the Linux
+	// dirs out there; desktops and the chroot (linux builds) keep them.
+	sysDirs := "/usr/local/bin:/usr/bin:/bin:/system/bin:/system/xbin"
+	if runtime.GOOS == "android" {
+		sysDirs = "/system/bin:/system/xbin"
+	}
 
 	cmd.Env = append(os.Environ(),
 		"HOME="+home,
 		"USERPROFILE="+home,
-		"PATH="+geminiBin+":"+localBin+":"+usrBin+":/usr/local/bin:/usr/bin:/bin:/system/bin:/system/xbin:"+os.Getenv("PATH"),
+		"PATH="+geminiBin+":"+localBin+":"+usrBin+":"+sysDirs+":"+os.Getenv("PATH"),
 		"AGY_ENABLE_HUB=1",
 		"ANTIGRAVITY_VSCODE_HOST=1",
 		"ANTIGRAVITY_AUTH_SUCCESS_APP=vscode",
