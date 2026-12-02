@@ -9693,7 +9693,12 @@
     "chat.screen.chatMenu": "Chat menu",
     "settings.switcherOverviewSettings.keepAboveTheInputBox": "Keep above the input box",
     "settings.switcherOverviewSettings.keepAboveTheInputBoxHint": "While typing in a chat, the pills move up above the input box. Off: they only stay above the keyboard and can sit over the input box.",
-    "adb.connectManager.wifiSearchNotAllowed": "Android blocked AntiGem from searching the Wi-Fi (code 7). Allow AntiGem to find devices on your Wi-Fi (Nearby devices / local network permission in app settings), then try again."
+    "adb.connectManager.wifiSearchNotAllowed": "Android blocked AntiGem from searching the Wi-Fi (code 7). Allow AntiGem to find devices on your Wi-Fi (Nearby devices / local network permission in app settings), then try again.",
+    "rea.manager.theTerminalClosedBeforeTheStep": "The terminal closed before the {step} step finished.",
+    "rea.manager.theStepStepRanLongerThan": "The {step} step ran longer than {minutes} minutes and was stopped. Its output is in the terminal.",
+    "rea.setupTerminal.reaSetup": "REA setup",
+    "settings.rea.showTerminal": "Show terminal",
+    "settings.reaTerminal.nothingIsRunningYouCan": "Nothing is running. You can type commands here, then install again on the REA page."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

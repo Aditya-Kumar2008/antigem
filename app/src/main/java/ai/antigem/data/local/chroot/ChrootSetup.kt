@@ -33,10 +33,17 @@ object ChrootSetup {
 
     fun quote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
-    private fun execArgs(install: ChrootInstall, asUser: Boolean, script: String): List<String> =
+    private fun execArgs(install: ChrootInstall, asUser: Boolean, script: String, term: String = "dumb"): List<String> =
         listOf("exec", "--root", install.path) +
             (if (asUser) listOf("--user", install.user) else listOf("--as-root")) +
-            listOf("--term", "dumb", "--cmd", ChrootManager.b64(script))
+            listOf("--term", term, "--cmd", ChrootManager.b64(script))
+
+    /**
+     * A terminal's shell arguments ([ai.antigem.data.local.LocalPtySession.rawShellArgs]) that run [script] (/bin/sh)
+     * as root inside the chroot, on the terminal's tty.
+     */
+    fun rootTerminalArgs(context: Context, install: ChrootInstall, script: String): Array<String> =
+        arrayOf("sh", "-c", "exec su -c '${ChrootManager.ctlLine(context, execArgs(install, asUser = false, script = script, term = "xterm-256color"))}'")
 
     /**
      * Copies [files] of [localDir] (the downloaded setup files) into [destDir] of the chroot: a tar stream through

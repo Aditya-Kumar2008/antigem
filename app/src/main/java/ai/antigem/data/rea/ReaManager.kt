@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -552,7 +553,7 @@ object ReaManager {
             for ((i, c) in components.withIndex()) {
                 _state.update { it.copy(installing = c, batchIndex = i) }
                 val label = if (components.size > 1) L.rea.manager.stepValueOfComponentscountLabel(i + 1, components.size, c.label) else c.label
-                if (!shellTask("$label…", c.step, 3600)) return@runTask
+                if (!shellTask("$label…", c.step, 3600, inTerminal = true)) return@runTask
                 refreshNow(force = true)
             }
             report(if (components.size == 1) L.rea.manager.labelInstalled(components[0].label) else L.rea.manager.installedComponentscountParts(components.size))
@@ -583,11 +584,11 @@ object ReaManager {
     }
 
     fun uninstallRea() = runTask("uninstall") {
-        if (shellTask(L.rea.manager.removingRea, "uninstall", 600)) report(L.rea.manager.reaRemovedTheUbuntuContainerJava)
+        if (shellTask(L.rea.manager.removingRea, "uninstall", 600, inTerminal = true)) report(L.rea.manager.reaRemovedTheUbuntuContainerJava)
     }
 
     fun removeContainer() = runTask("remove-container") {
-        if (shellTask(L.rea.manager.deletingTheUbuntuContainer, "remove-container", 600)) report(L.rea.manager.theUbuntuContainerWasDeleted)
+        if (shellTask(L.rea.manager.deletingTheUbuntuContainer, "remove-container", 600, inTerminal = true)) report(L.rea.manager.theUbuntuContainerWasDeleted)
     }
 
     // ---------------- tools & groups ----------------
@@ -903,10 +904,14 @@ object ReaManager {
             .onFailure { Log.w(TAG, "relocating the setup files: ${it.message}") }
     }
 
-    /** Runs `rea-setup.sh <step>`, streaming its output into the log; false (and an error message) on failure. */
-    private suspend fun shellTask(progress: String, step: String, timeoutSeconds: Long): Boolean {
+    /**
+     * Runs `rea-setup.sh <step>`, streaming its output into the log; false (and an error message) on failure.
+     * [inTerminal]: in the setup terminal the page shows instead (installs and removals: the user sees everything).
+     */
+    private suspend fun shellTask(progress: String, step: String, timeoutSeconds: Long, inTerminal: Boolean = false): Boolean {
         val script = File(shareDir, "rea-setup.sh")
         if (!script.exists()) throw IllegalStateException(L.rea.manager.theSetupFilesAreMissingTap)
+        if (inTerminal) return terminalTask(progress, step, timeoutSeconds)
         ChrootSetup.install()?.let { return chrootTask(it, progress, step, timeoutSeconds) }
         relocateSetupFiles()
         _state.update { it.copy(progress = progress) }
@@ -947,6 +952,67 @@ object ReaManager {
         if (step in setOf("launcher", "rea", "tools")) {
             pullToolsFromChroot(install)
             if (groupsFile.exists()) pushGroupsToChroot(install)
+        }
+        return true
+    }
+
+    /** The setup terminal (null until the first install of this app run): a real shell, see [ReaSetupTerminal]. */
+    val terminal: StateFlow<ai.antigem.data.local.LocalPtySession?> get() = ReaSetupTerminal.session
+
+    /** The REA page shows the setup terminal: it opens when an install starts; the page's Terminal button reopens it. */
+    private val _terminalShown = MutableStateFlow(false)
+    val terminalShown: StateFlow<Boolean> = _terminalShown.asStateFlow()
+
+    fun showTerminal(show: Boolean) {
+        _terminalShown.value = show
+    }
+
+    /** The run whose start opened the terminal: the next steps of the same run leave it closed if the user closed it. */
+    @Volatile private var terminalOpenedFor: Job? = null
+
+    /**
+     * [shellTask] in the setup terminal: `rea-setup.sh <step>` is typed into it, the user sees all of its output and
+     * can type there too. In the Ubuntu chroot the setup files are copied in first and the tool list comes back
+     * afterwards, as in [chrootTask].
+     */
+    private suspend fun terminalTask(progress: String, step: String, timeoutSeconds: Long): Boolean {
+        val chroot = ChrootSetup.install()
+        if (chroot != null) {
+            if (!filesSupportChroot()) throw IllegalStateException(chrootFilesError())
+            if (!copyFilesToChroot(chroot)) throw IllegalStateException(L.rea.manager.couldNotCopyTheSetupFiles2)
+        } else {
+            relocateSetupFiles()
+        }
+        _state.update { it.copy(progress = progress) }
+        appendLog("$ bash rea-setup.sh $step")
+        val run = currentCoroutineContext()[Job]
+        if (run != null && terminalOpenedFor !== run) {
+            terminalOpenedFor = run
+            _terminalShown.value = true
+        }
+        val session = ReaSetupTerminal.ensure(appContext, chroot, shareDir, CHROOT_SHARE)
+        val failure = when (val end = ReaSetupTerminal.run(session, step, timeoutSeconds * 1000)) {
+            is ReaSetupTerminal.End.Exit -> if (end.code == 0) null else {
+                val lines = ReaSetupTerminal.recentLines(session)
+                if (lines.takeLast(40).any(StorageSpace::isOutOfSpaceLine)) StorageSpace.outOfSpaceMessage()
+                else lines.lastOrNull { it.trimStart().startsWith("✗") }?.trimStart()?.removePrefix("✗")?.trim()
+                    ?: L.rea.manager.theStepStepFailedExitExitcode(step, end.code)
+            }
+            ReaSetupTerminal.End.Closed -> L.rea.manager.theTerminalClosedBeforeTheStep(step)
+            ReaSetupTerminal.End.TimedOut -> {
+                if (chroot != null) ChrootSetup.stopScript(appContext, chroot, CHROOT_SHARE)
+                else runCatching { pidFile.readText().trim().toInt() }.getOrNull()?.let { killTree(it) }
+                L.rea.manager.theStepStepRanLongerThan(step, timeoutSeconds / 60)
+            }
+        }
+        if (failure != null) {
+            appendLog("✗ $failure")
+            report(failure, isError = true)
+            return false
+        }
+        if (chroot != null && step in setOf("launcher", "rea", "tools")) {
+            pullToolsFromChroot(chroot)
+            if (groupsFile.exists()) pushGroupsToChroot(chroot)
         }
         return true
     }
