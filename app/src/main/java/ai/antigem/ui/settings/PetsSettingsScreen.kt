@@ -50,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,6 +76,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -98,7 +102,8 @@ private fun rememberPetPrefs(): Pair<PetPrefsState, ((PetSettings) -> PetSetting
 
 /**
  * Settings → Pets: on/off, the pet gallery (live previews: tap = it says its name, hold = its signature move, the gear
- * opens [onEditPet]), size and opacity, behaviour, and battery / smoothness (presets or each value by hand).
+ * opens [onEditPet]), size and opacity, behaviour, outside AntiGem (over other apps), and battery / smoothness (presets
+ * or each value by hand).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -240,6 +245,10 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
             }
         }
 
+        // ----- outside AntiGem: over the home screen and other apps -----
+        SectionTitle(L.pets.settings.outside)
+        OutsideCard(s, cardColor, update)
+
         // ----- battery & smoothness -----
         SectionTitle(L.pets.settings.power, L.pets.settings.powerSub)
         Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
@@ -302,6 +311,70 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) { Text(L.pets.settings.restoreDefaults) }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Outside AntiGem: the pet also over the home screen and other apps (PetFloating), always or only while an agent works.
+ * Needs "Display over other apps" (checked again whenever this page comes back from Android's settings).
+ */
+@Composable
+private fun OutsideCard(s: PetSettings, cardColor: Color, update: ((PetSettings) -> PetSettings) -> Unit) {
+    val context = LocalContext.current
+    var canDraw by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) canDraw = android.provider.Settings.canDrawOverlays(context) }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val openOverlaySettings = {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        Unit
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            SwitchRow(L.pets.settings.showOutside, L.pets.settings.showOutsideSub, s.outside) { v ->
+                update { it.copy(outside = v) }
+                if (v && !canDraw) openOverlaySettings()
+            }
+            if (s.outside && !canDraw) {
+                val warn = ai.antigem.theme.AppColors.warning
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(warn.copy(alpha = 0.12f))
+                        .padding(start = 10.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Outlined.Warning, null, tint = warn, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(L.pets.settings.needsOverlay, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = openOverlaySettings) { Text(L.common.allow) }
+                }
+            }
+            if (s.outside) {
+                RowDivider()
+                ChoiceRow(
+                    title = L.pets.settings.showOutsideWhen,
+                    options = listOf(L.common.always, L.pets.settings.whileAgentWorks),
+                    selected = s.outsideWhen,
+                    onSelect = { i -> update { it.copy(outsideWhen = i) } }
+                )
+                Text(
+                    if (s.outsideWhen == PetSettings.OUTSIDE_WORKING) L.pets.settings.whileAgentWorksSub else L.pets.settings.alwaysOutsideSub,
+                    fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                )
+            }
+        }
     }
 }
 

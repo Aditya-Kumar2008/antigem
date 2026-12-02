@@ -210,8 +210,11 @@ internal inline fun DrawScope.unit(x: Float, y: Float, size: Float, rot: Float =
     }) { block() }
 }
 
-/** The whole frame: ground shadow, the pet with its bob / squash / tilt, the falling treat, then the particles. */
-internal fun DrawScope.drawPet(s: PetSim, a: PetArt) {
+/**
+ * The whole frame: ground shadow, the pet with its bob / squash / tilt, the falling treat, then the particles
+ * ([particles] false: not them; over other apps they go in a window of their own, see PetFloating).
+ */
+internal fun DrawScope.drawPet(s: PetSim, a: PetArt, particles: Boolean = true) {
     val d = a.d
     val r = a.r
     val t = s.animT
@@ -250,11 +253,11 @@ internal fun DrawScope.drawPet(s: PetSim, a: PetArt) {
     }
 
     // The canvas center is where the body is (overlay: the box around x/y; preview: a zoomed canvas).
-    drawParticles(s, a, s.x - size.width / 2f, s.y - size.height / 2f)
+    if (particles) drawParticles(s, a, s.x - size.width / 2f, s.y - size.height / 2f)
 }
 
 /** [ox]/[oy]: where this canvas' origin sits in overlay coordinates (particles live in overlay coordinates). */
-private fun DrawScope.drawParticles(s: PetSim, a: PetArt, ox: Float, oy: Float) {
+internal fun DrawScope.drawParticles(s: PetSim, a: PetArt, ox: Float, oy: Float) {
     for (i in 0 until MAX_PARTICLES) {
         val life = s.pLife[i]
         if (life <= 0f) continue

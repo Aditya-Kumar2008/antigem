@@ -114,6 +114,7 @@ enum class PetPower(val restAfter: Int, val idleFps: Int, val moveFps: Int) {
 /**
  * Settings → Pets (saved as one JSON text). On/off stays the old "Gemmy enabled" switch, so existing choices carry over.
  * [restAfterS] / [sleepAfterS] 0 = never; [moveFps] 0 = every screen frame; [activity] 0 off … 3 often.
+ * [outside]: also over the home screen and other apps (PetFloating), [outsideWhen] [OUTSIDE_ALWAYS] or [OUTSIDE_WORKING].
  */
 data class PetSettings(
     val kind: PetKind = PetKind.GEMMY,
@@ -131,6 +132,8 @@ data class PetSettings(
     val restAfterS: Int = 5,
     val idleFps: Int = 30,
     val moveFps: Int = 0,
+    val outside: Boolean = false,
+    val outsideWhen: Int = OUTSIDE_ALWAYS,
     val looks: Map<PetKind, PetLook> = emptyMap()
 ) {
     fun look(k: PetKind = kind): PetLook = looks[k] ?: PetLook()
@@ -175,6 +178,8 @@ data class PetSettings(
         put("restAfter", restAfterS)
         put("idleFps", idleFps)
         put("moveFps", moveFps)
+        put("outside", outside)
+        put("outsideWhen", outsideWhen)
         put("looks", JSONObject().apply {
             looks.forEach { (k, l) -> put(k.id, JSONObject().put("p", l.palette).put("o", l.option).put("n", l.nickname)) }
         })
@@ -187,6 +192,9 @@ data class PetSettings(
         val SLEEP_AFTER = listOf(30, 50, 120, 300, 0)
         val IDLE_FPS = listOf(15, 20, 30, 60)
         val MOVE_FPS = listOf(30, 60, 0)
+        /** Outside AntiGem: always, or only while an agent works. */
+        const val OUTSIDE_ALWAYS = 0
+        const val OUTSIDE_WORKING = 1
 
         fun fromJson(json: String?): PetSettings {
             if (json.isNullOrBlank()) return PetSettings()
@@ -220,6 +228,8 @@ data class PetSettings(
                     restAfterS = o.optInt("restAfter", 5).coerceAtLeast(0),
                     idleFps = o.optInt("idleFps", 30).coerceIn(10, 120),
                     moveFps = o.optInt("moveFps", 0).coerceIn(0, 120),
+                    outside = o.optBoolean("outside", false),
+                    outsideWhen = o.optInt("outsideWhen", OUTSIDE_ALWAYS).coerceIn(OUTSIDE_ALWAYS, OUTSIDE_WORKING),
                     looks = looks
                 )
             }.getOrDefault(PetSettings())

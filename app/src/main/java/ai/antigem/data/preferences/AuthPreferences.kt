@@ -1,15 +1,31 @@
 package ai.antigem.data.preferences
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore(name = "auth_prefs")
+/** The app context for [AuthPreferences.rebuildSettings]: set by every AuthPreferences before its first read. */
+@Volatile
+private var settingsContext: Context? = null
+
+/**
+ * The settings file can come back damaged (all zero bytes) after the phone turns off or restarts while saving: a
+ * storage-level failure, and every read then threw, so the app crashed at each start. Instead it is rebuilt from the
+ * SharedPreferences copy (see [AuthPreferences.rebuildSettings]) and the user is told once.
+ */
+private val Context.dataStore by preferencesDataStore(
+    name = "auth_prefs",
+    corruptionHandler = ReplaceFileCorruptionHandler { e -> AuthPreferences.rebuildSettings(settingsContext, e) },
+)
 
 class AuthPreferences(private val context: Context) {
 
@@ -352,11 +368,67 @@ class AuthPreferences(private val context: Context) {
             httpUrl.startsWith("http://") -> httpUrl.replaceFirst("http://", "ws://")
             else -> "ws://$httpUrl"
         }
+
+        // ---- The settings file found damaged (see the corruption handler at the top of this file) ----
+
+        /** The settings were rebuilt after the file was damaged: MainActivity tells the user once (SettingsResetNoticeDialog). */
+        val settingsResetNotice = MutableStateFlow(false)
+        private const val SETTINGS_RESET_NOTICE = "settings_reset_notice"
+
+        /** Settings that also live in the SharedPreferences copy, with the same names and types. */
+        private val MIRRORED_STRINGS = listOf(
+            AGY_BINARY_PATH, AGY_BRIDGE_BINARY_PATH, AGY_BRIDGE_HTTP_URL, AGY_HUB_URL, APP_THEME_MODE, CHAT_HEADER_ITEMS,
+            CHROOT_USERNAME, CLAUDE_BINARY_PATH, ENVIRONMENT_TYPE, FLOATING_SWITCHER_HANDLE_ICON, FLOATING_SWITCHER_ITEMS,
+            FLOATING_SWITCHER_ORIENTATION, PAGE_OVERVIEW_LAYOUT, PAGE_OVERVIEW_MODE, SECURITY_TOKEN, TERMINAL_CURSOR_STYLE,
+            TERMINAL_DRAWER_SWIPE_AREA, TERMINAL_EXTRA_KEYS, TERMINAL_SESSION_SHORTCUTS, TERMINAL_THEME,
+        )
+        private val MIRRORED_BOOLEANS = listOf(
+            AUTO_SHOW_FLOATING_BUBBLE_ON_MINIMIZE, GROUP_AGENT_STEPS, IS_FLOATING_BUBBLE_ENABLED, IS_FLOATING_DIAGNOSTICS_ENABLED,
+            IS_FLOATING_NETWORK_INSPECTOR_ENABLED, IS_FLOATING_SWITCHER_ENABLED, IS_NETWORK_INSPECTOR_ENABLED,
+            PAGE_OVERVIEW_KEEP_SCROLL, PAGE_OVERVIEW_TWO_FINGER_TAP, SHOW_MESSAGE_STATS, TERMINAL_CHAR_BASED_INPUT,
+            TERMINAL_SESSION_PILL_ENABLED,
+        )
+        private val MIRRORED_INTS = listOf(FLOATING_SWITCHER_AUTO_COLLAPSE_SEC, GROUP_STEPS_MIN, TERMINAL_BUFFER_SIZE, TERMINAL_FONT_SIZE)
+        private val MIRRORED_FLOATS = listOf(
+            APP_FONT_SCALE, FLOATING_SWITCHER_POS_X, FLOATING_SWITCHER_POS_Y, FLOATING_SWITCHER_SCALE,
+            OVERVIEW_PILL_POS_X, OVERVIEW_PILL_POS_Y, OVERVIEW_PILL_SCALE,
+        )
+
+        /**
+         * What replaces a damaged settings file: every setting the SharedPreferences copy has comes back from it, the Linux
+         * tools count as installed when their files are there (else the terminal button would offer the installer), the
+         * rest go back to their defaults. Runs inside DataStore's read, so it must not read the DataStore itself.
+         */
+        internal fun rebuildSettings(context: Context?, error: Throwable): Preferences {
+            android.util.Log.w("AuthPreferences", "settings file damaged, rebuilt from the SharedPreferences copy", error)
+            val prefs = mutablePreferencesOf()
+            settingsResetNotice.value = true
+            val ctx = context ?: return prefs
+            val sync = ctx.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
+            val saved = sync.all
+            MIRRORED_STRINGS.forEach { k -> (saved[k.name] as? String)?.let { prefs[k] = it } }
+            MIRRORED_BOOLEANS.forEach { k -> (saved[k.name] as? Boolean)?.let { prefs[k] = it } }
+            MIRRORED_INTS.forEach { k -> (saved[k.name] as? Int)?.let { prefs[k] = it } }
+            MIRRORED_FLOATS.forEach { k -> (saved[k.name] as? Float)?.let { prefs[k] = it } }
+            val toolsInstalled = runCatching {
+                ai.antigem.data.local.LocalEnvironmentManager.isTermuxInstalled(ctx) ||
+                    ai.antigem.data.local.chroot.ChrootManager.activeInstall(ctx) != null
+            }.getOrDefault(false)
+            if (toolsInstalled) {
+                prefs[IS_LOCAL_TOOLS_INSTALLED] = true
+                prefs[IS_LOCAL_TOOLS_ENABLED] = true
+            }
+            // kept until the user closed the notice, so it is shown even when this happened with no MainActivity open
+            sync.edit().putBoolean(SETTINGS_RESET_NOTICE, true).commit()
+            return prefs
+        }
     }
 
     private val syncPrefs = context.getSharedPreferences("anti_gem_sync_prefs", Context.MODE_PRIVATE)
 
     init {
+        settingsContext = context.applicationContext
+        if (syncPrefs.getBoolean(SETTINGS_RESET_NOTICE, false)) settingsResetNotice.value = true
         val savedHub = syncPrefs.getString("agy_hub_url", null)
         val savedBridgeHttp = syncPrefs.getString("agy_bridge_http_url", null)
         if (!savedHub.isNullOrBlank()) currentHubUrl = migrateHubUrl(savedHub)
@@ -382,6 +454,12 @@ class AuthPreferences(private val context: Context) {
         // the PC in use (Connect to PC), unless one is set already: its address and token may have been refreshed since
         val pc = runCatching { ai.antigem.data.pc.PcConnect.loadOverride(syncPrefs) }.getOrNull()
         if (pc == null || pcOverride?.pcId != pc.pcId) pcOverride = pc
+    }
+
+    /** The user closed the "settings were reset" notice: not shown again. */
+    fun dismissSettingsResetNotice() {
+        settingsResetNotice.value = false
+        syncPrefs.edit().remove(SETTINGS_RESET_NOTICE).apply()
     }
 
     fun getEdgeHeaderSync(): Pair<String, String> = currentEdgeHeaderName to currentEdgeHeaderValue

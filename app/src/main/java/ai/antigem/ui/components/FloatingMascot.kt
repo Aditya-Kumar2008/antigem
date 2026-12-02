@@ -5,6 +5,7 @@ import ai.antigem.ui.components.pet.PetArt
 import ai.antigem.ui.components.pet.PetKind
 import ai.antigem.ui.components.pet.PetLines
 import ai.antigem.ui.components.pet.PetLook
+import ai.antigem.ui.components.pet.PetHandover
 import ai.antigem.ui.components.pet.PetSettings
 import ai.antigem.ui.components.pet.PetSim
 import ai.antigem.ui.components.pet.PetTuning
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -68,6 +70,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.max
@@ -144,6 +149,18 @@ private fun FloatingPet(
         sim.hapticStrong = { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
     LaunchedEffect(art, tuning) { sim.poke() } // redraw now in the new look / pace
+
+    // Over other apps (PetFloating, Settings → Pets → Outside AntiGem) the pet floats on from where it is here, and
+    // back in the app this one takes over from where that one was, so it never jumps
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, sim) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_STOP) PetHandover.save(sim, overlay = false)
+            else if (e == Lifecycle.Event.ON_START) PetHandover.backToApp(sim)
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
 
     // optional: out of the way while the keyboard is open (only watched when that setting is on)
     if (settings.hideWithKeyboard) {
@@ -271,7 +288,7 @@ private fun FloatingPet(
 }
 
 /** Centers a popup above the pet's head, kept on screen; drops below it when there is no room above. */
-private fun anchorAboveHead(s: PetSim, w: Int, h: Int, boundsW: Int, pad: Int): IntOffset {
+internal fun anchorAboveHead(s: PetSim, w: Int, h: Int, boundsW: Int, pad: Int): IntOffset {
     val px = (s.x - w / 2f).roundToInt().coerceIn(pad, max(pad, boundsW - w - pad))
     var py = (s.y - s.r * 1.8f - h).roundToInt()
     if (py < pad) py = (s.y + s.r * 1.45f).roundToInt()
@@ -396,7 +413,7 @@ fun GemmyPreview(
 }
 
 @Composable
-private fun MascotSpeechBubble(text: String, small: Boolean = false) {
+internal fun MascotSpeechBubble(text: String, small: Boolean = false) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier
@@ -418,7 +435,7 @@ private fun MascotSpeechBubble(text: String, small: Boolean = false) {
 
 /** The long-press menu: two rows of three. */
 @Composable
-private fun PetMenu(
+internal fun PetMenu(
     kind: PetKind,
     look: PetLook,
     onDance: () -> Unit,

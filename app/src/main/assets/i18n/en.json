@@ -8072,6 +8072,15 @@
     "pets.settings.haptics": "Vibrate on touch",
     "pets.settings.hideKeyboard": "Hide while typing",
     "pets.settings.hideKeyboardSub": "Out of the way while the keyboard is open",
+    "pets.settings.outside": "Outside AntiGem",
+    "pets.settings.showOutside": "Show over other apps",
+    "pets.settings.showOutsideSub": "Stays on the home screen and over other apps after you leave AntiGem. Only the pet itself takes touches.",
+    "pets.settings.needsOverlay": "Needs the “Display over other apps” permission",
+    "pets.settings.showOutsideWhen": "When",
+    "pets.settings.whileAgentWorks": "While an agent works",
+    "pets.settings.whileAgentWorksSub": "Comes out when an agent starts working and leaves a few seconds after it finishes. Hide on its menu puts it away until you open AntiGem again.",
+    "pets.settings.alwaysOutsideSub": "Hide on its menu puts it away until you open AntiGem again.",
+    "pets.settings.hiddenOutside": "{name} is hidden until you open AntiGem again",
     "pets.settings.power": "Battery & smoothness",
     "pets.settings.powerSub": "A still pet uses no CPU or GPU at all: drawing stops and it only wakes up to blink or do a trick.",
     "pets.settings.saver": "Saver",
@@ -9655,7 +9664,9 @@
     "agent.localChatBackend.anotherOnDeviceChatIsStill": "Another on-device chat is still answering (the model does one at a time). Wait for it or stop it there.",
     "agent.agyCloud.cloudAgentsNotEnabled": "Cloud agents aren't turned on for this Google account. Usual reasons: no Google AI Pro or Ultra plan, your country or network (VPN) isn't supported, or the sign-in lacks the cloud permission (sign out of Antigravity and sign in again). If Antigravity just started, try again in a minute.",
     "cloud.agyCloudUi.connectionsUnavailableNote": "Connection options (GitHub, Drive…) load from the Antigravity server once Cloud agents are enabled for this account.",
-    "cloud.agyCloudUi.openWebPage": "Open web page"
+    "cloud.agyCloudUi.openWebPage": "Open web page",
+    "components.settingsResetNotice.settingsWereReset": "Settings were reset",
+    "components.settingsResetNotice.antigemsSettingsFileOnThisPhone": "AntiGem's settings file on this phone was damaged, so the app could not read it. This happens in the phone's storage, most often when the phone turns off or restarts suddenly while saving.\n\nSo the app keeps working, the settings were rebuilt. The ones with a backup copy came back: theme, app text size, terminal, the Termux or Ubuntu environment, server addresses and the floating switcher. Others are back to their defaults: chosen models, tool switches, command approval rules, chat text size and pets. Please check those in Settings.\n\nYour chats, notes, Private Space, agent logins and installed tools are stored elsewhere and were not touched."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
