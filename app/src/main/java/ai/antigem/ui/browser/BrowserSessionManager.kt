@@ -153,6 +153,13 @@ class BrowserTabSession(
     var agentZoomPinned = false
     var pendingDialog by mutableStateOf<BrowserJsDialog?>(null)
 
+    /** What an agent asked this tab not to load ([ResourceBlocker] flags; 0 = everything loads) and how much it stopped. */
+    @Volatile var blockMask: Int = 0
+    val blockedCount = java.util.concurrent.atomic.AtomicInteger()
+
+    /** The tab whose page opened this one (window.open / target=_blank), for DevTools clients' popup events. */
+    @Volatile var openerTabId: String? = null
+
     /** True while the user must not interact with the page (overlay shown, keyboard kept away). */
     val blocksUserInput: Boolean
         get() = aiBusy || (aiLocked && !userUnlocked)
@@ -251,6 +258,7 @@ class BrowserTabSession(
         put("consoleErrorCount", consoleLogs.count { it.level == "ERROR" })
         put("networkErrorCount", networkErrors.size)
         if (agentLocked) put("lockedByAgent", true)
+        if (blockMask != 0) put("blocking", ResourceBlocker.describe(blockMask)).put("blockedRequests", blockedCount.get())
         pendingDialog?.let { put("dialog", JSONObject().put("type", it.type).put("message", it.message.take(300))) }
     }
 }
@@ -604,6 +612,8 @@ class BrowserSessionManager private constructor() {
         // no longer on for good: only while plugins, browser_mcp or REA use DevTools (WebDebug); debug builds keep it on
         if (ai.antigem.BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         loadShortcutsIfNeeded(context)
+        // the Automation endpoint listens again if the user left it on (off the main thread; once)
+        ai.antigem.ui.browser.mcp.CdpEndpoint.restore(context)
     }
 
     fun getActiveTab(): BrowserTabSession? {
@@ -861,13 +871,23 @@ class BrowserSessionManager private constructor() {
 
     /** Whether a DevTools session (the extension host's or the browser MCP's) may be attached to [tab]. */
     private fun hasDevTools(tab: BrowserTabSession) =
-        BrowserExtensionManager.instance.isHostRunning() || BrowserCdp.isAttached(tab.id)
+        BrowserExtensionManager.instance.isHostRunning() || BrowserCdp.isAttached(tab.id) ||
+            ai.antigem.data.rea.ReaWebBridge.hasDevTools(tab.id)
 
     /** Detaches every DevTools session from [tab] (Google sign-in must load without one), then runs [then] on the main thread. */
     private fun releaseDevTools(tab: BrowserTabSession, then: () -> Unit) {
+        // REA's and the Automation endpoint's connections to this tab (closing a socket does not block)
+        ai.antigem.data.rea.ReaWebBridge.releaseTab(tab.id)
         BrowserCdp.releaseThen(tab.id) {
             if (BrowserExtensionManager.instance.isHostRunning()) BrowserExtensionManager.instance.releaseTab(tab, then) else then()
         }
+    }
+
+    /** Sets what [tab] does not load ([ResourceBlocker] flags). Main thread; images switch at once, the rest from the next request. */
+    fun setResourceBlocking(tab: BrowserTabSession, mask: Int) {
+        if (tab.blockMask != mask) tab.blockedCount.set(0)
+        tab.blockMask = mask
+        tab.webView?.settings?.blockNetworkImage = mask and ResourceBlocker.IMAGES != 0
     }
 
     fun toggleDesktopMode(tab: BrowserTabSession?, context: Context? = null) {
@@ -1024,6 +1044,8 @@ class BrowserSessionManager private constructor() {
                 javaScriptCanOpenWindowsAutomatically = true
 
                 BrowserIdentity.applyTo(this, context, tab.isDesktopMode)
+                // an agent's browser_open_url block=["images"] (popups inherit it from their opener)
+                blockNetworkImage = tab.blockMask and ResourceBlocker.IMAGES != 0
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     isAlgorithmicDarkeningAllowed = false
@@ -1228,6 +1250,13 @@ class BrowserSessionManager private constructor() {
                     return true
                 }
 
+                // Resources an agent asked this tab not to load (browser_open_url block=…): one field read while it blocks nothing
+                override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                    val mask = tab.blockMask
+                    if (mask == 0 || request == null) return null
+                    return ResourceBlocker.check(mask, request)?.also { tab.blockedCount.incrementAndGet() }
+                }
+
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     val scheme = uri.scheme?.lowercase() ?: return false
@@ -1311,6 +1340,8 @@ class BrowserSessionManager private constructor() {
                     if (!isUserGesture) return false
                     val popupTab = BrowserTabSession(initialUrl = "", initialTitle = "New Tab").also {
                         it.isDesktopMode = tab.isDesktopMode
+                        it.blockMask = tab.blockMask
+                        it.openerTabId = tab.id
                     }
                     // the opener's context: the Activity it is shown in now, not the one it was made on
                     transport.webView = createWebView(view?.context ?: context, popupTab, isDark, loadInitialUrl = false)

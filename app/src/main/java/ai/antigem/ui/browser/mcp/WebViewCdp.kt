@@ -348,6 +348,9 @@ object BrowserCdp {
 
     fun network(tabId: String): NetworkLog? = logs[tabId]
 
+    /** The DevTools target id of [tabId]'s open connection, if it has one (never opens a connection). */
+    fun targetIdOf(tabId: String): String? = sessions[tabId]?.takeIf { !it.closed }?.targetId
+
     /** This tab's DevTools connection, opening one if needed; null when unavailable (then callers use the fallbacks). */
     suspend fun session(tab: BrowserTabSession): CdpSession? {
         sessions[tab.id]?.let { if (!it.closed) return it else sessions.remove(tab.id, it) }

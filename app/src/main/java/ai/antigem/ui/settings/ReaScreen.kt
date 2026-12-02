@@ -493,7 +493,7 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
     val bridge by ai.antigem.data.rea.ReaWebBridge.state.collectAsState()
     InfoCard(
         L.settings.rea.websitesOptional, cardBg, cardBorder,
-        pill = if (bridge.running) L.common.listening to Amber else null
+        pill = if (bridge.reaOn) L.common.listening to Amber else null
     ) {
         Hint(L.settings.rea.letAgentsAnalyzeWebsitesOpenIn)
         SwitchRow(
@@ -508,7 +508,7 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
         SwitchRow(
             L.settings.rea.browserConnectionPortPort(bridge.port),
             L.settings.rea.opensEndpointSoReaCanReach(bridge.endpoint),
-            bridge.running
+            bridge.reaOn
         ) { ReaManager.setBrowserConnection(context, it) }
         Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
             Text(
@@ -517,7 +517,7 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
             )
         }
         bridge.error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-        if (bridge.running) {
+        if (bridge.reaOn) {
             CopyLine(bridge.endpoint, mono = true)
             Mono(
                 L.settings.rea.reaConnectionsOpen(bridge.connections, bridge.requests, (bridge.lastActivity?.let { L.settings.rea.lastValue(it) } ?: ""))
