@@ -21,8 +21,9 @@ import (
 // the app connects those with a key through OpenCode's own integration API.
 
 const (
-	KindOpenAI    = "openai"    // POST {base}/chat/completions
-	KindAnthropic = "anthropic" // POST {base}/messages
+	KindOpenAI          = "openai"           // POST {base}/chat/completions
+	KindOpenAIResponses = "openai-responses" // POST {base}/responses (gateways that only serve the Responses API)
+	KindAnthropic       = "anthropic"        // POST {base}/messages
 )
 
 var providerIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
@@ -118,6 +119,8 @@ func (m *Manager) writeConfig() error {
 		pkg := "@opencode/ai/providers/openai-compatible"
 		if p.Kind == KindAnthropic {
 			pkg = "@opencode/ai/providers/anthropic-compatible"
+		} else if p.Kind == KindOpenAIResponses {
+			pkg = "@opencode/ai/providers/openai-compatible/responses"
 		}
 		settings := map[string]interface{}{"baseURL": strings.TrimRight(p.BaseURL, "/")}
 		if p.APIKey != "" {
@@ -149,7 +152,8 @@ func (m *Manager) writeConfig() error {
 			// OpenCode v2 has no "reasoning" capability: one model with it makes OpenCode drop the whole provider. A
 			// reasoning model is told by the field its thinking streams in instead (an Anthropic one sends thinking blocks).
 			entry["capabilities"] = map[string]interface{}{"tools": !md.NoTools, "input": input, "output": []string{"text"}}
-			if md.Reasoning && p.Kind != KindAnthropic {
+			// reasoningField is a Chat Completions setting; Responses streams reasoning as its own items
+			if md.Reasoning && p.Kind == KindOpenAI {
 				entry["compatibility"] = map[string]interface{}{"reasoningField": reasoningField(p.BaseURL)}
 			}
 			models[md.ID] = entry
@@ -361,8 +365,8 @@ func validate(p *CustomProvider) error {
 	if p.Kind == "" {
 		p.Kind = KindOpenAI
 	}
-	if p.Kind != KindOpenAI && p.Kind != KindAnthropic {
-		return errors.New(`kind must be "openai" or "anthropic"`)
+	if p.Kind != KindOpenAI && p.Kind != KindOpenAIResponses && p.Kind != KindAnthropic {
+		return errors.New(`kind must be "openai", "openai-responses" or "anthropic"`)
 	}
 	if p.Name == "" {
 		return errors.New("a name is required")

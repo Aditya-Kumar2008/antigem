@@ -239,3 +239,55 @@ func TestOAuthCallbackForwarding(t *testing.T) {
 		t.Fatalf("non-loopback forwarded: %v", res)
 	}
 }
+
+func TestResponsesProviderKind(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+
+	res := doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers", `{"name":"x","kind":"bogus","base_url":"https://g/v1","models":[{"id":"a"}]}`)
+	if res["success"] != false {
+		t.Fatalf("unknown kind accepted: %v", res)
+	}
+
+	res = doJSON(t, m, http.MethodPost, "/api/opencode/custom-providers",
+		`{"name":"Gateway","kind":"openai-responses","base_url":"https://g.example/v1/","api_key":"sk-gw-9876","models":[{"id":"gpt-x","reasoning":true}]}`)
+	if res["success"] != true || res["provider"].(map[string]interface{})["kind"] != KindOpenAIResponses {
+		t.Fatalf("add: %v", res)
+	}
+
+	// editing with a blank key keeps the key and the protocol
+	res = doJSON(t, m, http.MethodPut, "/api/opencode/custom-providers/gateway",
+		`{"name":"Gateway","kind":"openai-responses","base_url":"https://g.example/v1","models":[{"id":"gpt-x","reasoning":true}]}`)
+	p := res["provider"].(map[string]interface{})
+	if res["success"] != true || p["kind"] != KindOpenAIResponses || p["has_api_key"] != true {
+		t.Fatalf("edit: %v", res)
+	}
+
+	// a fresh manager reads the saved protocol back
+	res = doJSON(t, NewManager(home, home, ""), http.MethodGet, "/api/opencode/custom-providers", "")
+	if got := res["providers"].([]interface{})[0].(map[string]interface{})["kind"]; got != KindOpenAIResponses {
+		t.Fatalf("persisted kind: %v", got)
+	}
+
+	data, err := os.ReadFile(m.configPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Providers map[string]struct {
+			Package  string                            `json:"package"`
+			Settings map[string]string                 `json:"settings"`
+			Models   map[string]map[string]interface{} `json:"models"`
+		} `json:"providers"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	g := cfg.Providers["gateway"]
+	if g.Package != "@opencode/ai/providers/openai-compatible/responses" || g.Settings["baseURL"] != "https://g.example/v1" || g.Settings["apiKey"] != "sk-gw-9876" {
+		t.Fatalf("responses provider config: %+v", g)
+	}
+	if _, ok := g.Models["gpt-x"]["compatibility"]; ok {
+		t.Fatalf("Chat Completions reasoningField set on a Responses model: %+v", g.Models["gpt-x"])
+	}
+}

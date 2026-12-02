@@ -384,7 +384,7 @@ fun OpenCodeSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
                         Text(
-                            L.opencode.settings.kindCompatibleCountModels(p.models.size, if (p.kind == "anthropic") "Anthropic" else "OpenAI") +  // i18n: keep (brand)
+                            L.opencode.settings.kindCompatibleCountModels(p.models.size, when (p.kind) { "anthropic" -> "Anthropic"; "openai-responses" -> "OpenAI Responses"; else -> "OpenAI" }) +  // i18n: keep (brand)
                                 p.models.count { it.images }.let { if (it > 0) L.opencode.settings.valueWithImages(it) else "" } +
                                 (p.api_key_hint?.let { L.opencode.settings.keyHint(it) } ?: if (p.has_api_key) L.opencode.settings.keySet else ""),
                             fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
@@ -442,6 +442,7 @@ private enum class ModelFilter(private val labelText: () -> String) { ALL({ L.op
  * Adding or editing a custom provider. Nearly full screen: an endpoint can list hundreds of models (OpenRouter has over
  * 400), so they sit in a lazy list with search, filters and select all / none, and each added model has its chips.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomProviderDialog(backend: OpenCodeChatBackend, initial: OpenCodeCustomProvider, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -554,8 +555,9 @@ private fun CustomProviderDialog(backend: OpenCodeChatBackend, initial: OpenCode
                         Column {
                             OutlinedTextField(name, { name = it }, label = { Text(L.common.name) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(selected = kind == "openai", onClick = { kind = "openai" }, label = { Text("OpenAI-compatible") })
+                                FilterChip(selected = kind == "openai-responses", onClick = { kind = "openai-responses" }, label = { Text("OpenAI Responses") })  // i18n: keep (brand)
                                 FilterChip(selected = kind == "anthropic", onClick = { kind = "anthropic" }, label = { Text(L.opencode.settings.anthropic) })
                             }
                             Spacer(Modifier.height(4.dp))
