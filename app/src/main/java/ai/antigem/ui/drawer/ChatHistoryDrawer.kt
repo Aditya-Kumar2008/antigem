@@ -608,76 +608,8 @@ fun ChatHistoryDrawer(
         )
     }
 
-    if (conversationToDelete != null) {
-        val targetConv = conversationToDelete!!
-        AlertDialog(
-            onDismissRequest = { conversationToDelete = null },
-            icon = {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            },
-            title = {
-                Text(
-                    text = L.drawer.chatHistoryDrawer.deleteConversation,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Text(
-                    text = L.drawer.chatHistoryDrawer.areYouSureYouWantTo(targetConv.title.ifBlank { L.drawer.chatHistoryDrawer.thisConversation }),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val id = targetConv.id
-                        conversationToDelete = null
-                        ai.antigem.data.preferences.PinnedChats.setPinned(id, false)
-                        onDeleteConversation(id)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(L.common.delete, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { conversationToDelete = null },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(L.common.cancel, fontSize = 13.5.sp)
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(18.dp)
-        )
+    conversationToDelete?.let { target ->
+        DeleteChatDialog(target, onDismiss = { conversationToDelete = null }, onDelete = onDeleteConversation)
     }
 
     // the theme's wallpaper in the sidebar too (TEST, see ThemeExtras): drawn behind a see-through sheet, cut to its shape
@@ -1741,11 +1673,7 @@ private fun ChatHistoryItemRow(
     // the chat's actions: a long press on the row opens them in a sheet (no ⋮ button on each row)
     var showActions by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
-    val isClaudeConv = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
-    // Claude Code and OpenCode chats: renamed, exported and shared through claudeActions (routed by agent)
-    val isAgentConv = conv.agent != ai.antigem.domain.model.AgentKind.AGY
-    // a read-only chat (a Claude Code subagent) gets fewer actions: copy id, rename, export, share and delete
-    val hasActions = !conv.readOnly || isClaudeConv
+    val hasActions = conversationHasActions(conv)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = Modifier
@@ -1960,124 +1888,241 @@ private fun ChatHistoryItemRow(
         }
     }
 
-    val context = LocalContext.current
+    // kept by the row (not the sheet): a share or export started from the sheet goes on after the sheet closes
     val scope = rememberCoroutineScope()
-    val snackbarHostState = ai.antigem.ui.components.LocalSnackbarHostState.current
 
     if (showRename && claudeActions != null) {
-        var newTitle by remember { mutableStateOf(conv.title) }
-        AlertDialog(
-            onDismissRequest = { showRename = false },
-            title = { Text(L.drawer.chatHistoryDrawer.renameChat, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    claudeActions.rename(conv.id, newTitle)
-                    showRename = false
-                }, enabled = newTitle.isNotBlank()) { Text(L.common.save) }
-            },
-            dismissButton = { TextButton(onClick = { showRename = false }) { Text(L.common.cancel) } }
-        )
+        RenameChatDialog(conv, claudeActions, onDismiss = { showRename = false })
     }
 
     if (showActions) {
-        val muted = MaterialTheme.colorScheme.onSurfaceVariant
-        fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = muted, danger: Boolean = false, run: () -> Unit) =
-            ChatAction(icon, label, tint, danger) {
-                showActions = false
-                run()
-            }
-        // organize · share and export · more · delete
-        val organize = buildList {
-            if (onTogglePin != null) add(action(Icons.Outlined.PushPin, if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop) {
-                onTogglePin()
-                AppToastHelper.showToast(if (isPinned) L.drawer.chatHistoryDrawer.chatUnpinned else L.drawer.chatHistoryDrawer.chatPinned, ChatToastType.SUCCESS)
-            })
-            // every agent: AGY renames go to the daemon annotations
-            if (claudeActions != null) add(action(Icons.Outlined.Edit, L.common.rename) { showRename = true })
-            if (claudeActions != null && !conv.readOnly) add(action(
-                if (conv.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
-                if (conv.archived) L.drawer.chatHistoryDrawer.unarchive else L.drawer.chatHistoryDrawer.archive
-            ) {
-                claudeActions.archive(conv.id, !conv.archived)
-                AppToastHelper.showToast(if (conv.archived) L.drawer.chatHistoryDrawer.chatUnarchived else L.drawer.chatHistoryDrawer.chatArchived, ChatToastType.SUCCESS)
-            })
-        }
-        val share = buildList {
-            add(action(Icons.Outlined.Share, L.common.share, ClaudeTerracotta) {
-                AppToastHelper.showToast(L.drawer.chatHistoryDrawer.preparingAntigemShare, ChatToastType.INFO)
-                scope.launch(Dispatchers.IO) {
-                    ConversationShareHelper.shareConversation(
-                        context = context,
-                        conversationId = conv.id,
-                        title = conv.title,
-                        loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
-                        snackbarHostState = snackbarHostState
-                    )
-                }
-            })
-            add(action(Icons.Outlined.Description, L.drawer.chatHistoryDrawer.exportMarkdownMd, GeminiBlue) {
-                AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingMarkdown, ChatToastType.INFO)
-                scope.launch(Dispatchers.IO) {
-                    ConversationExportHelper.exportConversation(
-                        context = context,
-                        conversationId = conv.id,
-                        title = conv.title,
-                        loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
-                        format = ConversationExportHelper.ExportFormat.MARKDOWN,
-                        snackbarHostState = snackbarHostState
-                    )
-                }
-            })
-            add(action(Icons.Outlined.Code, L.drawer.chatHistoryDrawer.exportStandaloneHtml, ai.antigem.theme.AppColors.success) {
-                AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingHtml, ChatToastType.INFO)
-                scope.launch(Dispatchers.IO) {
-                    ConversationExportHelper.exportConversation(
-                        context = context,
-                        conversationId = conv.id,
-                        title = conv.title,
-                        loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
-                        format = ConversationExportHelper.ExportFormat.HTML,
-                        snackbarHostState = snackbarHostState
-                    )
-                }
-            })
-            // an icon on the home screen that opens this chat (Settings → Home screen has widgets too)
-            if (!conv.readOnly && conv.parentConversationId == null) add(action(Icons.Outlined.AppShortcut, L.common.addToHomeScreen) {
-                ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, conv.id, conv.agent, conv.title)
-            })
-        }
-        val more = buildList {
-            if (!conv.readOnly) add(action(Icons.AutoMirrored.Filled.CallSplit, L.drawer.chatHistoryDrawer.forkConversation, ClaudeTerracotta) {
-                onForkConversation(conv.id)
-            })
-            if (isClaudeConv && claudeActions != null && !conv.readOnly) add(action(Icons.Outlined.Refresh, L.drawer.chatHistoryDrawer.restartChat) {
-                claudeActions.restart(conv.id) { msg ->
-                    scope.launch { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
-                }
-            })
-            add(action(Icons.Outlined.ContentCopy, L.drawer.chatHistoryDrawer.copyConversationId) {
-                if (SafeClipboard.copy(context, "Conversation ID", conv.id)) AppToastHelper.showToast(L.drawer.chatHistoryDrawer.conversationIdCopied, ChatToastType.SUCCESS)
-            })
-        }
-        // a running subagent is still being written: the bridge refuses to delete it
-        val delete = buildList {
-            if (!conv.readOnly || !conv.isRunning) add(action(Icons.Default.Delete, L.drawer.chatHistoryDrawer.deleteConversation2, MaterialTheme.colorScheme.error, danger = true) {
-                onRequestDelete(conv)
-            })
-        }
         ChatActionsSheet(
             title = displayName,
-            groups = listOf(organize, share, more, delete).filter { it.isNotEmpty() },
+            groups = chatActionGroups(
+                conv = conv,
+                scope = scope,
+                isPinned = isPinned,
+                onTogglePin = onTogglePin,
+                claudeActions = claudeActions,
+                onForkConversation = onForkConversation,
+                onRequestDelete = onRequestDelete,
+                onRename = { showRename = true },
+                onClose = { showActions = false }
+            ),
             onDismiss = { showActions = false }
         )
     }
 }
 
-/** One action in a chat's long-press sheet. */
-private class ChatAction(
+/** A chat has a menu (sidebar long press, chat header ⋮) unless it is a read-only chat of another agent than Claude Code. */
+internal fun conversationHasActions(conv: Conversation): Boolean =
+    !conv.readOnly || conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
+
+/** Renames [conv] (every agent goes through [claudeActions]; AGY renames go to the daemon annotations). */
+@Composable
+internal fun RenameChatDialog(conv: Conversation, claudeActions: ClaudeDrawerActions, onDismiss: () -> Unit) {
+    var newTitle by remember { mutableStateOf(conv.title) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(L.drawer.chatHistoryDrawer.renameChat, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(value = newTitle, onValueChange = { newTitle = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                claudeActions.rename(conv.id, newTitle)
+                onDismiss()
+            }, enabled = newTitle.isNotBlank()) { Text(L.common.save) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.cancel) } }
+    )
+}
+
+/**
+ * A chat's actions in groups (organize · share and export · more · delete), for the sidebar's long-press sheet and the
+ * chat header's ⋮ menu. Each one calls [onClose] first. [scope] must outlive the menu: share and export run on it.
+ * [onTogglePin] null (sub-agent chats) hides Pin.
+ */
+@Composable
+internal fun chatActionGroups(
+    conv: Conversation,
+    scope: kotlinx.coroutines.CoroutineScope,
+    isPinned: Boolean,
+    onTogglePin: (() -> Unit)?,
+    claudeActions: ClaudeDrawerActions?,
+    onForkConversation: (String) -> Unit,
+    onRequestDelete: (Conversation) -> Unit,
+    onRename: () -> Unit,
+    onClose: () -> Unit
+): List<List<ChatAction>> {
+    val context = LocalContext.current
+    val snackbarHostState = ai.antigem.ui.components.LocalSnackbarHostState.current
+    val isClaudeConv = conv.agent == ai.antigem.domain.model.AgentKind.CLAUDE
+    // Claude Code and OpenCode chats: renamed, exported and shared through claudeActions (routed by agent)
+    val isAgentConv = conv.agent != ai.antigem.domain.model.AgentKind.AGY
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    fun action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = muted, danger: Boolean = false, run: () -> Unit) =
+        ChatAction(icon, label, tint, danger) {
+            onClose()
+            run()
+        }
+    // organize · share and export · more · delete
+    val organize = buildList {
+        if (onTogglePin != null) add(action(Icons.Outlined.PushPin, if (isPinned) L.drawer.chatHistoryDrawer.unpin else L.drawer.chatHistoryDrawer.pinToTop) {
+            onTogglePin()
+            AppToastHelper.showToast(if (isPinned) L.drawer.chatHistoryDrawer.chatUnpinned else L.drawer.chatHistoryDrawer.chatPinned, ChatToastType.SUCCESS)
+        })
+        // every agent: AGY renames go to the daemon annotations
+        if (claudeActions != null) add(action(Icons.Outlined.Edit, L.common.rename, run = onRename))
+        if (claudeActions != null && !conv.readOnly) add(action(
+            if (conv.archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+            if (conv.archived) L.drawer.chatHistoryDrawer.unarchive else L.drawer.chatHistoryDrawer.archive
+        ) {
+            claudeActions.archive(conv.id, !conv.archived)
+            AppToastHelper.showToast(if (conv.archived) L.drawer.chatHistoryDrawer.chatUnarchived else L.drawer.chatHistoryDrawer.chatArchived, ChatToastType.SUCCESS)
+        })
+    }
+    val share = buildList {
+        add(action(Icons.Outlined.Share, L.common.share, ClaudeTerracotta) {
+            AppToastHelper.showToast(L.drawer.chatHistoryDrawer.preparingAntigemShare, ChatToastType.INFO)
+            scope.launch(Dispatchers.IO) {
+                ConversationShareHelper.shareConversation(
+                    context = context,
+                    conversationId = conv.id,
+                    title = conv.title,
+                    loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
+                    snackbarHostState = snackbarHostState
+                )
+            }
+        })
+        add(action(Icons.Outlined.Description, L.drawer.chatHistoryDrawer.exportMarkdownMd, GeminiBlue) {
+            AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingMarkdown, ChatToastType.INFO)
+            scope.launch(Dispatchers.IO) {
+                ConversationExportHelper.exportConversation(
+                    context = context,
+                    conversationId = conv.id,
+                    title = conv.title,
+                    loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
+                    format = ConversationExportHelper.ExportFormat.MARKDOWN,
+                    snackbarHostState = snackbarHostState
+                )
+            }
+        })
+        add(action(Icons.Outlined.Code, L.drawer.chatHistoryDrawer.exportStandaloneHtml, ai.antigem.theme.AppColors.success) {
+            AppToastHelper.showToast(L.drawer.chatHistoryDrawer.exportingHtml, ChatToastType.INFO)
+            scope.launch(Dispatchers.IO) {
+                ConversationExportHelper.exportConversation(
+                    context = context,
+                    conversationId = conv.id,
+                    title = conv.title,
+                    loadAgentMessages = claudeActions?.takeIf { isAgentConv }?.let { a -> suspend { a.loadMessages(conv.id) } },
+                    format = ConversationExportHelper.ExportFormat.HTML,
+                    snackbarHostState = snackbarHostState
+                )
+            }
+        })
+        // an icon on the home screen that opens this chat (Settings → Home screen has widgets too)
+        if (!conv.readOnly && conv.parentConversationId == null) add(action(Icons.Outlined.AppShortcut, L.common.addToHomeScreen) {
+            ai.antigem.data.homescreen.HomeShortcuts.pinChat(context, conv.id, conv.agent, conv.title)
+        })
+    }
+    val more = buildList {
+        if (!conv.readOnly) add(action(Icons.AutoMirrored.Filled.CallSplit, L.drawer.chatHistoryDrawer.forkConversation, ClaudeTerracotta) {
+            onForkConversation(conv.id)
+        })
+        if (isClaudeConv && claudeActions != null && !conv.readOnly) add(action(Icons.Outlined.Refresh, L.drawer.chatHistoryDrawer.restartChat) {
+            claudeActions.restart(conv.id) { msg ->
+                scope.launch { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
+            }
+        })
+        add(action(Icons.Outlined.ContentCopy, L.drawer.chatHistoryDrawer.copyConversationId) {
+            if (SafeClipboard.copy(context, "Conversation ID", conv.id)) AppToastHelper.showToast(L.drawer.chatHistoryDrawer.conversationIdCopied, ChatToastType.SUCCESS)
+        })
+    }
+    // a running subagent is still being written: the bridge refuses to delete it
+    val delete = buildList {
+        if (!conv.readOnly || !conv.isRunning) add(action(Icons.Default.Delete, L.drawer.chatHistoryDrawer.deleteConversation2, MaterialTheme.colorScheme.error, danger = true) {
+            onRequestDelete(conv)
+        })
+    }
+    return listOf(organize, share, more, delete).filter { it.isNotEmpty() }
+}
+
+/** Asks before deleting [targetConv] (sidebar long press and the chat header's ⋮ menu); a yes unpins it, then [onDelete]. */
+@Composable
+internal fun DeleteChatDialog(targetConv: Conversation, onDismiss: () -> Unit, onDelete: (String) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = L.drawer.chatHistoryDrawer.deleteConversation,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Text(
+                text = L.drawer.chatHistoryDrawer.areYouSureYouWantTo(targetConv.title.ifBlank { L.drawer.chatHistoryDrawer.thisConversation }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val id = targetConv.id
+                    onDismiss()
+                    ai.antigem.data.preferences.PinnedChats.setPinned(id, false)
+                    onDelete(id)
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(L.common.delete, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(L.common.cancel, fontSize = 13.5.sp)
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(18.dp)
+    )
+}
+
+/** One action in a chat's long-press sheet or the chat header's ⋮ menu. */
+internal class ChatAction(
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val label: String,
     val tint: Color,
@@ -2146,6 +2191,92 @@ private fun ChatActionsSheet(title: String, groups: List<List<ChatAction>>, onDi
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * The chat header's ⋮ menu (Settings → Appearance → Chat Header Icons → Chat menu): the same actions as a long press on
+ * the chat in the sidebar, as a dropdown under the button (place it inside the button's Box). [conv] null (a new chat
+ * with no message yet) shows nothing. Keep it composed while the button is shown: its rename and delete dialogs stay up
+ * after the dropdown closes, and share / export run on its scope.
+ */
+@Composable
+fun ChatHeaderActionsMenu(
+    conv: Conversation?,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    claudeActions: ClaudeDrawerActions?,
+    onForkConversation: (String) -> Unit,
+    onDeleteConversation: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val pinnedIds by ai.antigem.data.preferences.PinnedChats.ids.collectAsState()
+    var renameTarget by remember { mutableStateOf<Conversation?>(null) }
+    var deleteTarget by remember { mutableStateOf<Conversation?>(null) }
+    renameTarget?.let { target ->
+        if (claudeActions != null) RenameChatDialog(target, claudeActions, onDismiss = { renameTarget = null })
+    }
+    deleteTarget?.let { target ->
+        DeleteChatDialog(target, onDismiss = { deleteTarget = null }, onDelete = onDeleteConversation)
+    }
+    if (conv == null) return
+    // like the sidebar: only top-level chats can be pinned
+    val topLevel = conv.parentConversationId == null || conv.parentConversationId == conv.id
+    val isPinned = topLevel && conv.id in pinnedIds
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(12.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier.widthIn(min = 220.dp, max = 300.dp)
+    ) {
+        val groups = chatActionGroups(
+            conv = conv,
+            scope = scope,
+            isPinned = isPinned,
+            onTogglePin = if (topLevel) {
+                { ai.antigem.data.preferences.PinnedChats.setPinned(conv.id, !isPinned) }
+            } else null,
+            claudeActions = claudeActions,
+            onForkConversation = onForkConversation,
+            onRequestDelete = { deleteTarget = it },
+            onRename = { renameTarget = conv },
+            onClose = onDismiss
+        )
+        val title = (if (topLevel) null else conv.subagentRole?.takeIf { it.isNotBlank() }) ?: conv.title
+        if (title.isNotBlank()) {
+            Text(
+                text = title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .semantics { heading() }
+            )
+        }
+        groups.forEachIndexed { groupIndex, group ->
+            if (groupIndex > 0 || title.isNotBlank()) HorizontalDivider(
+                modifier = Modifier.padding(vertical = 4.dp),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            )
+            group.forEach { a ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            a.label,
+                            fontSize = 13.5.sp,
+                            color = if (a.danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    leadingIcon = { Icon(a.icon, contentDescription = null, tint = a.tint, modifier = Modifier.size(18.dp)) },
+                    onClick = a.onClick
+                )
             }
         }
     }

@@ -547,6 +547,20 @@ fun ChatScreen(
     val floatingSwitcherItems by viewModel.floatingSwitcherItems.collectAsState()
     val floatingSwitcherHandleIcon by viewModel.floatingSwitcherHandleIcon.collectAsState()
     val chatHeaderItems by viewModel.chatHeaderItems.collectAsState()
+    // a chat's actions (rename, archive, export…): the sidebar's long-press sheet and the header's ⋮ menu share them
+    val chatDrawerActions = remember(viewModel) {
+        ai.antigem.ui.drawer.ClaudeDrawerActions(
+            loadMessages = { id ->
+                if (viewModel.openCodeBackend.conversations.value.any { it.id == id }) viewModel.loadOpenCodeMessages(id)
+                else if (viewModel.codexBackend.conversations.value.any { it.id == id }) viewModel.loadCodexMessages(id)
+                else if (viewModel.localBackend.conversations.value.any { it.id == id }) viewModel.loadLocalMessages(id)
+                else viewModel.loadClaudeMessages(id)
+            },
+            rename = { id, title -> viewModel.renameConversation(id, title) },
+            archive = { id, archived -> viewModel.setConversationArchived(id, archived) },
+            restart = { id, onDone -> viewModel.claudeBackend.restartChat(id, onDone) }
+        )
+    }
     val floatingSwitcherAutoCollapseSec by viewModel.floatingSwitcherAutoCollapseSec.collectAsState()
     val isFloatingDiagnosticsEnabled by viewModel.isFloatingDiagnosticsEnabled.collectAsState()
     val isNetworkInspectorEnabled by viewModel.isNetworkInspectorEnabled.collectAsState()
@@ -1878,19 +1892,7 @@ fun ChatScreen(
                         codexEmail = codexAccount?.email
                     )
                 },
-                claudeActions = remember(viewModel) {
-                    ai.antigem.ui.drawer.ClaudeDrawerActions(
-                        loadMessages = { id ->
-                            if (viewModel.openCodeBackend.conversations.value.any { it.id == id }) viewModel.loadOpenCodeMessages(id)
-                            else if (viewModel.codexBackend.conversations.value.any { it.id == id }) viewModel.loadCodexMessages(id)
-                            else if (viewModel.localBackend.conversations.value.any { it.id == id }) viewModel.loadLocalMessages(id)
-                            else viewModel.loadClaudeMessages(id)
-                        },
-                        rename = { id, title -> viewModel.renameConversation(id, title) },
-                        archive = { id, archived -> viewModel.setConversationArchived(id, archived) },
-                        restart = { id, onDone -> viewModel.claudeBackend.restartChat(id, onDone) }
-                    )
-                }
+                claudeActions = chatDrawerActions
             )
         }
     ) {
@@ -2297,7 +2299,7 @@ fun ChatScreen(
                             // shortcut icons chosen in Settings > Appearance > Chat Header Icons (default: just New chat)
                             val headerShortcuts = chatHeaderItems.filter { id ->
                                 when (id) {
-                                    "newchat", "ide", "terminal", "browser" -> true
+                                    "newchat", "ide", "terminal", "browser", "more" -> true
                                     "notes" -> onNavigateToNotes != null
                                     "files" -> onNavigateToFiles != null
                                     // the Run panel lives in the main window, not in the floating chat
@@ -2307,14 +2309,21 @@ fun ChatScreen(
                             }
                             val runsGoing by ai.antigem.data.run.RunManager.runs.collectAsState()
                             val anyRunGoing = runsGoing.any { it.status == ai.antigem.data.run.RunStatus.RUNNING }
+                            // ⋮ (Chat menu): the open chat's sidebar actions; a new chat without a message has none, so it does nothing
+                            val headerMenuConv = currentConv
+                                ?.takeIf { "more" in headerShortcuts && messages.isNotEmpty() && it.id.isNotBlank() }
+                                ?.let { c -> conversations.firstOrNull { it.id == c.id } ?: jarvisConversations.firstOrNull { it.id == c.id } ?: c }
+                                ?.takeIf { ai.antigem.ui.drawer.conversationHasActions(it) }
+                            var chatMenuOpen by remember(headerMenuConv?.id) { mutableStateOf(false) }
                             if (headerShortcuts.isNotEmpty()) Spacer(modifier = Modifier.width(4.dp))
                             headerShortcuts.forEach { id ->
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
                                         .clip(CircleShape)
-                                        .clickable(role = Role.Button) {
+                                        .clickable(enabled = id != "more" || headerMenuConv != null, role = Role.Button) {
                                             when (id) {
+                                                "more" -> chatMenuOpen = true
                                                 "newchat" -> {
                                                     // same as the sidebar's New chat
                                                     val currentId = currentConv?.id
@@ -2356,6 +2365,7 @@ fun ChatScreen(
                                     }
                                     Icon(
                                         imageVector = when (id) {
+                                            "more" -> Icons.Default.MoreVert
                                             "run" -> Icons.Outlined.PlayCircle
                                             "ide" -> Icons.Outlined.Code
                                             "terminal" -> Icons.Outlined.Terminal
@@ -2371,10 +2381,27 @@ fun ChatScreen(
                                             "notes" -> L.chat.screen.openNotes
                                             "files" -> L.chat.screen.openFiles
                                             "run" -> if (anyRunGoing) L.chat.screen.runACommandIsRunning else L.chat.screen.openRunPanel
+                                            "more" -> L.chat.screen.chatMenu
                                             else -> L.chat.screen.newChat
                                         },
                                         tint = if (id == "run" && anyRunGoing) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                                         modifier = Modifier.size(19.dp)
+                                    )
+                                    // same actions as a long press on the chat in the sidebar, as a dropdown under the button
+                                    if (id == "more") ai.antigem.ui.drawer.ChatHeaderActionsMenu(
+                                        conv = headerMenuConv,
+                                        expanded = chatMenuOpen,
+                                        onDismiss = { chatMenuOpen = false },
+                                        claudeActions = chatDrawerActions,
+                                        onForkConversation = { forkId ->
+                                            conversationBackStack.clear()
+                                            viewModel.forkConversation(forkId)
+                                        },
+                                        onDeleteConversation = { deleteId ->
+                                            ConversationScrollCache.clear(deleteId)
+                                            conversationBackStack.removeAll { it.equals(deleteId, ignoreCase = true) }
+                                            viewModel.deleteConversation(deleteId)
+                                        }
                                     )
                                 }
                             }

@@ -2788,7 +2788,7 @@ private fun ChatHeaderIconsCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             Spacer(modifier = Modifier.height(10.dp))
 
-            val allAvailable = listOf("newchat", "ide", "terminal", "browser", "notes", "files", "run")
+            val allAvailable = listOf("newchat", "ide", "terminal", "browser", "notes", "files", "run", "more")
             val currentItems = items.filter { it in allAvailable }
             val displayedList = currentItems + allAvailable.filterNot { currentItems.contains(it) }
 
@@ -2802,6 +2802,7 @@ private fun ChatHeaderIconsCard(
                     "notes" -> L.common.notesToDos
                     "files" -> L.settings.dialog.filesFileExplorer
                     "run" -> L.settings.dialog.runBuildRunCommands
+                    "more" -> L.settings.dialog.chatMenuHeaderItem
                     else -> itemId
                 }
                 val itemIcon = when (itemId) {
@@ -2812,6 +2813,7 @@ private fun ChatHeaderIconsCard(
                     "notes" -> Icons.Outlined.EditNote
                     "files" -> Icons.Outlined.FolderOpen
                     "run" -> Icons.Outlined.PlayCircle
+                    "more" -> Icons.Default.MoreVert
                     else -> Icons.Outlined.AddComment
                 }
 
