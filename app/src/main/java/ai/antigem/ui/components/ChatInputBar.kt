@@ -496,13 +496,9 @@ fun ChatInputBar(
     startLiveDictationAction = { startLiveDictation() }
 
     fun stopLiveDictation() {
-        speechManager?.stopTranscriptionSession { finalText ->
-            if (finalText.isNotBlank()) {
-                val sep = if (baseTextBeforeDictation.isNotBlank() && !baseTextBeforeDictation.endsWith(" ")) " " else ""
-                val combined = baseTextBeforeDictation + sep + finalText
-                textFieldState.setTextAndPlaceCursorAtEnd(combined)
-            }
-        }
+        // The field already shows every utterance (finals via onFinalText, the unfinished one via onPartialText), so
+        // stop adds nothing; appending the stop text again duplicated it once the utterance had been finalized.
+        speechManager?.stopTranscriptionSession()
         isLiveDictating = false
         isDictationPaused = false
         recordMode = AudioRecordMode.VOICE_NOTE
