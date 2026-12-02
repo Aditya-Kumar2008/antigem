@@ -210,6 +210,7 @@ class LocalPtySession(
 
                 LocalEnvironmentManager.ensureGlibcEnvironment(context)
                 LocalEnvironmentManager.ensureClaudeWrapper(context)
+                LocalEnvironmentManager.ensureOpenCodeWrapper(context)
                 ai.antigem.data.adb.DeviceAccess.ensureTerminalCommands(context)
                 LocalEnvironmentManager.ensureTermuxApiDispatcher(context)
                 TermuxRelocation.ensurePackageHooks(context)

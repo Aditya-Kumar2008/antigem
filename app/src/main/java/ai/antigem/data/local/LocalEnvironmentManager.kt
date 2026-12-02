@@ -343,6 +343,99 @@ object LocalEnvironmentManager {
         }
     }
 
+    /** The app's OpenCode launcher: `$PREFIX/bin/opencode` (only while the in-app install exists, see [ensureOpenCodeWrapper]). */
+    fun getOpenCodeWrapperFile(context: Context): File = File(getBinDir(context), "opencode")
+
+    private const val OPENCODE_WRAPPER_MARKER = "# OpenCode launcher written by AntiGem"
+
+    /**
+     * Writes the OpenCode launcher, so `opencode` works in the terminal. The app installs OpenCode's official glibc build
+     * in `~/.opencode/bin` (not on the PATH), which Android cannot start by itself (the kernel finds no /lib/ld-linux
+     * loader and reports "no such file or directory"): the launcher starts it through the bundled glibc loader, the way
+     * the bridge does. It exists only while that binary does, because the bridge also looks for `opencode` on the PATH
+     * and a launcher alone would look like an installed OpenCode. A `$PREFIX/bin/opencode` that is not ours (an npm
+     * install) is left alone. Called on every server start, new terminal and finished in-app install; only rewrites what
+     * changed.
+     */
+    fun ensureOpenCodeWrapper(context: Context) {
+        if (AuthPreferences(context).isChrootModeSync()) return
+        try {
+            val prefix = getPrefixDir(context).absolutePath
+            val home = getHomeDir(context).absolutePath
+            val bin = getBinDir(context)
+            if (!bin.exists()) return
+            val target = File(home, ".opencode/bin/opencode")
+            val wrapper = getOpenCodeWrapperFile(context)
+            // a small regular file with our marker; exists() follows links, so a dangling link counts as free
+            val ours = !isSymlink(wrapper) && wrapper.isFile && wrapper.length() < 8192 &&
+                wrapper.readText().contains(OPENCODE_WRAPPER_MARKER)
+            if (!target.isFile) {
+                if (ours) wrapper.delete()
+                return
+            }
+            if (wrapper.exists() && !ours) return
+            val shimLine = GLIBC_SIGSYS_SHIM?.let {
+                "# x86_64: rewrites the syscalls Android blocks there for glibc programs (scripts/x86_64-glibc)\n" +
+                    "export LD_AUDIT=\"${'$'}GLIBC_LIB/$it\"\n"
+            } ?: ""
+            val script = """
+                |#!$prefix/bin/bash
+                |$OPENCODE_WRAPPER_MARKER (edits are overwritten; removed when OpenCode is uninstalled).
+                |# The app installs OpenCode's official glibc build in ~/.opencode/bin: start it through the bundled loader.
+                |TARGET="${target.absolutePath}"
+                |GLIBC_LIB="$prefix/glibc/lib"
+                |LOADER="${'$'}GLIBC_LIB/$GLIBC_LOADER"
+                |if [ ! -f "${'$'}TARGET" ]; then
+                |    echo "OpenCode is not installed. Install it in AntiGem: Settings > OpenCode." >&2
+                |    exit 127
+                |fi
+                |if [ ! -x "${'$'}LOADER" ]; then
+                |    echo "The glibc runtime is missing (${'$'}LOADER). Reopen AntiGem to restore it." >&2
+                |    exit 127
+                |fi
+                |# termux-exec is a bionic library: it must not be preloaded into the glibc process
+                |unset LD_PRELOAD
+                |# Android has no /tmp; OpenCode keeps its temp files in ${'$'}TMPDIR
+                |[ -n "${'$'}TMPDIR" ] || export TMPDIR="$prefix/tmp"
+                |${shimLine}# Through the loader OpenCode thinks it *is* the loader, so its own start of the background server
+                |# ("<itself> serve --service") fails. Start that server here first: OpenCode then finds and reuses it.
+                |case "${'$'}1" in
+                |    -v|--version|-h|--help|serve|service|upgrade|uninstall|completion) ;;
+                |    *)
+                |        REG="${'$'}{XDG_STATE_HOME:-${'$'}HOME/.local/state}/opencode/service.json"
+                |        PID=""
+                |        [ -f "${'$'}REG" ] && PID=${'$'}(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "${'$'}REG" | head -n 1)
+                |        if [ -z "${'$'}PID" ] || ! kill -0 "${'$'}PID" 2>/dev/null; then
+                |            if command -v setsid >/dev/null 2>&1; then DETACH="setsid"; else DETACH="nohup"; fi
+                |            ${'$'}DETACH "${'$'}LOADER" --library-path "${'$'}GLIBC_LIB" "${'$'}TARGET" serve --service </dev/null >/dev/null 2>&1 &
+                |            SPID=${'$'}!
+                |            # wait (up to 30 s) until the server has registered itself
+                |            for _ in ${'$'}(seq 150); do
+                |                grep -Eq "\"pid\": *${'$'}SPID([^0-9]|${'$'})" "${'$'}REG" 2>/dev/null && break
+                |                kill -0 "${'$'}SPID" 2>/dev/null || { echo "The OpenCode server did not start." >&2; break; }
+                |                sleep 0.2
+                |            done
+                |        fi
+                |        ;;
+                |esac
+                |exec "${'$'}LOADER" --library-path "${'$'}GLIBC_LIB" "${'$'}TARGET" "${'$'}@"
+                |""".trimMargin()
+            if (ours && wrapper.readText() == script) return
+            if (isSymlink(wrapper)) wrapper.delete()
+            val tmp = File(bin, ".opencode.tmp")
+            tmp.writeText(script)
+            tmp.setExecutable(true, false)
+            tmp.setReadable(true, false)
+            if (!tmp.renameTo(wrapper)) {
+                wrapper.delete()
+                tmp.renameTo(wrapper)
+            }
+            wrapper.setExecutable(true, false)
+        } catch (e: Exception) {
+            Log.w(TAG, "OpenCode launcher setup failed: ${e.message}")
+        }
+    }
+
     const val PREF_TERMUX_API_PROVIDER = "termux_api_provider"
     /** The termux-* commands are handled by AntiGem itself (the default). */
     const val TERMUX_API_PROVIDER_BUILTIN = "builtin"

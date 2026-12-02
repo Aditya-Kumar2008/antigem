@@ -353,6 +353,8 @@ class OpenCodeChatBackend(
                             _toasts.tryEmit(if (ok) "OpenCode ${if (action == "install") "installed" else "is up to date"}" else "OpenCode $action failed")
                             refreshStatus()
                             if (ok) {
+                                // `opencode` works in an open terminal right away, not only after the next restart
+                                ai.antigem.data.local.LocalEnvironmentManager.ensureOpenCodeWrapper(application)
                                 refreshModels()
                                 refreshAgents()
                                 refreshSessions()
