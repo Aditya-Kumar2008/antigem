@@ -60,6 +60,8 @@ import ai.antigem.theme.*
 import ai.antigem.i18n.L
 
 private val IMAGE_FILE_REGEX = Regex(".*\\.(png|jpe?g|webp|gif)(\\?.*)?$", RegexOption.IGNORE_CASE)
+// image files whose read counts toward the header's picture badge before the step's detail is loaded
+private val BADGE_IMAGE_EXTS = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
 
 /**
  * Clean, professional inline tool call component matching Cursor & Claude developer UI.
@@ -163,6 +165,16 @@ fun AgentToolCallCard(
     val isRejected = toolCall.status == "REJECTED"
     val isSuccess = toolCall.status == "SUCCESS" || (toolCall.status != "FAILED" && !isTerminated && !isRejected && !isPendingApproval && toolCall.exitCode == 0)
     val isFailed = toolCall.status == "FAILED" || (toolCall.exitCode != null && toolCall.exitCode != 0 && !isTerminated && !isRejected)
+    // the header's picture count: an image file read whose step came without its detail (Antigravity) counts as 1
+    // until opening it reads the real pictures (no fetch, just the file name)
+    val badgeCount = remember(shownImages.size, isViewFile, toolCall.detailPending, isSuccess, toolCall.filePath) {
+        when {
+            shownImages.isNotEmpty() -> shownImages.size
+            isViewFile && toolCall.detailPending && isSuccess &&
+                toolCall.filePath?.substringAfterLast('/')?.substringAfterLast('.', "")?.lowercase() in BADGE_IMAGE_EXTS -> 1
+            else -> 0
+        }
+    }
 
     val actionPrefix = when {
         isPendingApproval && isMcp -> L.components.agentToolCallCard.approveMcp
@@ -352,7 +364,7 @@ fun AgentToolCallCard(
             }
 
             // the tool returned pictures: shown framed when the card is opened
-            if (shownImages.isNotEmpty()) {
+            if (badgeCount > 0) {
                 Row(
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
@@ -363,7 +375,7 @@ fun AgentToolCallCard(
                 ) {
                     Icon(Icons.Default.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(11.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text(shownImages.size.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(badgeCount.toString(), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
