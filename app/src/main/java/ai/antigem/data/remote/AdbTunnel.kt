@@ -103,7 +103,12 @@ object AdbTunnel {
         cachedWirelessPort?.takeIf { reachable(it) }?.let { return it to "wireless" }
         cachedWirelessPort = null
         if (!AdbConnectManager.isWirelessDebuggingOn(context)) return null
-        val found = withTimeoutOrNull(6_000) { AdbConnectManager.connectPorts().first() } ?: return null
+        // Android can refuse the Wi-Fi search (e.g. no local network permission): treat it as not found, don't crash
+        val found = withTimeoutOrNull(6_000) {
+            try { AdbConnectManager.connectPorts().first() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { null }
+        } ?: return null
         cachedWirelessPort = found
         return found to "wireless"
     }

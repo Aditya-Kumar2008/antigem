@@ -514,12 +514,19 @@ object AdbConnectManager {
         }
         val host = _state.value.host
         try {
+            var searchError: String? = null
             val target = port ?: run {
                 _state.update { it.copy(busy = L.adb.connectManager.lookingForTheWirelessDebuggingPort) }
-                withTimeoutOrNull(25_000) { localServicePorts(CONNECT_SERVICE).first() }
+                withTimeoutOrNull(25_000) {
+                    // Android can refuse the Wi-Fi search (e.g. no local network permission): report it, don't crash
+                    try { localServicePorts(CONNECT_SERVICE).first() }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { searchError = e.message ?: L.adb.connectManager.mdnsDiscoveryFailed; null }
+                }
             }
             if (target == null) {
-                if (!quiet) report(L.adb.connectManager.couldntFindTheWirelessDebuggingPort, true)
+                // a refused search is shown even when quiet: the user has to change a setting to fix it
+                searchError?.let { report(it, true) } ?: run { if (!quiet) report(L.adb.connectManager.couldntFindTheWirelessDebuggingPort, true) }
                 return false
             }
             _state.update { it.copy(busy = L.adb.connectManager.connectingToHostTarget(host, target)) }
@@ -693,7 +700,11 @@ object AdbConnectManager {
             override fun onServiceLost(info: NsdServiceInfo) {}
             override fun onDiscoveryStarted(serviceType: String) {}
             override fun onDiscoveryStopped(serviceType: String) {}
-            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) { close(IllegalStateException("mDNS discovery failed ($errorCode)")) }
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                // 7 = FAILURE_PERMISSION_DENIED (Android 17+): the user hasn't allowed searching the local network
+                val message = if (errorCode == 7) L.adb.connectManager.wifiSearchNotAllowed else "mDNS discovery failed ($errorCode)"
+                close(IllegalStateException(message))
+            }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
         }
         nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
