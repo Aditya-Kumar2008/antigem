@@ -507,18 +507,18 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
 
         SwitchRow(
             L.settings.rea.browserConnectionPortPort(bridge.port),
-            L.settings.rea.opensEndpointSoReaCanReach(bridge.endpoint),
+            L.settings.rea.opensEndpointSoReaCanReach,
             bridge.reaOn
         ) { ReaManager.setBrowserConnection(context, it) }
         Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
             Text(
-                L.settings.rea.whileThisIsOnAnyApp(bridge.port),
+                L.settings.rea.whileThisIsOnAnyApp,
                 fontSize = 12.sp, color = Amber, modifier = Modifier.padding(10.dp)
             )
         }
         bridge.error?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
         if (bridge.reaOn) {
-            CopyLine(bridge.endpoint, mono = true)
+            bridge.reaEndpoint?.let { CopyLine(it, mono = true) }
             Mono(
                 L.settings.rea.reaConnectionsOpen(bridge.connections, bridge.requests, (bridge.lastActivity?.let { L.settings.rea.lastValue(it) } ?: ""))
             )

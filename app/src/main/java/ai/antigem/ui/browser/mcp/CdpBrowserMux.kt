@@ -360,8 +360,6 @@ internal class CdpBrowserMux(
         /** Closes every page session on [tabId] (a Google sign-in page is about to load in it). */
         fun releaseTab(tabId: String) = live.forEach { it.dropTab(tabId) }
 
-        fun closeAll() = live.forEach { it.shutdown() }
-
         /** A blank tab is "about:blank" to DevTools clients, as in Chrome (Puppeteer waits for a URL before using a new page). */
         private fun urlOf(tab: BrowserTabSession) = tab.url.ifBlank { "about:blank" }
 

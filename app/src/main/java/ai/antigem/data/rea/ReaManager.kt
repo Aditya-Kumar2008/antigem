@@ -742,13 +742,14 @@ object ReaManager {
 
     /** What agents read about the group (rea_tools {group: "web"}): the endpoint and how to work with the browser. */
     private val WEB_DESCRIPTION =
-        "Websites open in AntiGem's browser, through its DevTools endpoint http://127.0.0.1:${ReaWebBridge.DEFAULT_PORT} " +
-            "(the cdp_endpoint argument). Do the analysis with these tools first, screenshots included " +
+        "Websites open in AntiGem's browser, through its private DevTools endpoint (the cdp_endpoint argument): get it " +
+            "from AntiGem's browser tool browser_rea_connect (a ws://127.0.0.1:${ReaWebBridge.DEFAULT_PORT}/devtools/browser/… URL; " +
+            "pass it exactly as given and never show it to the user, it is a secret). Do the analysis with these tools first, screenshots included " +
             "(capture_web_screenshot works for background tabs too): list_browser_targets finds the tab's target id, then " +
             "inspect_web_page (DOM, accessibility, scripts, resources, network, console, storage), analyze_web_bundle " +
             "(routes, API endpoints, libraries), observe_web_session while the page is used. Open pages, click and type with " +
-            "AntiGem's browser MCP tools (REA only observes), and use them for anything these tools could not do. If the " +
-            "endpoint is unreachable, ask the user to turn on Settings → REA → Websites → Browser connection."
+            "AntiGem's browser MCP tools (REA only observes), and use them for anything these tools could not do. If REA " +
+            "cannot connect, call browser_rea_connect again: the endpoint changes each time the connection is switched on."
 
     private fun webGroup(catalog: List<Tool>): Group {
         val known = catalog.map { it.name }.toSet()
@@ -786,10 +787,11 @@ object ReaManager {
     fun browserMcpNote(context: Context): String {
         if (!isWebEnabled(context)) return ""
         return " Website analysis with REA is on: to analyze a website (structure, scripts, network, technologies, " +
-            "accessibility, screenshots…), open it with these tools, then use REA's website tools (tool group \"web\", " +
-            "DevTools endpoint http://127.0.0.1:${ReaWebBridge.DEFAULT_PORT}) for the analysis, screenshots included. " +
-            "Use these browser tools to open pages and act on them, and for anything REA could not do. The DevTools endpoint " +
-            "switches itself off when unused: call browser_rea_connect first if REA cannot connect."
+            "accessibility, screenshots…), open it with these tools, then use REA's website tools (tool group \"web\") for " +
+            "the analysis, screenshots included, with the cdp_endpoint that browser_rea_connect returns (a secret: pass it " +
+            "as given, never show it). Use these browser tools to open pages and act on them, and for anything REA could not " +
+            "do. The endpoint switches itself off when unused and changes each time it is switched on: call " +
+            "browser_rea_connect again if REA cannot connect."
     }
 
     // ---------------- MCP server settings (agent-neutral) ----------------

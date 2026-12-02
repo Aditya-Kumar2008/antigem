@@ -43,29 +43,19 @@ import kotlin.concurrent.thread
 import ai.antigem.i18n.L
 
 /**
- * The loopback DevTools server of AntiGem's browser (127.0.0.1:[DEFAULT_PORT]), with two users that switch it on:
- * - REA ([REA], Settings → REA → Websites), described below: no token, browser tabs' page sockets only;
- * - the Automation endpoint for Playwright, Puppeteer and other CDP clients ([CdpEndpoint], browser ⋮ menu): every
- *   request carries the endpoint's token (path prefix /<token>/, ?token= or Authorization: Bearer) and gets the full
- *   endpoint: a browser socket ([CdpBrowserMux]), page sockets, and /json/new, /json/close, /json/activate. Requests
- *   with a wrong token are refused, and so are token-less ones unless REA has the server on.
- * The server runs while either user wants it and stops when neither does.
- *
- * Settings → REA → Websites: lets REA's website tools (list_browser_targets, inspect_web_page, capture_web_screenshot…)
- * reach the app's own browser tabs over the Chrome DevTools Protocol.
- *
- * REA (in the proot Ubuntu container) only accepts a loopback TCP endpoint (`http://127.0.0.1:PORT`), while the WebView
- * serves DevTools on its abstract socket `webview_devtools_remote_<pid>`. This bridge listens on 127.0.0.1:[port] and
- * forwards to that socket, with these changes:
- * - `/json/list` shows only the browser's tabs (never the chat, mini apps or Google sign-in pages);
- * - `/json/version` names a page socket: WebView reports `/devtools/browser` without the id REA requires, and per-page
- *   sockets let the bridge refuse every page that is not a browser tab;
- * - `Page.captureScreenshot` of a tab that is not on screen (or that DevTools does not answer, e.g. the phone is locked)
- *   is answered with the WebView's own drawing, so REA's screenshots work for background tabs too;
- * - the browser socket, `/json/new`, `/json/close`, `/json/activate` and requests from web pages (Origin header,
- *   non-loopback Host) are refused.
- *
- * Off by default and never started on its own: any app on the phone can connect to a loopback port while it listens.
+ * The loopback DevTools server of AntiGem's browser (127.0.0.1:[DEFAULT_PORT]), with two users that switch it on, and a
+ * token for each (any app on the phone can reach a loopback port, so nothing is served without one):
+ * - REA ([REA], Settings → REA → Websites): REA's website tools (list_browser_targets, inspect_web_page,
+ *   capture_web_screenshot…) analyze the browser's tabs. REA's client only takes a literal loopback URL without a
+ *   path, query or user info, except the browser-socket form `ws://127.0.0.1:PORT/devtools/browser/<id>` (and it hides
+ *   the id in its output): the id is REA's token, new each time REA's switch goes on and gone when it goes off (or
+ *   after [IDLE_STOP_MS] unused). Agents get that endpoint from the browser tool browser_rea_connect.
+ * - the Automation endpoint for Playwright, Puppeteer and other CDP clients ([CdpEndpoint], browser ⋮ menu): the
+ *   endpoint's token as a path prefix /<token>/, ?token= or Authorization: Bearer; it also gets page sockets and
+ *   /json/version, /json/list, /json/new, /json/close, /json/activate.
+ * Both get the browser socket of [CdpBrowserMux], which shows only the browser's tabs (never the chat, mini apps or
+ * Google sign-in pages) and draws screenshots of tabs that are not on screen itself. Requests from web pages (Origin
+ * header, non-loopback Host) are refused. The server runs while either user wants it and stops when neither does.
  */
 object ReaWebBridge {
     private const val TAG = "ReaWebBridge"
@@ -92,10 +82,10 @@ object ReaWebBridge {
         /** The Automation endpoint holds the server on. */
         val cdpOn: Boolean = false,
         /** Automation endpoint clients connected right now. */
-        val cdpClients: Int = 0
-    ) {
-        val endpoint: String get() = "http://127.0.0.1:$port"
-    }
+        val cdpClients: Int = 0,
+        /** REA's endpoint, the cdp_endpoint agents pass to REA's website tools (secret; null while REA's switch is off). */
+        val reaEndpoint: String? = null
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -110,6 +100,8 @@ object ReaWebBridge {
     private val open = Collections.newSetFromMap(ConcurrentHashMap<java.io.Closeable, Boolean>())
     /** Connections of Automation endpoint clients (a subset of [open]): closed when the endpoint goes off or its token changes. */
     private val tokenOpen = Collections.newSetFromMap(ConcurrentHashMap<java.io.Closeable, Boolean>())
+    /** Connections that came with REA's token: closed when REA's switch goes off. */
+    private val reaOpen = Collections.newSetFromMap(ConcurrentHashMap<java.io.Closeable, Boolean>())
     /** Upstream page sockets by browser tab id: closed before a Google sign-in page loads in that tab. */
     private val tabSockets = ConcurrentHashMap<String, MutableSet<java.io.Closeable>>()
     private val holders = ConcurrentHashMap.newKeySet<String>()
@@ -152,6 +144,7 @@ object ReaWebBridge {
             }
         }
         if (holders.add(holder) && holder == REA) {
+            reaToken = newReaToken()
             // DevTools must be on for the WebView to serve its socket (the browser turns it on too)
             ai.antigem.ui.browser.WebDebug.hold("rea")
             // no secret for REA (its client may drop a path): it stops itself when nobody used it for a while
@@ -169,7 +162,7 @@ object ReaWebBridge {
                 }
             }
         }
-        _state.update { it.copy(running = true, error = null, reaOn = REA in holders, cdpOn = CdpEndpoint.HOLDER in holders) }
+        _state.update { it.copy(running = true, error = null, reaOn = REA in holders, cdpOn = CdpEndpoint.HOLDER in holders, reaEndpoint = reaUrl(port)) }
         return true
     }
 
@@ -181,8 +174,9 @@ object ReaWebBridge {
             ai.antigem.ui.browser.WebDebug.drop("rea")
             idleWatch?.cancel()
             idleWatch = null
-            // REA's own connections (everything that is not a token client)
-            open.filter { it !in tokenOpen }.forEach { runCatching { it.close() } }
+            reaToken = null
+            reaOpen.toList().forEach { runCatching { it.close() } }
+            reaOpen.clear()
         } else {
             closeTokenClients()
         }
@@ -193,16 +187,19 @@ object ReaWebBridge {
             open.toList().forEach { runCatching { it.close() } }
             open.clear()
             tokenOpen.clear()
-            _state.update { it.copy(running = false, connections = 0, cdpClients = 0, error = null, reaOn = false, cdpOn = false) }
+            reaOpen.clear()
+            _state.update { it.copy(running = false, connections = 0, cdpClients = 0, error = null, reaOn = false, cdpOn = false, reaEndpoint = null) }
             Log.i(TAG, "stopped")
         } else {
-            _state.update { it.copy(reaOn = REA in holders, cdpOn = CdpEndpoint.HOLDER in holders) }
+            _state.update { it.copy(reaOn = REA in holders, cdpOn = CdpEndpoint.HOLDER in holders, reaEndpoint = reaUrl(it.port)) }
         }
     }
 
+    private fun reaUrl(port: Int): String? = reaToken?.takeIf { REA in holders }?.let { "ws://127.0.0.1:$port/devtools/browser/$it" }
+
     /** Ends every Automation endpoint connection (the endpoint went off, or its token changed). */
     fun closeTokenClients() {
-        CdpBrowserMux.closeAll()
+        // closing a client's socket also ends its browser socket session (CdpBrowserMux)
         tokenOpen.toList().forEach { runCatching { it.close() } }
         tokenOpen.clear()
     }
@@ -237,54 +234,44 @@ object ReaWebBridge {
                 respond(out, 403, JSONObject().put("error", "Only local DevTools clients (REA, Playwright, Puppeteer) may use this endpoint."))
                 return
             }
-            // The Automation endpoint's token: /<token>/…, ?token=… or Authorization: Bearer …
+            // Every request carries a token: the Automation endpoint's (/<token>/…, ?token=… or Authorization: Bearer …)
+            // or REA's (ws://127.0.0.1:PORT/devtools/browser/<token>, the only form REA's client can send)
             var path = request.path.substringBefore('?')
             val query = request.path.substringAfter('?', "")
             var token: String? = null
             TOKEN_PATH.matchEntire(path)?.let { token = it.groupValues[1]; path = it.groupValues[2].ifEmpty { "/" } }
+            if (token == null) REA_PATH.matchEntire(path)?.let { token = it.groupValues[1]; path = "/devtools/browser" }
             if (token == null) token = query.split('&').firstOrNull { it.startsWith("token=") }?.substringAfter('=')
             if (token == null) token = request.headers["authorization"]?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim()
-            if (token != null) {
-                if (!CdpEndpoint.tokenMatches(token)) {
-                    respond(out, 401, JSONObject().put("error", "Wrong or old token. Copy the endpoint again in AntiGem: browser ⋮ menu → Automation endpoint."))
+            val given = token
+            val kind = when {
+                given == null -> {
+                    respond(out, 401, JSONObject().put("error", "This endpoint needs a token. Playwright, Puppeteer: copy the endpoint URL from " +
+                        "AntiGem's browser ⋮ menu → Automation endpoint. REA: agents get its endpoint from the browser tool browser_rea_connect."))
                     return
                 }
-                tokenOpen.add(client)
-                try {
-                    handleToken(client, request, path, query, host, out)
-                } finally {
-                    tokenOpen.remove(client)
+                CdpEndpoint.tokenMatches(given) -> CdpEndpoint.HOLDER
+                reaTokenMatches(given) -> REA
+                else -> {
+                    respond(out, 401, JSONObject().put("error", "Wrong or old token. Playwright, Puppeteer: copy the endpoint again (browser ⋮ menu → " +
+                        "Automation endpoint). REA: call browser_rea_connect again, its endpoint changes each time it is switched on."))
+                    return
                 }
-                return
             }
-            if (REA !in holders) {
-                respond(out, 401, JSONObject().put("error", "This endpoint needs AntiGem's token: copy the endpoint URL from the browser ⋮ menu → Automation endpoint."))
-                return
+            val owned = if (kind == REA) reaOpen else tokenOpen
+            owned.add(client)
+            if (kind == REA) {
+                lastUse = android.os.SystemClock.elapsedRealtime()
+                _state.update { it.copy(connections = it.connections + 1) }
             }
-            lastUse = android.os.SystemClock.elapsedRealtime()
-            val upgrade = request.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true
-            when {
-                upgrade && path.startsWith("/devtools/page/") -> pipePage(client, request, path.removePrefix("/devtools/page/"), token = false)
-                request.method != "GET" -> respond(out, 405, JSONObject().put("error", "Method not allowed"))
-                path == "/json/version" -> {
-                    activity("GET /json/version")
-                    val version = JSONObject(String(upstreamGet("/json/version", host), Charsets.UTF_8))
-                    val first = runBlocking { browserTargets() }.keys.firstOrNull() ?: "none"
-                    version.put("webSocketDebuggerUrl", "ws://$host/devtools/page/$first")
-                    respond(out, 200, version)
+            try {
+                handleToken(client, request, path, query, host, out, given, owned)
+            } finally {
+                owned.remove(client)
+                if (kind == REA) {
+                    lastUse = android.os.SystemClock.elapsedRealtime()
+                    _state.update { it.copy(connections = (it.connections - 1).coerceAtLeast(0)) }
                 }
-                path == "/json" || path == "/json/list" -> {
-                    activity("GET /json/list")
-                    val all = JSONArray(String(upstreamGet("/json/list", host), Charsets.UTF_8))
-                    val allowed = runBlocking { browserTargets() }.keys
-                    val list = JSONArray()
-                    for (i in 0 until all.length()) {
-                        val t = all.optJSONObject(i) ?: continue
-                        if (t.optString("id") in allowed) list.put(t)
-                    }
-                    respond(out, 200, list)
-                }
-                else -> respond(out, 404, JSONObject().put("error", "Not available through AntiGem's REA bridge: $path"))
             }
         } catch (e: Exception) {
             Log.w(TAG, "request failed: ${e.message}")
@@ -295,6 +282,20 @@ object ReaWebBridge {
     }
 
     private val TOKEN_PATH = Regex("^/([0-9a-f]{32})(/.*)?$")
+    private val REA_PATH = Regex("^/devtools/browser/([0-9a-f]{32})$")
+
+    /** REA's token: new each time REA's switch goes on, gone when it goes off. */
+    @Volatile private var reaToken: String? = null
+
+    private fun reaTokenMatches(candidate: String): Boolean {
+        val current = reaToken ?: return false
+        return REA in holders && java.security.MessageDigest.isEqual(candidate.toByteArray(Charsets.UTF_8), current.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun newReaToken(): String {
+        val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
 
     /** Holds the WebView's DevTools on while an Automation endpoint request runs. */
     private inline fun <T> tokenUse(block: () -> T): T {
@@ -333,9 +334,12 @@ object ReaWebBridge {
     }
 
     /** An Automation endpoint request ([path] without the token). */
-    private fun handleToken(client: Socket, request: Request, path: String, query: String, host: String, out: OutputStream) = tokenUse {
+    private fun handleToken(
+        client: Socket, request: Request, path: String, query: String, host: String, out: OutputStream, token: String,
+        owned: MutableSet<java.io.Closeable>
+    ) = tokenUse {
         val upgrade = request.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true
-        val prefix = "/" + CdpEndpoint.state.value.token
+        val prefix = "/$token"
         if (!ensureDevTools()) {
             respond(out, 503, JSONObject().put("error", "AntiGem's browser DevTools did not start. Open the browser once and try again."))
             return@tokenUse
@@ -355,7 +359,7 @@ object ReaWebBridge {
                 CdpBrowserMux(appContext, client, client.getInputStream(), out,
                     { JSONObject(String(upstreamGet("/json/version", host), Charsets.UTF_8)) }, ::activity).run()
             }
-            upgrade && path.startsWith("/devtools/page/") -> pipePage(client, request, path.removePrefix("/devtools/page/"), token = true)
+            upgrade && path.startsWith("/devtools/page/") -> pipePage(client, request, path.removePrefix("/devtools/page/"), owned)
             request.method != "GET" && request.method != "PUT" -> respond(out, 405, JSONObject().put("error", "Method not allowed"))
             path == "/json/version" || path == "/json/version/" -> {
                 val version = JSONObject(String(upstreamGet("/json/version", host), Charsets.UTF_8))
@@ -582,7 +586,7 @@ object ReaWebBridge {
      * A client's WebSocket to one browser tab (REA's, or a token client's when [token]), forwarded frame by frame to the
      * WebView's page socket.
      */
-    private fun pipePage(client: Socket, request: Request, targetId: String, token: Boolean) {
+    private fun pipePage(client: Socket, request: Request, targetId: String, owned: MutableSet<java.io.Closeable>) {
         val tab = runBlocking { browserTargets() }[targetId]
         val out = client.getOutputStream()
         if (tab == null) {
@@ -597,11 +601,10 @@ object ReaWebBridge {
         }).joinToString("\r\n")
         val upstream = connectDevTools()
         open.add(upstream)
-        // a token client's page socket belongs to the endpoint: REA's switch going off leaves it alone
-        if (token) tokenOpen.add(upstream)
+        // the page socket belongs to the client's switch (REA's or the Automation endpoint's): it ends with it
+        owned.add(upstream)
         tabSockets.getOrPut(tab.id) { Collections.newSetFromMap(ConcurrentHashMap()) }.add(upstream)
-        if (!token) _state.update { it.copy(connections = it.connections + 1) }
-        activity(if (token) L.rea.webBridge.cdpAttachedToValue(tab.url.ifBlank { tab.title }) else L.rea.webBridge.reaAttachedToValue(tab.url.ifBlank { tab.title }))
+        activity(L.rea.webBridge.cdpAttachedToValue(tab.url.ifBlank { tab.title }))
         try {
             client.soTimeout = 0
             val upIn = upstream.inputStream
@@ -689,10 +692,9 @@ object ReaWebBridge {
             Log.w(TAG, "page connection failed: ${e.message}")
         } finally {
             open.remove(upstream)
-            tokenOpen.remove(upstream)
+            owned.remove(upstream)
             tabSockets[tab.id]?.remove(upstream)
             runCatching { upstream.close() }
-            if (!token) _state.update { it.copy(connections = (it.connections - 1).coerceAtLeast(0)) }
             // Chromium can reset emulation when another DevTools client leaves: restore what the browser set
             scope.launch {
                 runCatching {
