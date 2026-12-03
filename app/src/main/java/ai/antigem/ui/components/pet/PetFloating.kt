@@ -116,6 +116,8 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
     private const val ID_BUBBLE = "pet_bubble"
     /** The hop before a chat opens: up and down in ~0.2 s, then its landing squash. */
     private const val OPEN_AFTER_HOP_MS = 320L
+    /** The long-press glance stays this long, and this long again after each touch in it. */
+    private const val GLANCE_S = 12f
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
@@ -416,21 +418,21 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
      * floating chat window ([float]) or in AntiGem. The floating window shows the app's chat, so it needs the app
      * running (as the home screen's Reply links): otherwise the chat opens in AntiGem.
      */
-    /** The pet's short hop first ([PetSim.onOpenChat]), then [openBestChat] once it has landed; one at a time. */
+    /** The pet's short hop first ([PetSim.onOpenChat]), then [openChat] once it has landed; one at a time. */
     private var openJob: Job? = null
 
-    private fun hopThenOpen(sim: PetSim, float: Boolean) {
+    /** [target]: the chat to open (id, agent); null: the one that needs the user most. */
+    private fun hopThenOpen(sim: PetSim, float: Boolean, target: Pair<String, AgentKind>? = null) {
         if (openJob?.isActive == true) return
         sim.onOpenChat()
         openJob = scope.launch {
             delay(OPEN_AFTER_HOP_MS)
-            openBestChat(float)
+            openChat(target ?: ai.antigem.data.attention.AgentNotifier.bestChatToOpen(), float)
         }
     }
 
-    private fun openBestChat(float: Boolean) {
+    private fun openChat(best: Pair<String, AgentKind>?, float: Boolean) {
         val a = app ?: return
-        val best = ai.antigem.data.attention.AgentNotifier.bestChatToOpen()
         val vm = chat.value
         val intent = when {
             vm == null -> best?.let { ai.antigem.data.homescreen.HomeLinks.intent(a, ai.antigem.data.homescreen.HomeLinks.Target.Chat(it.second, it.first)) }
@@ -451,6 +453,21 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
             }
         }
         runCatching { a.startActivity(intent) }.onFailure { Log.w(TAG, "open chat: ${it.message}") }
+    }
+
+    /** Approve / Deny / an answer from the glance; says why when it did not work. */
+    private fun answerFromGlance(c: ai.antigem.data.attention.AttentionHub.ChatState, item: ai.antigem.data.attention.AttentionHub.Item, action: String, answer: String?) {
+        scope.launch {
+            ai.antigem.data.attention.AttentionHub.answer(c.id, item.id, action, answer).onFailure { e ->
+                app?.let { Toast.makeText(it, L.attention.notifier.didNotWorkValue(e.message.orEmpty()), Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    /** Stop on the glance: the chat's current turn ends (as its stop button in the chat). */
+    private fun stopFromGlance(c: ai.antigem.data.attention.AttentionHub.ChatState) {
+        if (!ai.antigem.data.jarvis.JarvisController.isAttached) return
+        scope.launch { runCatching { ai.antigem.data.jarvis.JarvisDriver.stop(c.id) }.onFailure { Log.w(TAG, "stop: ${it.message}") } }
     }
 
     /** Opens AntiGem on Settings → Pets (the pet's menu). */
@@ -592,7 +609,8 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         val h = if (ses.menuSize.height > 0) ses.menuSize.height else (126 * density).roundToInt()
         val at = anchorAboveHead(ses.sim, w, h, ses.area.width(), 0)
         val x = ses.area.left + at.x
-        val y = ses.area.top + at.y
+        // the glance can be taller than the room above or below the pet: kept on screen
+        val y = ses.area.top + at.y.coerceIn(0, max(0, ses.area.height() - h))
         if (x == p.x && y == p.y) return false
         p.x = x
         p.y = y
@@ -612,21 +630,35 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                 }
                 .padding(8.dp) // room for the shadow
         ) {
-            PetMenu(
-                kind = ses.kind,
-                look = ses.look,
-                onDance = s::dance,
-                onSpecial = s::special,
-                onTreat = s::treat,
-                onNap = s::nap,
-                onSettings = {
-                    s.menuOpen = false
-                    openSettings()
+            PetGlancePanel(
+                onTouch = { s.keepMenuOpen(GLANCE_S) },
+                onAnswer = { c, item, action, answer ->
+                    s.keepMenuOpen(GLANCE_S)
+                    answerFromGlance(c, item, action, answer)
                 },
-                onHide = s::hide,
-                onOpenChat = { hopThenOpen(s, float = false) },
-                onFloat = { hopThenOpen(s, float = true) }
-            )
+                onOpen = { c, float -> hopThenOpen(s, float, c.id to c.agent) },
+                onStop = { c ->
+                    s.keepMenuOpen(GLANCE_S)
+                    stopFromGlance(c)
+                }
+            ) { noChat ->
+                PetMenu(
+                    kind = ses.kind,
+                    look = ses.look,
+                    onDance = s::dance,
+                    onSpecial = s::special,
+                    onTreat = s::treat,
+                    onNap = s::nap,
+                    onSettings = {
+                        s.menuOpen = false
+                        openSettings()
+                    },
+                    onHide = s::hide,
+                    // with a chat shown above, its own Open chat / Float are there
+                    onOpenChat = if (noChat) ({ hopThenOpen(s, float = false) }) else null,
+                    onFloat = if (noChat) ({ hopThenOpen(s, float = true) }) else null
+                )
+            }
         }
     }
 
@@ -656,7 +688,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         private val longPress = Runnable {
             longFired = true
             secondTap = false
-            sim.onLongPress()
+            sim.onLongPress(GLANCE_S)
         }
         private val singleTap = Runnable {
             tapPending = false

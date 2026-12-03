@@ -9875,7 +9875,20 @@
     "pets.settings.tapFloat": "Floating window",
     "pets.settings.tapApp": "Open in AntiGem",
     "pets.settings.tapNothingSub": "It spins, as before. Its long-press menu can still open the chat.",
-    "pets.settings.tapChatSub": "Opens the chat that needs you: the one waiting for your answer first, else the one working."
+    "pets.settings.tapChatSub": "Opens the chat that needs you: the one waiting for your answer first, else the one working.",
+    "attention.glance.waitingForYouValue": "Waiting for you · {value}",
+    "attention.glance.workingValue": "Working · {value}",
+    "attention.glance.finishedAgoValue": "Finished · {value} ago",
+    "attention.glance.stopped": "Stopped",
+    "attention.glance.answerInChat": "Answer it in the chat (Open chat or Float).",
+    "attention.glance.stop": "Stop",
+    "attention.glance.stepRun": "Running: {value}",
+    "attention.glance.stepRead": "Reading {value}",
+    "attention.glance.stepEdit": "Editing {value}",
+    "attention.glance.stepSearch": "Searching: {value}",
+    "attention.glance.stepWeb": "Web: {value}",
+    "attention.glance.stepAgent": "Subagent: {value}",
+    "attention.glance.stepTool": "Using {value}"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -160,6 +160,35 @@ object AgentNotifier {
         return best?.let { it.id to it.agent }
     }
 
+    /** A chat in the pet's glance, with the title the chat list shows. */
+    data class GlanceChat(val chat: ChatState, val title: String)
+
+    /**
+     * The chats the pet's glance shows: waiting for the user (longest first), working (newest first), then finished
+     * in the last half hour (newest first); at most [max].
+     */
+    fun glanceChats(now: Map<String, ChatState>, max: Int = 6): List<GlanceChat> {
+        if (!started) return emptyList()
+        val recent = System.currentTimeMillis() - 30 * 60_000L
+        fun rank(c: ChatState) = when {
+            c.isWaiting -> 0
+            c.state == AttentionHub.WORKING -> 1
+            else -> 2
+        }
+        return now.values
+            .filter { c -> c.isWaiting || c.state == AttentionHub.WORKING || ((c.state == AttentionHub.DONE || c.state == AttentionHub.FAILED) && c.ended >= recent) }
+            .filter { eligible(it) }
+            .sortedWith(compareBy<ChatState>({ rank(it) }, { c ->
+                when (rank(c)) {
+                    0 -> c.waiting.minOf { it.since }
+                    1 -> -c.started
+                    else -> -c.ended
+                }
+            }))
+            .take(max)
+            .mapNotNull { c -> titleOf(c)?.let { GlanceChat(c, it) } }
+    }
+
     private fun petCue(c: ChatState, cue: PetCue, visible: Boolean, open: String?) {
         if (visible && c.id == open) return
         val title = titleOf(c) ?: return

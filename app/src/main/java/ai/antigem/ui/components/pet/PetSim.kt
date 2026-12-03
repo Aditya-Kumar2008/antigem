@@ -259,9 +259,9 @@ internal class PetSim(d0: Float) {
 
     private fun idleFor() = time - lastInteraction
 
-    /** Untouched for the user's "goes still after" time and nothing moving or flying around. */
+    /** Untouched for the user's "goes still after" time and nothing moving or flying around (an open menu may stay). */
     private fun restEligible(): Boolean =
-        idleFor() > tuning.restAfterS && !held && !menuOpen && trick == Trick.NONE &&
+        idleFor() > tuning.restAfterS && !held && trick == Trick.NONE &&
             hop == 0f && hopV == 0f && vx == 0f && vy == 0f && wave == 0f && aliveParticles == 0 &&
             squash.settled(0.004f) && tilt.settled(0.3f) && antenna.settled(0.3f) && legs.settled(0.3f) && pose.settled(0.01f)
 
@@ -280,6 +280,7 @@ internal class PetSim(d0: Float) {
         }
         if (sleeping || agentWorking) wake = min(wake, nextFx)
         if (speechVisible) wake = min(wake, speechUntil)
+        if (menuOpen) wake = min(wake, menuUntil)
         if (tempMoodUntil > time) wake = min(wake, tempMoodUntil)
         return ((wake - time) * 1000f).toLong().coerceIn(30L, 60_000L)
     }
@@ -810,7 +811,7 @@ internal class PetSim(d0: Float) {
             workStartedAt = time
             sleeping = false
             if (trick == Trick.WANDER || trick == Trick.YAWN) endTrick()
-            if (Random.nextInt(2) == 0) say(lines.work(), 1.8f)
+            if (!menuOpen && Random.nextInt(2) == 0) say(lines.work(), 1.8f)
         } else if (time - workStartedAt > 3f && time - celebratedAt >= 4f) {
             celebrate()
         }
@@ -825,7 +826,8 @@ internal class PetSim(d0: Float) {
         jump(300f)
         burst(P_SPARKLE, 8)
         art?.celebrate(this)
-        say(lines.done(), 2.2f)
+        // a bubble would close an open menu / glance (it shows the news itself)
+        if (!menuOpen) say(lines.done(), 2.2f)
     }
 
     /** How many chats wait for the user (the badge); none while the pet does not react to the agent. */
@@ -853,7 +855,7 @@ internal class PetSim(d0: Float) {
         setMood(Mood.SURPRISED, 1.8f)
         jump(260f)
         antenna.vel += 320f
-        say(line, 2.8f)
+        if (!menuOpen) say(line, 2.8f)
     }
 
     /** A chat finished: it cheers, unless it just did (the chat on screen, or the last working one, finishing). */
@@ -870,7 +872,7 @@ internal class PetSim(d0: Float) {
         wakeForNews()
         setMood(Mood.DIZZY, 2.2f)
         tilt.vel += 260f
-        say(line, 2.6f)
+        if (!menuOpen) say(line, 2.6f)
     }
 
     /**
@@ -962,15 +964,22 @@ internal class PetSim(d0: Float) {
         light()
     }
 
-    fun onLongPress() {
+    /** Long-press: its menu, open [menuSeconds] (longer for the glance over other apps, which has more to read). */
+    fun onLongPress(menuSeconds: Float = 6f) {
         poke()
         touched()
         strong()
         speechVisible = false
         menuOpen = true
-        menuUntil = time + 6f
+        menuUntil = time + menuSeconds
         setMood(Mood.LOVE, 1.2f)
         burst(P_HEART, 2)
+    }
+
+    /** The menu is being used: it stays open [seconds] more. */
+    fun keepMenuOpen(seconds: Float) {
+        poke()
+        if (menuOpen) menuUntil = max(menuUntil, time + seconds)
     }
 
     fun onDragStart() {
