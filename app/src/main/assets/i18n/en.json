@@ -5016,6 +5016,7 @@
     "rea.webBridge.cdpClosedValue": "Closed {value}",
     "receiver.termuxApiReceiver.termuxNotification": "Termux Notification",
     "receiver.termuxOpenReceiver.fileNotFoundOrUnreadableName": "File not found or unreadable: {name}",
+    "receiver.termuxOpenReceiver.cantShareFromHerePath": "Can't open {path}: Android only lets AntiGem hand other apps files from its home, its cache and phone storage. Copy it there (e.g. to Download) and open the copy.",
     "receiver.termuxOpenReceiver.noApplicationFoundToHandleThis": "No application found to handle this request",
     "receiver.termuxOpenReceiver.openLink": "Open Link",
     "receiver.termuxOpenReceiver.openFileName": "Open File: {name}",

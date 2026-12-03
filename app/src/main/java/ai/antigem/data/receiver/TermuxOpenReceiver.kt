@@ -97,8 +97,11 @@ open class TermuxOpenReceiver : BroadcastReceiver() {
             val uriToShare = try {
                 FileProvider.getUriForFile(context, authority, fileToShare)
             } catch (e: Exception) {
-                Log.w(TAG, "FileProvider error, falling back to Uri.fromFile: ${e.message}")
-                Uri.fromFile(fileToShare)
+                // Outside res/xml/file_paths.xml (an installed app's /data/app/…/base.apk, /system/…). A file:// URI
+                // instead would crash the app: Android throws FileUriExposedException once it leaves the app.
+                Log.w(TAG, "Not shareable through FileProvider: ${e.message}")
+                Toast.makeText(context, L.receiver.termuxOpenReceiver.cantShareFromHerePath(fileToShare.absolutePath), Toast.LENGTH_LONG).show()
+                return
             }
 
             val openIntent = Intent(intentAction).apply {
@@ -146,18 +149,24 @@ open class TermuxOpenReceiver : BroadcastReceiver() {
                 null
             }
 
-            // Create high-priority pending intent
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                (System.currentTimeMillis() and 0xFFFF).toInt(),
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
+            // Create high-priority pending intent. Android checks the intent here (a file:// URI throws): an intent it
+            // refuses must not crash the app from a receiver, so without one only the direct start below is tried.
+            val pendingIntent = try {
+                PendingIntent.getActivity(
+                    context,
+                    (System.currentTimeMillis() and 0xFFFF).toInt(),
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "PendingIntent refused: ${e.message}")
+                null
+            }
 
             // Try direct launch using PendingIntent with background activity start mode
             var directLaunched = false
             try {
-                if (optionsBundle != null) {
+                if (optionsBundle != null && pendingIntent != null) {
                     pendingIntent.send(context, 0, null, null, null, null, optionsBundle)
                     directLaunched = true
                 }
@@ -180,7 +189,7 @@ open class TermuxOpenReceiver : BroadcastReceiver() {
             // High-priority notification fallback in case background activity start was suppressed by OS
             try {
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                if (nm != null) {
+                if (nm != null && pendingIntent != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         val channel = NotificationChannel(
                             CHANNEL_ID,
