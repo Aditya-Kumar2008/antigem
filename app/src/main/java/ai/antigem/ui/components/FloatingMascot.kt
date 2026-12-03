@@ -351,7 +351,11 @@ fun PetPreview(
     /** A picture pet (with [kind] [PetKind.PACK]). */
     packId: String? = null,
     packLook: PackLook = PackLook(),
-    workAnim: Int = 1
+    workAnim: Int = 1,
+    /** false: holds its current pose, no frames at all (a gallery card scrolled out of view). */
+    live: Boolean = true,
+    /** Waits this long before it starts moving (a page sliding in stays smooth). */
+    startDelayMs: Long = 0L
 ) {
     val density = LocalDensity.current.density
     val sim = remember(density) {
@@ -383,7 +387,14 @@ fun PetPreview(
         controller?.sim = sim
     }
     LaunchedEffect(art) { sim.poke() }
-    LaunchedEffect(sim) { runPetLoop(sim) }
+    val started = remember { booleanArrayOf(false) }
+    LaunchedEffect(sim, live) {
+        if (!live) return@LaunchedEffect
+        // only the first start waits; scrolled back into view it moves again at once
+        if (!started[0] && startDelayMs > 0L) kotlinx.coroutines.delay(startDelayMs)
+        started[0] = true
+        runPetLoop(sim)
+    }
 
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         // Taller than wide: antennas, ears and the ground shadow reach well past the 48dp body.

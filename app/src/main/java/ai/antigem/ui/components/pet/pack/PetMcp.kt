@@ -116,6 +116,13 @@ object PetMcp {
         put(tool("pet_export", "Save a pack as a zip (works here and in dsh-Go).", listOf("id"), idProp,
             "path" to prop("string", "Where to save (default: ~/pets/<id>.zip in AntiGem's home folder)")))
         put(tool("pet_delete", "Delete a pack. Ask the user first.", listOf("id"), idProp))
+        put(tool("pet_store_list", "The Pet Store: pets published on GitHub (AntiGem Pets and any repositories the user added), with whether each is installed or has an update.",
+            emptyList(), "refresh" to prop("boolean", "Fetch the lists again (default true)"), "source" to prop("string", "Only this source (its key from the list)")))
+        put(tool("pet_store_install", "Get (or update) a pet from the Pet Store; then pet_apply to use it.", listOf("id"),
+            "id" to prop("string", "The pet's id in the store"), "source" to prop("string", "Its source key when several sources have that id"),
+            "apply" to prop("boolean", "Use it right away (default false)")))
+        put(tool("pet_store_add_source", "Add a GitHub repository (or an index.json link) as a Pet Store source. Ask the user first.", listOf("link"),
+            "link" to prop("string", "e.g. https://github.com/user/repo or user/repo")))
     }
 
     private fun text(message: String) = JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", message)))
@@ -169,6 +176,48 @@ object PetMcp {
                     f.outputStream().use { PetPacks.exportZip(id, it) }
                 }
                 json(JSONObject().put("saved", f.path).put("bytes", f.length()))
+            }
+            "pet_store_list" -> {
+                PetStore.init(context)
+                if (args.optBoolean("refresh", true)) PetStore.refresh()
+                val packs = PetPacks.packs.value
+                val only = args.optString("source")
+                json(JSONObject().apply {
+                    put("sources", JSONArray().apply {
+                        PetStore.sources.value.forEach { s ->
+                            val c = PetStore.catalogs.value[s.key]
+                            put(JSONObject().put("key", s.key).put("name", s.name).put("link", s.page).put("pets", c?.entries?.size ?: 0)
+                                .apply { c?.error?.let { put("error", it) } })
+                        }
+                    })
+                    put("pets", JSONArray().apply {
+                        PetStore.all(PetStore.catalogs.value, PetStore.sources.value.filter { only.isEmpty() || it.key == only }).forEach { e ->
+                            put(JSONObject().put("id", e.id).put("name", e.name).put("version", e.version).put("description", e.description)
+                                .put("authors", JSONArray(e.authors)).put("license", e.license).put("tags", JSONArray(e.tags))
+                                .put("size_kb", e.size / 1024).put("source", e.source.key)
+                                .put("state", PetStore.stateOf(e, packs).name.lowercase().let { if (it == "get") "not installed" else if (it == "other") "another pet with this id is installed" else it }))
+                        }
+                    })
+                })
+            }
+            "pet_store_install" -> {
+                PetStore.init(context)
+                val id = args.optString("id")
+                val src = args.optString("source")
+                var all = PetStore.all(PetStore.catalogs.value, PetStore.sources.value)
+                if (all.none { it.id == id }) {
+                    PetStore.refresh()
+                    all = PetStore.all(PetStore.catalogs.value, PetStore.sources.value)
+                }
+                val e = all.firstOrNull { it.id == id && (src.isEmpty() || it.source.key == src) } ?: return error("no pet \"$id\" in the store (see pet_store_list)")
+                val r = PetStore.install(e).getOrElse { return error(it.message ?: it.javaClass.simpleName) }
+                if (args.optBoolean("apply", false)) apply(context, r.info.id)
+                json(report(r.info.id).put("version", e.version).put("replaced", r.replaced))
+            }
+            "pet_store_add_source" -> {
+                PetStore.init(context)
+                val s = PetStore.addSource(args.optString("link")).getOrElse { return error(it.message ?: "could not add it") }
+                json(JSONObject().put("added", s.key).put("pets", PetStore.catalogs.value[s.key]?.entries?.size ?: 0))
             }
             "pet_delete" -> {
                 val id = args.optString("id")
@@ -392,6 +441,9 @@ tapLeft / tapRight (tap on that half), tickle (3 quick taps or a double-tap), an
 
 ## Sizes and the phone
 The idle body (contentBox, measured from the first idle picture) is drawn about 53 dp tall at size 1. Art size is up to you: 24-64 px pixel art, or bigger smooth art with scale. Pixel art is drawn with whole pixels. Keep frame counts sensible: the phone wakes only when the picture changes, so 6-12 fps loops cost less than 20+ fps. Identical frames are stored once, so holding a pose by repeating a frame is free.
+
+## The Pet Store
+pet_store_list shows pets published on GitHub (the AntiGem Pets repository and any the user added); pet_store_install gets one. To publish a pet, the user adds it to a pet repository (see https://github.com/SantoshKurmi/antigem_pets): pet_export gives the zip.
 
 ## Check it
 pet_create returns what every state shows, warnings and a picture of the frames. Fix with pet_update (give only what changes, e.g. one animation). pet_play shows a state on the pet on screen. pet_export makes a zip to share (works in dsh-Go too).

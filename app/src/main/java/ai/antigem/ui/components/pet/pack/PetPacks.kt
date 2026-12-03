@@ -47,7 +47,11 @@ data class PackInfo(
     val importedAt: Long,
     val looks: List<String>,
     val specialName: String,
-    val treat: String
+    val treat: String,
+    /** Installed from the Pet Store: the source's key, the store version and the zip's SHA-256 (for Update). */
+    val storeSource: String = "",
+    val storeVersion: String = "",
+    val storeSha: String = ""
 )
 
 /** A pack ready to draw: its manifest and the bake in use (swapped when a better-sized one is ready). */
@@ -123,7 +127,10 @@ object PetPacks {
             importedAt = meta?.optLong("importedAt", dir.lastModified()) ?: dir.lastModified(),
             looks = m.ext.looks.map { it.name },
             specialName = m.ext.specialName,
-            treat = m.ext.treat
+            treat = m.ext.treat,
+            storeSource = meta?.optJSONObject("store")?.optString("source").orEmpty(),
+            storeVersion = meta?.optJSONObject("store")?.optString("version").orEmpty(),
+            storeSha = meta?.optJSONObject("store")?.optString("sha256").orEmpty()
         )
     }
 
@@ -202,14 +209,14 @@ object PetPacks {
     class ImportResult(val info: PackInfo, val warnings: List<String>, val replaced: Boolean)
 
     /** Imports a zip (dsh-Go pack or Codex pet). Throws [PackError] with what is wrong. */
-    suspend fun importZip(zip: File, origin: String? = null): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun importZip(zip: File, origin: String? = null, store: JSONObject? = null): ImportResult = withContext(Dispatchers.IO) {
         lock.withLock {
             val r = root() ?: throw PackError("storage", "the app is not ready yet")
             val staging = File(r, ".import-${System.nanoTime()}")
             try {
                 val src = File(staging, "source")
                 val staged = PackImport.fromZip(zip, src)
-                installLocked(staging, staged.json, origin ?: staged.origin, staged.notes)
+                installLocked(staging, staged.json, origin ?: staged.origin, staged.notes, store)
             } finally {
                 staging.deleteRecursively()
             }
@@ -262,7 +269,7 @@ object PetPacks {
     }
 
     /** [staging]/source holds the sheets; writes pack.json, bakes, then swaps the folder in. */
-    private fun installLocked(staging: File, json0: JSONObject, origin: String, notes: List<String>): ImportResult {
+    private fun installLocked(staging: File, json0: JSONObject, origin: String, notes: List<String>, store: JSONObject? = null): ImportResult {
         val r = root() ?: throw PackError("storage", "the app is not ready yet")
         val id = PackParser.safeId(json0.optString("id"))
         val json = JSONObject(json0.toString()).put("id", id)
@@ -273,7 +280,8 @@ object PetPacks {
         val (_, bakeWarnings) = PackBaker.bake(src, m, u, File(staging, bakeDirName(u)))
         val warnings = notes + m.warnings + bakeWarnings
         File(staging, "meta.json").writeText(
-            JSONObject().put("origin", origin).put("importedAt", System.currentTimeMillis()).put("warnings", JSONArray(warnings)).toString()
+            JSONObject().put("origin", origin).put("importedAt", System.currentTimeMillis()).put("warnings", JSONArray(warnings))
+                .apply { if (store != null) put("store", store) }.toString()
         )
         val target = File(r, id)
         val replaced = target.exists()

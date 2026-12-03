@@ -108,6 +108,8 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     PETS({ L.pets.settings.title }, { L.pets.settings.subtitle }),
     /** One pet's page (which one: the dialog's petEditId). */
     PET_EDIT({ L.pets.settings.editTitle }, { L.pets.settings.editSubtitle }),
+    /** Settings → Pets → Pet Store: pets published on GitHub. */
+    PET_STORE({ L.pets.store.title }, { L.pets.store.subtitle }),
     HOME_SCREEN({ L.settings.dialog.homeScreen }, { L.settings.dialog.widgetsShortcutsToChatsAndPages }),
     FILE_PICKER({ L.settings.dialog.filesInOtherApps }, { L.settings.dialog.antigemsAndUbuntusHomeFoldersIn }),
     STEM_RENDERING({ L.settings.dialog.stemDiagrams }, { L.settings.dialog.chemistryGraphsGeometrySimulations }),
@@ -204,7 +206,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
         AGENT_HISTORY -> AGENT_MEMORY
         CHANGELOG -> ABOUT
         LANGUAGE_TEXTS -> LANGUAGE
-        PET_EDIT -> PETS
+        PET_EDIT, PET_STORE -> PETS
         else -> if (jarvisPage != null) JARVIS else MAIN
     }
 }
@@ -383,6 +385,8 @@ fun SettingsDialog(
     // Settings → Language → the texts of this language
     var languageTextsId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.i18n.LanguageManager.currentId) }
     var petEditId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(ai.antigem.ui.components.pet.PetKind.GEMMY.id) }
+    // Settings → Pets keeps its place while a pet's page or the store is open (back returns to where it was)
+    val petsList = androidx.compose.foundation.lazy.rememberLazyListState()
     var openCodePage by remember { mutableStateOf(initialOpenCodePage ?: ai.antigem.ui.opencode.OpenCodeSettingsPage.SERVER) }
     LaunchedEffect(initialOpenCodePage) {
         if (initialOpenCodePage != null && openCode != null) {
@@ -597,8 +601,11 @@ fun SettingsDialog(
                     SettingsSection.PETS -> PetsSettingsScreen(
                         onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT },
                         onEditPack = { petEditId = "pack:$it"; currentSection = SettingsSection.PET_EDIT },
-                        onCloseSettings = onDismiss
+                        onCloseSettings = onDismiss,
+                        onOpenStore = { currentSection = SettingsSection.PET_STORE },
+                        listState = petsList
                     )
+                    SettingsSection.PET_STORE -> PetStoreScreen()
                     SettingsSection.PET_EDIT -> if (petEditId.startsWith("pack:")) {
                         PackEditScreen(petEditId.removePrefix("pack:"), onGone = { currentSection = SettingsSection.PETS })
                     } else {

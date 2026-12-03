@@ -29,6 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -66,6 +69,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -108,7 +113,14 @@ private fun rememberPetPrefs(): Pair<PetPrefsState, ((PetSettings) -> PetSetting
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit, onEditPack: (String) -> Unit = {}, onCloseSettings: () -> Unit = {}) {
+fun PetsSettingsScreen(
+    onEditPet: (PetKind) -> Unit,
+    onEditPack: (String) -> Unit = {},
+    onCloseSettings: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
+    /** Kept by the caller, so coming back from a pet's page or the store returns to the same place. */
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+) {
     val (state, update) = rememberPetPrefs()
     val s = state.settings ?: return
     val scope = rememberCoroutineScope()
@@ -117,57 +129,66 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit, onEditPack: (String) -> Uni
     val cardColor = ai.antigem.theme.AppColors.card
     val accent = MaterialTheme.colorScheme.primary
 
-    Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
-        // ----- on / off, with the current pet -----
-        Surface(shape = RoundedCornerShape(18.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            val onTogglePet: (Boolean) -> Unit = { on ->
-                scope.launch {
-                    state.prefs.setGemmyEnabled(on)
-                    state.prefs.setHasSeenGemmyIntro(true) // decided here: no need for the intro dialog anymore
+    // a lazy list: opening the page builds only what is on screen (the pet cards, previews and settings below are
+    // built as they scroll in), so the page opens at once
+    LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(16.dp)) {
+        item(key = "top") { Column {
+            // ----- on / off, with the current pet -----
+            Surface(shape = RoundedCornerShape(18.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                val onTogglePet: (Boolean) -> Unit = { on ->
+                    scope.launch {
+                        state.prefs.setGemmyEnabled(on)
+                        state.prefs.setHasSeenGemmyIntro(true) // decided here: no need for the intro dialog anymore
+                    }
+                    if (on) PetSession.hidden.value = false
                 }
-                if (on) PetSession.hidden.value = false
-            }
-            Row(Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).toggleRowSemantics(state.enabled, onTogglePet), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(96.dp)
-                        .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.18f), Color.Transparent)), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PetPreview(
-                        s.kind, s.look(), zoom = 0.95f, modifier = Modifier.alpha(if (state.enabled) 1f else 0.4f),
-                        packId = s.packId.takeIf { s.usesPack }, packLook = s.packLook(), workAnim = s.workAnim
+                Row(Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).toggleRowSemantics(state.enabled, onTogglePet), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier
+                            .size(96.dp)
+                            .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.18f), Color.Transparent)), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PetPreview(
+                            s.kind, s.look(), zoom = 0.95f, modifier = Modifier.alpha(if (state.enabled) 1f else 0.4f),
+                            packId = s.packId.takeIf { s.usesPack }, packLook = s.packLook(), workAnim = s.workAnim
+                        )
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                        Text(L.pets.settings.showPet, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(2.dp))
+                        Text(L.pets.settings.showPetSub, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+                    }
+                    Switch(
+                        checked = state.enabled,
+                        onCheckedChange = onTogglePet,
+                        modifier = Modifier.mergedIntoRow()
                     )
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text(L.pets.settings.showPet, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(2.dp))
-                    Text(L.pets.settings.showPetSub, fontSize = 12.sp, lineHeight = 16.sp, color = muted)
+            }
+            if (hidden && state.enabled) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.1f)).padding(start = 12.dp, end = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(L.pets.settings.hiddenNow, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { PetSession.hidden.value = false }) { Text(L.pets.settings.showNow) }
                 }
-                Switch(
-                    checked = state.enabled,
-                    onCheckedChange = onTogglePet,
-                    modifier = Modifier.mergedIntoRow()
-                )
             }
-        }
-        if (hidden && state.enabled) {
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(accent.copy(alpha = 0.1f)).padding(start = 12.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(L.pets.settings.hiddenNow, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = { PetSession.hidden.value = false }) { Text(L.pets.settings.showNow) }
-            }
-        }
 
-        // ----- the gallery -----
-        SectionTitle(L.pets.settings.choose, L.pets.settings.chooseSub)
-        PetKind.drawn.chunked(2).forEach { pair ->
+        } }
+        item(key = "gallery") { Column {
+            // ----- the gallery -----
+            SectionTitle(L.pets.settings.choose, L.pets.settings.chooseSub)
+            StoreBanner(cardColor, onOpenStore)
+            Spacer(Modifier.height(10.dp))
+        } }
+        itemsIndexed(PetKind.drawn.chunked(2), key = { i, _ -> "pets$i" }) { row, pair -> Column {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pair.forEach { k ->
+                pair.forEachIndexed { col, k ->
                     PetCard(
+                        startDelayMs = 350L + (row * 2 + col) * 70L,
                         kind = k,
                         look = s.look(k),
                         selected = k == s.kind,
@@ -180,145 +201,147 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit, onEditPack: (String) -> Uni
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
-        }
-
-        // ----- picture pets (pet packs) -----
-        PicturePetsSection(s, cardColor, update, onEditPack, onCloseSettings)
-
-        // ----- size & look -----
-        SectionTitle(L.pets.settings.sizeLook)
-        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                SliderRow(
-                    title = L.pets.settings.size,
-                    value = s.size,
-                    range = PetSettings.SIZES,
-                    steps = 9,
-                    label = { "%.1f×".format(it) },
-                    onDone = { v -> update { it.copy(size = (v * 10f).roundToInt() / 10f) } }
-                )
-                SliderRow(
-                    title = L.pets.settings.opacity,
-                    value = s.opacity,
-                    range = PetSettings.OPACITIES,
-                    steps = 12,
-                    label = { "${(it * 100).roundToInt()}%" },
-                    onDone = { v -> update { it.copy(opacity = v) } }
-                )
-            }
-        }
-
-        // ----- behaviour -----
-        SectionTitle(L.pets.settings.behaviour)
-        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(vertical = 4.dp)) {
-                ChoiceRow(
-                    title = L.pets.settings.activity,
-                    options = listOf(L.common.off, L.pets.settings.activityRare, L.pets.settings.activityNormal, L.pets.settings.activityOften),
-                    selected = s.activity,
-                    onSelect = { i -> update { it.copy(activity = i) } }
-                )
-                RowDivider()
-                SwitchRow(L.pets.settings.wander, L.pets.settings.wanderSub, s.wander) { v -> update { it.copy(wander = v) } }
-                RowDivider()
-                ChoiceRow(
-                    title = L.pets.settings.sleepAfter,
-                    options = PetSettings.SLEEP_AFTER.map { secondsLabel(it) },
-                    selected = PetSettings.SLEEP_AFTER.indexOf(s.sleepAfterS),
-                    onSelect = { i -> update { it.copy(sleepAfterS = PetSettings.SLEEP_AFTER[i]) } }
-                )
-                RowDivider()
-                SwitchRow(L.pets.settings.speech, null, s.speech) { v -> update { it.copy(speech = v) } }
-                if (s.speech) {
-                    Box(Modifier.padding(horizontal = 14.dp)) {
-                        SliderRow(
-                            title = L.pets.settings.bubbleTime,
-                            value = s.bubbleTime,
-                            range = 0.5f..2.5f,
-                            steps = 7,
-                            label = { "${(it * 4f).roundToInt() / 4f}×" },
-                            onDone = { v -> update { it.copy(bubbleTime = (v * 4f).roundToInt() / 4f) } }
-                        )
-                    }
+        } }
+        item(key = "packs") { Column {
+            // ----- picture pets (pet packs) -----
+            PicturePetsSection(s, cardColor, update, onEditPack, onCloseSettings)
+        } }
+        item(key = "settings") { Column {
+            // ----- size & look -----
+            SectionTitle(L.pets.settings.sizeLook)
+            Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                    SliderRow(
+                        title = L.pets.settings.size,
+                        value = s.size,
+                        range = PetSettings.SIZES,
+                        steps = 9,
+                        label = { "%.1f×".format(it) },
+                        onDone = { v -> update { it.copy(size = (v * 10f).roundToInt() / 10f) } }
+                    )
+                    SliderRow(
+                        title = L.pets.settings.opacity,
+                        value = s.opacity,
+                        range = PetSettings.OPACITIES,
+                        steps = 12,
+                        label = { "${(it * 100).roundToInt()}%" },
+                        onDone = { v -> update { it.copy(opacity = v) } }
+                    )
                 }
-                RowDivider()
-                SwitchRow(L.pets.settings.agentReact, L.pets.settings.agentReactSub, s.agentReact) { v -> update { it.copy(agentReact = v) } }
-                RowDivider()
-                SwitchRow(L.pets.settings.effects, L.pets.settings.effectsSub, s.effects) { v -> update { it.copy(effects = v) } }
-                RowDivider()
-                SwitchRow(L.pets.settings.haptics, null, s.haptics) { v -> update { it.copy(haptics = v) } }
-                RowDivider()
-                SwitchRow(L.pets.settings.hideKeyboard, L.pets.settings.hideKeyboardSub, s.hideWithKeyboard) { v -> update { it.copy(hideWithKeyboard = v) } }
             }
-        }
 
-        // ----- outside AntiGem: over the home screen and other apps -----
-        SectionTitle(L.pets.settings.outside)
-        OutsideCard(s, cardColor, update)
-
-        // ----- battery & smoothness -----
-        SectionTitle(L.pets.settings.power, L.pets.settings.powerSub)
-        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                val power = s.power
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PetPower.entries.forEach { p ->
-                        FilterChip(selected = power == p, onClick = { update { it.withPower(p) } }, label = { Text(powerName(p)) })
+            // ----- behaviour -----
+            SectionTitle(L.pets.settings.behaviour)
+            Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(vertical = 4.dp)) {
+                    ChoiceRow(
+                        title = L.pets.settings.activity,
+                        options = listOf(L.common.off, L.pets.settings.activityRare, L.pets.settings.activityNormal, L.pets.settings.activityOften),
+                        selected = s.activity,
+                        onSelect = { i -> update { it.copy(activity = i) } }
+                    )
+                    RowDivider()
+                    SwitchRow(L.pets.settings.wander, L.pets.settings.wanderSub, s.wander) { v -> update { it.copy(wander = v) } }
+                    RowDivider()
+                    ChoiceRow(
+                        title = L.pets.settings.sleepAfter,
+                        options = PetSettings.SLEEP_AFTER.map { secondsLabel(it) },
+                        selected = PetSettings.SLEEP_AFTER.indexOf(s.sleepAfterS),
+                        onSelect = { i -> update { it.copy(sleepAfterS = PetSettings.SLEEP_AFTER[i]) } }
+                    )
+                    RowDivider()
+                    SwitchRow(L.pets.settings.speech, null, s.speech) { v -> update { it.copy(speech = v) } }
+                    if (s.speech) {
+                        Box(Modifier.padding(horizontal = 14.dp)) {
+                            SliderRow(
+                                title = L.pets.settings.bubbleTime,
+                                value = s.bubbleTime,
+                                range = 0.5f..2.5f,
+                                steps = 7,
+                                label = { "${(it * 4f).roundToInt() / 4f}×" },
+                                onDone = { v -> update { it.copy(bubbleTime = (v * 4f).roundToInt() / 4f) } }
+                            )
+                        }
                     }
-                    if (power == null) FilterChip(selected = true, onClick = {}, label = { Text(L.pets.settings.custom) })
+                    RowDivider()
+                    SwitchRow(L.pets.settings.agentReact, L.pets.settings.agentReactSub, s.agentReact) { v -> update { it.copy(agentReact = v) } }
+                    RowDivider()
+                    SwitchRow(L.pets.settings.effects, L.pets.settings.effectsSub, s.effects) { v -> update { it.copy(effects = v) } }
+                    RowDivider()
+                    SwitchRow(L.pets.settings.haptics, null, s.haptics) { v -> update { it.copy(haptics = v) } }
+                    RowDivider()
+                    SwitchRow(L.pets.settings.hideKeyboard, L.pets.settings.hideKeyboardSub, s.hideWithKeyboard) { v -> update { it.copy(hideWithKeyboard = v) } }
                 }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    when (power) {
-                        PetPower.SAVER -> L.pets.settings.saverSub
-                        PetPower.BALANCED -> L.pets.settings.balancedSub
-                        PetPower.LIVELY -> L.pets.settings.livelySub
-                        PetPower.ALWAYS -> L.pets.settings.alwaysSub
-                        null -> L.pets.settings.customSub
-                    },
-                    fontSize = 12.sp, lineHeight = 16.sp, color = muted
-                )
-                if (s.restAfterS == 0) {
-                    Spacer(Modifier.height(8.dp))
-                    val warn = ai.antigem.theme.AppColors.warning
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(warn.copy(alpha = 0.12f)).padding(10.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(Icons.Outlined.Warning, null, tint = warn, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(L.pets.settings.alwaysWarning(s.idleFps), fontSize = 12.5.sp, lineHeight = 17.sp)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                ChipsBlock(
-                    title = L.pets.settings.goStill,
-                    options = PetSettings.REST_AFTER.map { secondsLabel(it) },
-                    selected = PetSettings.REST_AFTER.indexOf(s.restAfterS),
-                    onSelect = { i -> update { it.copy(restAfterS = PetSettings.REST_AFTER[i]) } }
-                )
-                ChipsBlock(
-                    title = L.pets.settings.idleFps,
-                    options = PetSettings.IDLE_FPS.map { L.pets.settings.fps(it) },
-                    selected = PetSettings.IDLE_FPS.indexOf(s.idleFps),
-                    onSelect = { i -> update { it.copy(idleFps = PetSettings.IDLE_FPS[i]) } }
-                )
-                ChipsBlock(
-                    title = L.pets.settings.moveFps,
-                    options = PetSettings.MOVE_FPS.map { if (it == 0) L.pets.settings.screenRate else L.pets.settings.fps(it) },
-                    selected = PetSettings.MOVE_FPS.indexOf(s.moveFps),
-                    onSelect = { i -> update { it.copy(moveFps = PetSettings.MOVE_FPS[i]) } }
-                )
-                WorkAnimBlock(s, update)
             }
-        }
 
-        Spacer(Modifier.height(10.dp))
-        TextButton(
-            onClick = { update { PetSettings(kind = it.kind, looks = it.looks, packId = it.packId, packLooks = it.packLooks) } },
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        ) { Text(L.pets.settings.restoreDefaults) }
-        Spacer(Modifier.height(24.dp))
+            // ----- outside AntiGem: over the home screen and other apps -----
+            SectionTitle(L.pets.settings.outside)
+            OutsideCard(s, cardColor, update)
+
+            // ----- battery & smoothness -----
+            SectionTitle(L.pets.settings.power, L.pets.settings.powerSub)
+            Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    val power = s.power
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PetPower.entries.forEach { p ->
+                            FilterChip(selected = power == p, onClick = { update { it.withPower(p) } }, label = { Text(powerName(p)) })
+                        }
+                        if (power == null) FilterChip(selected = true, onClick = {}, label = { Text(L.pets.settings.custom) })
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        when (power) {
+                            PetPower.SAVER -> L.pets.settings.saverSub
+                            PetPower.BALANCED -> L.pets.settings.balancedSub
+                            PetPower.LIVELY -> L.pets.settings.livelySub
+                            PetPower.ALWAYS -> L.pets.settings.alwaysSub
+                            null -> L.pets.settings.customSub
+                        },
+                        fontSize = 12.sp, lineHeight = 16.sp, color = muted
+                    )
+                    if (s.restAfterS == 0) {
+                        Spacer(Modifier.height(8.dp))
+                        val warn = ai.antigem.theme.AppColors.warning
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(warn.copy(alpha = 0.12f)).padding(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(Icons.Outlined.Warning, null, tint = warn, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(L.pets.settings.alwaysWarning(s.idleFps), fontSize = 12.5.sp, lineHeight = 17.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    ChipsBlock(
+                        title = L.pets.settings.goStill,
+                        options = PetSettings.REST_AFTER.map { secondsLabel(it) },
+                        selected = PetSettings.REST_AFTER.indexOf(s.restAfterS),
+                        onSelect = { i -> update { it.copy(restAfterS = PetSettings.REST_AFTER[i]) } }
+                    )
+                    ChipsBlock(
+                        title = L.pets.settings.idleFps,
+                        options = PetSettings.IDLE_FPS.map { L.pets.settings.fps(it) },
+                        selected = PetSettings.IDLE_FPS.indexOf(s.idleFps),
+                        onSelect = { i -> update { it.copy(idleFps = PetSettings.IDLE_FPS[i]) } }
+                    )
+                    ChipsBlock(
+                        title = L.pets.settings.moveFps,
+                        options = PetSettings.MOVE_FPS.map { if (it == 0) L.pets.settings.screenRate else L.pets.settings.fps(it) },
+                        selected = PetSettings.MOVE_FPS.indexOf(s.moveFps),
+                        onSelect = { i -> update { it.copy(moveFps = PetSettings.MOVE_FPS[i]) } }
+                    )
+                    WorkAnimBlock(s, update)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+            TextButton(
+                onClick = { update { PetSettings(kind = it.kind, looks = it.looks, packId = it.packId, packLooks = it.packLooks) } },
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) { Text(L.pets.settings.restoreDefaults) }
+            Spacer(Modifier.height(24.dp))
+        } }
     }
 }
 
@@ -401,6 +424,7 @@ private fun OutsideCard(s: PetSettings, cardColor: Color, update: ((PetSettings)
 /** One pet in the gallery: live preview, name, what it is, Use / In use, and a gear for its own page. */
 @Composable
 private fun PetCard(
+    startDelayMs: Long,
     kind: PetKind,
     look: PetLook,
     selected: Boolean,
@@ -411,16 +435,23 @@ private fun PetCard(
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(16.dp)
+    // only the cards on screen move: one scrolled out of view holds its pose and costs nothing
+    var visible by remember { mutableStateOf(false) }
     Column(
         modifier
             .clip(shape)
             .background(if (selected) accent.copy(alpha = 0.1f) else cardColor)
             .border(if (selected) BorderStroke(1.5.dp, accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)), shape)
+            .onGloballyPositioned { c ->
+                val b = c.boundsInWindow()
+                val v = b.height > 1f && b.width > 1f
+                if (v != visible) visible = v
+            }
             .padding(bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(Modifier.fillMaxWidth().height(110.dp)) {
-            PetPreview(kind, look, zoom = 1.05f, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 0.dp))
+            PetPreview(kind, look, zoom = 1.05f, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 0.dp), live = visible, startDelayMs = startDelayMs)
             IconButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).size(36.dp)) {
                 Icon(Icons.Outlined.Settings, contentDescription = L.pets.settings.customize, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
             }
@@ -1184,4 +1215,37 @@ private fun stateName(st: String): String = when (st) {
     "sleeping" -> L.pets.packs.stSleeping
     "waking" -> L.pets.packs.stWaking
     else -> st
+}
+
+/** The Pet Store's door at the top of the gallery: more pets made by the community, how many updates wait. */
+@Composable
+private fun StoreBanner(cardColor: Color, onOpen: () -> Unit) {
+    val packs by ai.antigem.ui.components.pet.pack.PetPacks.packs.collectAsState()
+    val catalogs by ai.antigem.ui.components.pet.pack.PetStore.catalogs.collectAsState()
+    val sources by ai.antigem.ui.components.pet.pack.PetStore.sources.collectAsState()
+    val updates = ai.antigem.ui.components.pet.pack.PetStore.all(catalogs, sources)
+        .count { ai.antigem.ui.components.pet.pack.PetStore.stateOf(it, packs) == ai.antigem.ui.components.pet.pack.PetStore.State.UPDATE }
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(accent.copy(alpha = 0.18f), cardColor)))
+            .border(BorderStroke(1.dp, accent.copy(alpha = 0.3f)), shape)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🛍️", fontSize = 26.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(L.pets.store.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (updates > 0) L.pets.store.bannerUpdates(updates) else L.pets.store.bannerSub,
+                fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(L.pets.store.open, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
+    }
 }
