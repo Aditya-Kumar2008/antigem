@@ -80,6 +80,8 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
         if (keep < 1f) {
             ai.antigem.ui.components.CodeBlockCache.trim(keep)
             ai.antigem.ui.components.MarkdownTextCache.trim(keep)
+            // the theme cards' pictures: drawn again (off the main thread) when a theme picker is opened
+            ai.antigem.theme.trimThemeCardWallpapers()
         }
     }
 

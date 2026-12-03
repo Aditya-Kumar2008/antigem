@@ -2,10 +2,14 @@ package ai.antigem.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -218,6 +222,116 @@ fun Modifier.themeArtPreview(t: AppTheme): Modifier {
             }
         }
     })
+}
+
+/** Theme cards' finished wallpapers ("theme|source|colors|size" → picture): drawn once, then only copied. Up to 12 MB. */
+private val cardWallpapers = object : android.util.LruCache<String, ImageBitmap>(12 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+/** The last known file time of each custom theme's picture: a card shown again finds its picture at once. */
+private val cardPictureStamps = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+/** Lets the theme cards' pictures go (the app is low on memory); they are drawn again when shown. */
+fun trimThemeCardWallpapers() = cardWallpapers.evictAll()
+
+/**
+ * [t]'s wallpaper on its card in the theme pickers (Settings → Themes, the sidebar's theme panel): its drawn art laid
+ * out across a phone screen's width at the card's proportions (the whole scene, scaled down), or a small copy of a
+ * custom theme's own picture under its fade. Shown even while Chat wallpaper is None: the card shows what the theme
+ * has. Nothing for a theme without a wallpaper.
+ *
+ * Never on the main thread and never twice: each card's finished picture is drawn once on a background thread and
+ * kept (up to 12 MB, all cards together), so showing, scrolling and opening the pickers again only copy it. Until it is
+ * ready (the first time only) the card shows the theme's plain background.
+ */
+@Composable
+fun Modifier.themeCardWallpaper(t: AppTheme): Modifier {
+    val art = artFor(t)
+    if (art == null && t.wallpaper != AppTheme.WALLPAPER_IMAGE) return this
+    val base = remember(t) { runCatching { ThemeManager.schemeOf(t).background }.getOrDefault(Color.Black) }
+    val fade = t.wallpaperFade ?: 0.5f
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenWidth = with(density) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.toPx() }.coerceAtLeast(1f)
+    // a custom picture's file time is part of the key: a new picture is drawn again (art never changes: 0)
+    // Every step below is guarded: a card that can't get its wallpaper (any error, out of memory) stays a plain card,
+    // it never takes the app down. Only coroutine cancellation (the card left the screen) is passed on, as it must be.
+    val stamp = androidx.compose.runtime.produceState(if (art != null) 0L else cardPictureStamps[t.id] ?: -1L, t.id, t.wallpaper) {
+        if (art == null) {
+            try {
+                value = ChatWallpaper.themeImageStamp(t.id).also { cardPictureStamps[t.id] = it }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+            }
+        }
+    }.value
+    var cardSize by remember { androidx.compose.runtime.mutableStateOf(IntSize.Zero) }
+    // bumped when this card's picture is ready: the card draws again (reads it in its draw)
+    val ready = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    fun keyOf(size: IntSize) = "${t.id}|${t.wallpaper}|$stamp|${base.value}|$fade|${size.width}x${size.height}|${screenWidth.toInt()}|${density.density}"
+    androidx.compose.runtime.LaunchedEffect(keyOf(cardSize)) {
+        try {
+            if (cardSize.width <= 0 || cardSize.height <= 0 || stamp < 0) return@LaunchedEffect
+            val key = keyOf(cardSize)
+            if (cardWallpapers.get(key) != null) return@LaunchedEffect
+            val picture = if (art == null) ChatWallpaper.themeThumbnail(t) ?: return@LaunchedEffect else null
+            val size = cardSize
+            val image = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                renderCardWallpaper(size, density, base, art, picture, fade, screenWidth)
+            }
+            cardWallpapers.put(key, image)
+            ready.intValue++
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // OutOfMemoryError included: a plain card beats a crash
+        }
+    }
+    return this
+        .onSizeChanged { cardSize = it }
+        .drawBehind {
+            ready.intValue
+            try {
+                cardWallpapers.get(keyOf(IntSize(size.width.toInt(), size.height.toInt())))?.let { drawImage(it) }
+            } catch (_: Throwable) {
+                // nothing drawn: the theme's plain background shows
+            }
+        }
+}
+
+/** One card's wallpaper as a finished picture, drawn on the calling (background) thread. */
+private fun renderCardWallpaper(
+    size: IntSize,
+    density: androidx.compose.ui.unit.Density,
+    base: Color,
+    art: (DrawScope.() -> Unit)?,
+    picture: ImageBitmap?,
+    fade: Float,
+    screenWidth: Float
+): ImageBitmap {
+    val image = ImageBitmap(size.width, size.height)
+    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(
+        density,
+        androidx.compose.ui.unit.LayoutDirection.Ltr,
+        androidx.compose.ui.graphics.Canvas(image),
+        Size(size.width.toFloat(), size.height.toFloat())
+    ) {
+        drawRect(base)
+        if (picture != null) {
+            pictureWallpaper(picture, base, fade)
+        } else if (art != null) {
+            // the art drawn for a screen-wide area of the card's shape, then scaled down to the card
+            val s = this.size.width / screenWidth
+            val own = drawContext.size
+            scale(s, s, pivot = Offset.Zero) {
+                drawContext.size = Size(screenWidth, own.height / s)
+                art()
+                drawContext.size = own
+            }
+        }
+    }
+    return image
 }
 
 /** The picture filling the area (cropped to it, centered), then the theme's background over it at [fade]. */

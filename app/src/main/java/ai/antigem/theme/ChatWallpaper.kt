@@ -282,6 +282,34 @@ object ChatWallpaper {
         }
     }
 
+    /** The file time of custom theme [themeId]'s picture (0 when it has none): a theme card draws a new one again. */
+    suspend fun themeImageStamp(themeId: String): Long = withContext(Dispatchers.IO) {
+        themeFile(themeId)?.let { f -> runCatching { f.lastModified() }.getOrDefault(0L) } ?: 0L
+    }
+
+    /**
+     * A small copy of custom theme [t]'s own picture (its longest side at least [minSide] px, at most twice that) for
+     * its card in the theme pickers; null when it has none or it can't be read. Read off the main thread; not kept
+     * here (the card keeps its finished picture).
+     */
+    suspend fun themeThumbnail(t: AppTheme, minSide: Int = 320): ImageBitmap? {
+        if (t.wallpaper != AppTheme.WALLPAPER_IMAGE) return null
+        val f = themeFile(t.id) ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                if (!f.isFile) return@withContext null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.absolutePath, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= minSide) sample *= 2
+                BitmapFactory.decodeFile(f.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
+            } catch (_: Throwable) {
+                // OutOfMemoryError included: a plain card beats a crash
+                null
+            }
+        }
+    }
+
     /** Removes the custom theme [themeId]'s picture (the theme is deleted, or its wallpaper removed). */
     fun deleteThemeImage(themeId: String) {
         scope.launch {

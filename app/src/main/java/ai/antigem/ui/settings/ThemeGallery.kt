@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import ai.antigem.theme.AppTheme
 import ai.antigem.theme.BuiltInThemes
 import ai.antigem.theme.ThemeManager
+import ai.antigem.theme.themeCardWallpaper
 import ai.antigem.i18n.L
 
 /**
@@ -113,7 +114,8 @@ internal fun ThemeCard(t: AppTheme, selected: Boolean, cardBg: Color, modifier: 
             .border(if (selected) 2.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), shape)
             .clickable { onClick() }
     ) {
-        Box(Modifier.fillMaxWidth().height(84.dp).background(col("background")).padding(8.dp)) {
+        // the theme's background, and its wallpaper when it has one
+        Box(Modifier.fillMaxWidth().height(84.dp).background(col("background")).themeCardWallpaper(t).padding(8.dp)) {
             // a card with two text lines and a button
             Column(
                 Modifier.fillMaxWidth(0.72f).clip(RoundedCornerShape(8.dp)).background(col("card", col("surface"))).padding(7.dp),
