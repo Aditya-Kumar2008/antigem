@@ -24,7 +24,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -54,6 +57,27 @@ object AgentNotifier {
     private var prefs: SharedPreferences? = null
     private var started = false
     private var startedAt = 0L
+
+    private val _on = MutableStateFlow(true)
+    /** The whole system (Settings → Agents → Chat notifications): off = no notification, no banner, no "Working" line. */
+    val notificationsOn: StateFlow<Boolean> = _on.asStateFlow()
+
+    fun setNotificationsOn(on: Boolean) {
+        _on.value = on
+        prefs?.edit()?.putBoolean("notifications_on", on)?.apply()
+        AttentionHub.scope.launch {
+            if (!on) {
+                AttentionHub.chats.value.keys.forEach { cancelFor(it) }
+                dismissBanner()
+            }
+            updateWorkingLine(AttentionHub.chats.value)
+        }
+    }
+
+    // each kind of alert, while the system is on
+    private val needsOn get() = _on.value && _needsYou.value
+    private val doneOn get() = _on.value && _finished.value
+    private val bannerOn get() = _on.value && _bannerOn.value
 
     private val _needsYou = MutableStateFlow(true)
     /** Notify when a chat waits for an approval or an answer. */
@@ -110,6 +134,38 @@ object AgentNotifier {
     /** "Working: <chat>" / "2 chats working" for the app's ongoing notification; null when no chat works. */
     val workingLine: StateFlow<String?> = _workingLine.asStateFlow()
 
+    // ------------------------------------------------------------------ for the pets
+
+    enum class PetCue { NEEDS_YOU, DONE, FAILED }
+
+    /** Something a pet reacts to: a chat (not the one on screen) needs the user, finished or failed. */
+    data class PetEvent(val cue: PetCue, val chatTitle: String)
+
+    private val _petEvents = MutableSharedFlow<PetEvent>(extraBufferCapacity = 4)
+    val petEvents: SharedFlow<PetEvent> = _petEvents.asSharedFlow()
+
+    private val _waitingChats = MutableStateFlow(0)
+    /** How many chats wait for the user (an approval or an answer): the pets' badge. */
+    val waitingChats: StateFlow<Int> = _waitingChats.asStateFlow()
+
+    /**
+     * The chat a double-tap on the pet opens: the one waiting for the user the longest, else the one working that
+     * started last; null: none (open the app on the chat it shows).
+     */
+    fun bestChatToOpen(): Pair<String, ai.antigem.domain.model.AgentKind>? {
+        if (!started) return null
+        val chats = AttentionHub.chats.value.values.filter { eligible(it) }
+        val best = chats.filter { it.isWaiting }.minByOrNull { c -> c.waiting.minOf { it.since } }
+            ?: chats.filter { it.state == AttentionHub.WORKING }.maxByOrNull { it.started }
+        return best?.let { it.id to it.agent }
+    }
+
+    private fun petCue(c: ChatState, cue: PetCue, visible: Boolean, open: String?) {
+        if (visible && c.id == open) return
+        val title = titleOf(c) ?: return
+        _petEvents.tryEmit(PetEvent(cue, title))
+    }
+
     // only touched on AttentionHub's thread
     private var prev: Map<String, ChatState> = emptyMap()
     private val announced = HashSet<String>()
@@ -125,6 +181,7 @@ object AgentNotifier {
         vm = viewModel
         startedAt = System.currentTimeMillis()
         prefs = application.getSharedPreferences("chat_alerts", Context.MODE_PRIVATE).also { p ->
+            _on.value = p.getBoolean("notifications_on", true)
             _needsYou.value = p.getBoolean("notify_needs_you", true)
             _finished.value = p.getBoolean("notify_finished", true)
             _bannerOn.value = p.getBoolean("in_app_banner", true)
@@ -156,6 +213,7 @@ object AgentNotifier {
         endSeen.keys.retainAll(now.keys)
         prev = now
         updateWorkingLine(now)
+        _waitingChats.value = now.values.count { it.isWaiting && eligible(it) }
     }
 
     private fun key(chat: String, item: String) = chat + "\u0000" + item
@@ -172,16 +230,17 @@ object AgentNotifier {
             return
         }
         if (!eligible(c)) return
+        if (fresh.isNotEmpty() && fresh.first().since >= startedAt) petCue(c, PetCue.NEEDS_YOU, visible, open)
         if (fresh.isEmpty()) {
             // one of several was answered: the notification shows the next, quietly
-            if (!visible && _needsYou.value) postNeeds(c, alert = false)
+            if (!visible && needsOn) postNeeds(c, alert = false)
             return
         }
         when {
             visible && c.id == open -> Unit
             // a request that waited from before the app started is in the chat list already: no banner for it
-            visible -> if (_bannerOn.value && fresh.first().since >= startedAt) showBanner(c, BannerKind.NEEDS, fresh.first())
-            _needsYou.value -> postNeeds(c, alert = true)
+            visible -> if (bannerOn && fresh.first().since >= startedAt) showBanner(c, BannerKind.NEEDS, fresh.first())
+            needsOn -> postNeeds(c, alert = true)
         }
     }
 
@@ -189,10 +248,11 @@ object AgentNotifier {
         cancel(TAG_NEEDS + c.id)
         if (!eligible(c)) return
         val failed = c.state == AttentionHub.FAILED
+        petCue(c, if (failed) PetCue.FAILED else PetCue.DONE, visible, open)
         when {
             visible && c.id == open -> Unit
-            visible -> if (_bannerOn.value) showBanner(c, if (failed) BannerKind.FAILED else BannerKind.DONE, null)
-            _finished.value -> postDone(c)
+            visible -> if (bannerOn) showBanner(c, if (failed) BannerKind.FAILED else BannerKind.DONE, null)
+            doneOn -> postDone(c)
         }
     }
 
@@ -206,7 +266,7 @@ object AgentNotifier {
         if (!visible) {
             dismissBanner()
             // what still waits goes to the notification shade, quietly (it was on a banner or on screen)
-            if (_needsYou.value) {
+            if (needsOn) {
                 for (c in AttentionHub.chats.value.values) if (c.isWaiting && eligible(c)) postNeeds(c, alert = false)
             }
         }
@@ -223,7 +283,7 @@ object AgentNotifier {
 
     private fun updateWorkingLine(now: Map<String, ChatState>) {
         val working = now.values.filter { it.state == AttentionHub.WORKING && eligible(it) }
-        _workingLine.value = when (working.size) {
+        _workingLine.value = if (!_on.value) null else when (working.size) {
             0 -> null
             1 -> titleOf(working[0])?.let { L.attention.notifier.workingOnValue(it) }
             else -> L.attention.notifier.chatsWorking(working.size)

@@ -163,6 +163,10 @@ internal class PetSim(d0: Float) {
     var agentWorking = false
         private set
     private var workStartedAt = 0f
+    private var celebratedAt = -10f
+    /** Chats waiting for the user (approvals, questions): a badge on the pet; 0 = none. */
+    var waitingBadge = 0
+        private set
     var trick = Trick.NONE
     var trickT = 0f
     var trickDur = 0f
@@ -807,7 +811,7 @@ internal class PetSim(d0: Float) {
             sleeping = false
             if (trick == Trick.WANDER || trick == Trick.YAWN) endTrick()
             if (Random.nextInt(2) == 0) say(lines.work(), 1.8f)
-        } else if (time - workStartedAt > 3f) {
+        } else if (time - workStartedAt > 3f && time - celebratedAt >= 4f) {
             celebrate()
         }
     }
@@ -815,12 +819,70 @@ internal class PetSim(d0: Float) {
     /** The agent finished (or "Done" was tried in Settings): jump, effects and a line. */
     fun celebrate() {
         poke()
+        celebratedAt = time
         touched()
         setMood(Mood.HAPPY, 2f)
         jump(300f)
         burst(P_SPARKLE, 8)
         art?.celebrate(this)
         say(lines.done(), 2.2f)
+    }
+
+    /** How many chats wait for the user (the badge); none while the pet does not react to the agent. */
+    fun setWaiting(n: Int) {
+        val v = if (tuning.agentReact) n.coerceAtLeast(0) else 0
+        if (v == waitingBadge) return
+        waitingBadge = v
+        poke() // redraw with the new badge, also while resting
+    }
+
+    private fun wakeForNews() {
+        poke()
+        lastInteraction = time
+        if (sleeping) {
+            sleeping = false
+            wokeAt = time
+        }
+    }
+
+    /** A chat asks for an approval or an answer: it perks up and says which one. */
+    fun onChatNeedsYou(line: String) {
+        if (!tuning.agentReact) return
+        wakeForNews()
+        if (trick == Trick.WANDER || trick == Trick.YAWN) endTrick()
+        setMood(Mood.SURPRISED, 1.8f)
+        jump(260f)
+        antenna.vel += 320f
+        say(line, 2.8f)
+    }
+
+    /** A chat finished: it cheers, unless it just did (the chat on screen, or the last working one, finishing). */
+    fun onChatDone() {
+        if (!tuning.agentReact) return
+        poke()
+        if (time - celebratedAt < 4f) return
+        celebrate()
+    }
+
+    /** A chat stopped with an error. */
+    fun onChatFailed(line: String) {
+        if (!tuning.agentReact) return
+        wakeForNews()
+        setMood(Mood.DIZZY, 2.2f)
+        tilt.vel += 260f
+        say(line, 2.6f)
+    }
+
+    /**
+     * Over other apps, before it opens a chat: one short happy hop (about 0.2 s, no particles). The chat window is built
+     * on the same thread as the pet, which then can't move for a moment: it should be standing still by then.
+     */
+    fun onOpenChat() {
+        poke()
+        touched()
+        menuOpen = false
+        setMood(Mood.HAPPY, 1f)
+        jump(220f)
     }
 
     // ---- gestures ----

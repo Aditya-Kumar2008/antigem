@@ -22,6 +22,7 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -113,6 +114,8 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
     private const val SETTLE_MS = 1500L
     private const val ID_FX = "pet_fx"
     private const val ID_BUBBLE = "pet_bubble"
+    /** The hop before a chat opens: up and down in ~0.2 s, then its landing squash. */
+    private const val OPEN_AFTER_HOP_MS = 320L
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateController = SavedStateRegistryController.create(this)
@@ -407,6 +410,49 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         return false
     }
 
+    /**
+     * Double-tap (when set to) and the menu's Open chat / Float: the chat that needs the user most (waiting for an
+     * approval or an answer the longest, else the one working that started last; else the chat it was on), in the
+     * floating chat window ([float]) or in AntiGem. The floating window shows the app's chat, so it needs the app
+     * running (as the home screen's Reply links): otherwise the chat opens in AntiGem.
+     */
+    /** The pet's short hop first ([PetSim.onOpenChat]), then [openBestChat] once it has landed; one at a time. */
+    private var openJob: Job? = null
+
+    private fun hopThenOpen(sim: PetSim, float: Boolean) {
+        if (openJob?.isActive == true) return
+        sim.onOpenChat()
+        openJob = scope.launch {
+            delay(OPEN_AFTER_HOP_MS)
+            openBestChat(float)
+        }
+    }
+
+    private fun openBestChat(float: Boolean) {
+        val a = app ?: return
+        val best = ai.antigem.data.attention.AgentNotifier.bestChatToOpen()
+        val vm = chat.value
+        val intent = when {
+            vm == null -> best?.let { ai.antigem.data.homescreen.HomeLinks.intent(a, ai.antigem.data.homescreen.HomeLinks.Target.Chat(it.second, it.first)) }
+                ?: Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            float && MainActivity.currentInstance != null -> {
+                best?.let { vm.openChatFromOutside(it.first, it.second) }
+                Intent(a, ai.antigem.ui.bubble.FloatingChatActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                )
+            }
+            else -> {
+                best?.let {
+                    vm.requestViewMode("CHAT")
+                    vm.openChatFromOutside(it.first, it.second)
+                }
+                Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+        }
+        runCatching { a.startActivity(intent) }.onFailure { Log.w(TAG, "open chat: ${it.message}") }
+    }
+
     /** Opens AntiGem on Settings → Pets (the pet's menu). */
     private fun openSettings() {
         val a = app ?: return
@@ -424,7 +470,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
     private fun addPet(a: Context, ses: Session): Win? {
         val p = params(ses.petW, ses.petH, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         placePet(ses, p)
-        return add(host(PetTouchFrame(a, ses.sim)) { PetBody(ses) }, p)
+        return add(host(PetTouchFrame(a, ses.sim, ses.settings.outsideDoubleTap)) { PetBody(ses) }, p)
     }
 
     /** Puts the pet's window on the pet; false when it is there already. */
@@ -447,6 +493,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         }
         val agentWorking by working.collectAsState()
         LaunchedEffect(agentWorking) { s.setAgentWorking(agentWorking) }
+        PetAttentionEffects(s, s.tuning.agentReact)
         LaunchedEffect(s) { runPetLoop(s) }
         // the windows follow the pet (moved only when it moved)
         LaunchedEffect(s) { snapshotFlow { s.frame }.collect { follow(ses) } }
@@ -576,7 +623,9 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                     s.menuOpen = false
                     openSettings()
                 },
-                onHide = s::hide
+                onHide = s::hide,
+                onOpenChat = { hopThenOpen(s, float = false) },
+                onFloat = { hopThenOpen(s, float = true) }
             )
         }
     }
@@ -588,7 +637,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
      * long-press, drag and fling, the same calls the in-app pet's gestures make.
      */
     @SuppressLint("ViewConstructor")
-    private class PetTouchFrame(context: Context, private val sim: PetSim) : FrameLayout(context) {
+    private class PetTouchFrame(context: Context, private val sim: PetSim, private val doubleTap: Int) : FrameLayout(context) {
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private val doubleTapSlop = ViewConfiguration.get(context).scaledDoubleTapSlop
         private val doubleTapMs = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -665,7 +714,16 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                         longFired -> Unit
                         secondTap -> {
                             secondTap = false
-                            sim.onDoubleTap()
+                            if (doubleTap == PetSettings.TAP_NOTHING) {
+                                sim.onDoubleTap() // its spin, as always
+                            } else {
+                                // one short pulse, unlike a tap's tick, the moment the double-tap is recognized
+                                // (Android's touch feedback setting applies, and the pet's Haptics switch)
+                                if (sim.tuning.haptics) {
+                                    performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                                }
+                                hopThenOpen(sim, float = doubleTap == PetSettings.TAP_FLOAT)
+                            }
                         }
                         else -> {
                             tapPending = true

@@ -5,6 +5,7 @@ import ai.antigem.ui.components.pet.PetArt
 import ai.antigem.ui.components.pet.PetKind
 import ai.antigem.ui.components.pet.PetLines
 import ai.antigem.ui.components.pet.PetLook
+import ai.antigem.ui.components.pet.PetAttentionEffects
 import ai.antigem.ui.components.pet.PetHandover
 import ai.antigem.ui.components.pet.PetSettings
 import ai.antigem.ui.components.pet.PetSim
@@ -171,6 +172,8 @@ private fun FloatingPet(
 
     val working by agentWorking.collectAsState()
     LaunchedEffect(working, tuning.agentReact) { sim.setAgentWorking(working) }
+    // other chats: a badge while some wait for the user, a reaction when one needs them, finishes or fails
+    PetAttentionEffects(sim, tuning.agentReact)
 
     LaunchedEffect(sim) { runPetLoop(sim) }
 
@@ -443,7 +446,10 @@ internal fun PetMenu(
     onTreat: () -> Unit,
     onNap: () -> Unit,
     onSettings: () -> Unit,
-    onHide: () -> Unit
+    onHide: () -> Unit,
+    /** Over other apps: the chat that needs the user, in AntiGem / in the floating window (null: not shown). */
+    onOpenChat: (() -> Unit)? = null,
+    onFloat: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(18.dp)
     Column(
@@ -454,6 +460,12 @@ internal fun PetMenu(
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        if (onOpenChat != null || onFloat != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                onOpenChat?.let { MascotMenuChip("💬", L.attention.pet.openChat, it) }
+                onFloat?.let { MascotMenuChip("🪟", L.attention.pet.float, it) }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             MascotMenuChip("💃", L.components.floatingMascot.dance, onDance)
             MascotMenuChip(kind.specialEmoji, kind.specialLabel(look), onSpecial)

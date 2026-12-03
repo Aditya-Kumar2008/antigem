@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -252,8 +253,34 @@ internal fun DrawScope.drawPet(s: PetSim, a: PetArt, particles: Boolean = true) 
         if (ty != null) unit(0f, ty, 0.32f * r, rot = sin(s.trickT * 9f) * 12f) { with(a) { drawTreat() } }
     }
 
+    // chats waiting for the user: a count at the top right, upright whatever the pet does
+    if (s.waitingBadge > 0) drawWaitingBadge(s.waitingBadge, cx + r * 0.8f, cy - r * 0.95f, r * 0.36f)
+
     // The canvas center is where the body is (overlay: the box around x/y; preview: a zoomed canvas).
     if (particles) drawParticles(s, a, s.x - size.width / 2f, s.y - size.height / 2f)
+}
+
+private val BadgeAmber = Color(0xFFF5A524)
+private val BadgeRing = Color(0xFF1B1840)
+private val badgeLabels = Array(10) { if (it == 0) "" else it.toString() }
+
+// one paint for every badge (drawn on the main thread only): nothing allocated per frame
+private val badgePaint by lazy {
+    android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(0x1B, 0x18, 0x40)
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
+}
+
+/** The number of chats waiting for the user, in an amber dot ("9+" from ten on). */
+internal fun DrawScope.drawWaitingBadge(n: Int, x: Float, y: Float, rad: Float) {
+    val c = Offset(x, y)
+    drawCircle(BadgeRing, rad * 1.2f, c)
+    drawCircle(BadgeAmber, rad, c)
+    val label = if (n > 9) "9+" else badgeLabels[n]
+    badgePaint.textSize = rad * (if (n > 9) 1.05f else 1.35f)
+    drawContext.canvas.nativeCanvas.drawText(label, x, y + badgePaint.textSize * 0.36f, badgePaint)
 }
 
 /** [ox]/[oy]: where this canvas' origin sits in overlay coordinates (particles live in overlay coordinates). */

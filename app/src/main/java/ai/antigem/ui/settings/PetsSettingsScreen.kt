@@ -373,6 +373,18 @@ private fun OutsideCard(s: PetSettings, cardColor: Color, update: ((PetSettings)
                     fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
                 )
+                RowDivider()
+                ChoiceRow(
+                    title = L.pets.settings.outsideDoubleTap,
+                    options = listOf(L.pets.settings.tapNothing, L.pets.settings.tapFloat, L.pets.settings.tapApp),
+                    selected = s.outsideDoubleTap,
+                    onSelect = { i -> update { it.copy(outsideDoubleTap = i) } }
+                )
+                Text(
+                    if (s.outsideDoubleTap == PetSettings.TAP_NOTHING) L.pets.settings.tapNothingSub else L.pets.settings.tapChatSub,
+                    fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                )
             }
         }
     }

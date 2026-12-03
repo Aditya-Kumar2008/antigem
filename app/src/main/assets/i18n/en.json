@@ -9863,7 +9863,19 @@
     "attention.settings.bannerInfo": "When another chat needs you or finishes, a small banner at the top instead of a notification.",
     "attention.settings.soundAndPopUp": "Sound and pop-up",
     "attention.settings.soundAndPopUpInfo": "Android's settings for these notifications",
-    "attention.settings.notificationsOff": "Notifications are turned off for AntiGem. Tap to turn them on."
+    "attention.settings.notificationsOff": "Notifications are turned off for AntiGem. Tap to turn them on.",
+    "attention.pet.needsYouValue": "👋 {value} needs you",
+    "attention.pet.chatFailed": "Uh-oh, a chat hit an error 😵",
+    "attention.pet.openChat": "Open chat",
+    "attention.pet.float": "Float",
+    "attention.settings.chatNotifications": "Chat notifications",
+    "attention.settings.chatNotificationsInfo": "Notifications and the in-app banner when a chat needs you or finishes. Off: AntiGem shows none of them.",
+    "pets.settings.outsideDoubleTap": "Double-tap",
+    "pets.settings.tapNothing": "Nothing (spin)",
+    "pets.settings.tapFloat": "Floating window",
+    "pets.settings.tapApp": "Open in AntiGem",
+    "pets.settings.tapNothingSub": "It spins, as before. Its long-press menu can still open the chat.",
+    "pets.settings.tapChatSub": "Opens the chat that needs you: the one waiting for your answer first, else the one working."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
