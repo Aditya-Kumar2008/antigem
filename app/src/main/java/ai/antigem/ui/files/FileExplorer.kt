@@ -1,5 +1,7 @@
 package ai.antigem.ui.files
 
+import ai.antigem.theme.pageWallpaper
+import ai.antigem.theme.chatPartBackground
 import ai.antigem.data.clipboard.SafeClipboard
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -592,12 +594,13 @@ fun FileExplorer(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        // the chat's wallpaper behind the page (Settings → Chat wallpaper); its background and top bar then let it show
+        modifier = modifier.fillMaxSize().pageWallpaper(),
+        containerColor = chatPartBackground(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            Surface(color = MaterialTheme.colorScheme.background) {
+            Surface(color = chatPartBackground()) {
                 Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                     when {
                         selecting && onPickFiles != null -> {

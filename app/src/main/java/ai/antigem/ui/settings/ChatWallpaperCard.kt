@@ -5,7 +5,7 @@ import ai.antigem.theme.ChatWallpaper
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.ThemeManager
 import ai.antigem.theme.themeHasWallpaper
-import ai.antigem.theme.themeWallpaper
+import ai.antigem.theme.themeWallpaperPreview
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,7 +118,7 @@ fun ChatWallpaperCard(cardBg: Color) {
                             .size(width = 64.dp, height = 104.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
-                            .themeWallpaper()
+                            .themeWallpaperPreview()
                             .clickable(onClickLabel = L.settings.chatWallpaper.changePicture) { choosePicture() }
                     ) {
                         Column(Modifier.align(Alignment.Center).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {

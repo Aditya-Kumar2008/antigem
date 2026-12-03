@@ -1,5 +1,7 @@
 package ai.antigem.ui.settings
 
+import ai.antigem.theme.pageWallpaper
+import ai.antigem.theme.chatPartBackground
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.ClaudeAccent
 import ai.antigem.ui.components.mergedIntoRow
@@ -457,9 +459,10 @@ fun SettingsDialog(
 
     // every list in settings bounces at its ends like iOS instead of Android's stretch
     ai.antigem.ui.components.ProvideBouncyOverscroll {
+    // the chat's wallpaper behind Settings too (Settings → Chat wallpaper); the page and its top bar then let it show
     Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        modifier = Modifier.fillMaxSize().pageWallpaper(),
+        color = chatPartBackground()
     ) {
         Column(
             modifier = Modifier
@@ -525,7 +528,7 @@ fun SettingsDialog(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = chatPartBackground()
                 )
             )
 

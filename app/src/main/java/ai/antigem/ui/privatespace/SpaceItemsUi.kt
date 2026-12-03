@@ -1,5 +1,6 @@
 package ai.antigem.ui.privatespace
 
+import ai.antigem.theme.chatPartBackground
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -77,7 +78,8 @@ internal fun SpaceHome(onClose: () -> Unit) {
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        // see-through: the page's wallpaper (PrivateSpaceScreen) shows behind it
+        containerColor = chatPartBackground(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding().imePadding()) }
     ) { padding ->
@@ -197,7 +199,9 @@ private fun SpaceList(
     val rest = if (favorites.isEmpty()) shown else shown.filterNot { it.favorite }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 1.dp) {
+        // see-through over the page's wallpaper (no shadow then: it would show through as a grey band)
+        val barColor = chatPartBackground()
+        Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { if (searching) { searching = false; query = "" } else onClose() }) {

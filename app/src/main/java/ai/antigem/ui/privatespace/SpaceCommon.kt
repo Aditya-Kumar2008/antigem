@@ -1,5 +1,6 @@
 package ai.antigem.ui.privatespace
 
+import ai.antigem.theme.chatPartBackground
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.Context
@@ -317,7 +318,9 @@ internal fun dots(value: String): String = if (value.isEmpty()) "" else "•".re
 
 @Composable
 internal fun SpaceTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 1.dp) {
+    // see-through over the page's wallpaper (no shadow then: it would show through as a grey band)
+    val barColor = chatPartBackground()
+    Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically

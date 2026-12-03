@@ -1,5 +1,7 @@
 package ai.antigem.ui.privatespace
 
+import ai.antigem.theme.pageWallpaper
+import ai.antigem.theme.chatPartBackground
 import android.os.Build
 import android.view.View
 import android.view.WindowManager
@@ -115,7 +117,8 @@ fun PrivateSpaceScreen(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val spaceClipboard = remember(platformClipboard) { SpaceClipboard(context.applicationContext, platformClipboard) }
     CompositionLocalProvider(LocalClipboard provides spaceClipboard, LocalSpaceHideFromTools provides hideFromTools) {
         InterceptPlatformTextInput(NoLearningTextInput) {
-            Surface(modifier.fillMaxSize().hiddenFromTools(), color = MaterialTheme.colorScheme.background) {
+            // the chat's wallpaper behind the page (Settings → Chat wallpaper); its background then lets it show through
+            Surface(modifier.fillMaxSize().hiddenFromTools().pageWallpaper(), color = chatPartBackground()) {
                 when {
                     status == SpaceStatus.NOT_SET_UP || setupActive -> SetupFlow(
                         onClose = onClose,

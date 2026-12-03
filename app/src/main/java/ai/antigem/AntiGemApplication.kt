@@ -82,6 +82,8 @@ class AntiGemApplication : Application(), coil.ImageLoaderFactory, androidx.work
             ai.antigem.ui.components.MarkdownTextCache.trim(keep)
             // the theme cards' pictures: drawn again (off the main thread) when a theme picker is opened
             ai.antigem.theme.trimThemeCardWallpapers()
+            // the pages' shared wallpaper (Notes, Files…): drawn again (off the main thread) when one shows
+            ai.antigem.theme.trimPageWallpaper()
         }
     }
 

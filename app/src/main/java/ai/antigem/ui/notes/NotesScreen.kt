@@ -51,6 +51,9 @@ import ai.antigem.data.notes.NoteKind
 import ai.antigem.data.notes.NotesRepository
 import ai.antigem.data.notes.TodoItem
 import ai.antigem.theme.ClaudeTerracotta
+import ai.antigem.theme.chatPartBackground
+import ai.antigem.theme.pageWallpaper
+import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 
@@ -119,8 +122,9 @@ fun NotesScreen(
     BackHandler(enabled = isVisible && openId != null) { closeEditor() }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        // the chat's wallpaper behind the page (Settings → Chat wallpaper); its background then lets it show through
+        modifier = modifier.fillMaxSize().pageWallpaper(),
+        containerColor = chatPartBackground(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding().imePadding()) }
     ) { padding ->
@@ -177,7 +181,9 @@ private fun NotesList(
     val others = shown.filterNot { it.pinned }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 1.dp) {
+        // see-through over a wallpaper (no shadow then: it would show through as a grey band)
+        val barColor = chatPartBackground()
+        Surface(color = barColor, shadowElevation = if (barColor == Color.Transparent) 0.dp else 1.dp) {
             Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -387,7 +393,7 @@ private fun NoteEditor(note: Note, onBack: () -> Unit, onDelete: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background) {
+        Surface(color = chatPartBackground()) {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
