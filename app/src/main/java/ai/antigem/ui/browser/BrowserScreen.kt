@@ -734,6 +734,7 @@ fun BrowserScreen(
                         if (tab.blocksUserInput) {
                             BrowserAiLockOverlay(
                                 busy = tab.aiBusy,
+                                onScreen = isActive && isVisible,
                                 onUnlock = { tab.userUnlocked = true }
                             )
                         }
@@ -2392,12 +2393,16 @@ fun BrowserDiagnosticOverlay(
  * it offers a temporary unlock.
  */
 @Composable
-private fun BrowserAiLockOverlay(busy: Boolean, onUnlock: () -> Unit) {
+private fun BrowserAiLockOverlay(busy: Boolean, onScreen: Boolean, onUnlock: () -> Unit) {
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        keyboardController?.hide()
-        focusManager.clearFocus(force = true)
+    // Only while this tab is on screen: the browser stays composed behind chat/Jarvis, and hide()/clearFocus act on
+    // the whole app, so a plugin starting in the background would close the keyboard the user is typing with
+    androidx.compose.runtime.LaunchedEffect(onScreen) {
+        if (onScreen) {
+            keyboardController?.hide()
+            focusManager.clearFocus(force = true)
+        }
     }
     Box(
         modifier = Modifier

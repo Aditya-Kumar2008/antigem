@@ -581,9 +581,7 @@ class BrowserSessionManager private constructor() {
         val focusable: Boolean,
         val focusableInTouchMode: Boolean,
         val supportZoom: Boolean,
-        val builtInZoomControls: Boolean,
-        val softInputMode: Int?,
-        val altFocusableIm: Boolean?
+        val builtInZoomControls: Boolean
     )
 
     private val automationInputStates = mutableMapOf<String, AutomationInputState>()
@@ -663,10 +661,13 @@ class BrowserSessionManager private constructor() {
     }
 
     fun closeAllTabs() {
+        // tabs is cleared below, before this post runs: work on a copy
+        val closing = tabs.toList()
         mainHandler.post {
-            tabs.forEach { tabToRemove ->
+            closing.forEach { tabToRemove ->
                 try {
-                    setAutomationInput(tabToRemove, false)
+                    // now, not posted again: the WebView is destroyed just below
+                    restoreAutomationInput(tabToRemove.id)
                     tabToRemove.webView?.onPause()
                     tabToRemove.webView?.let { wv ->
                         (wv.parent as? ViewGroup)?.removeView(wv)
@@ -723,7 +724,7 @@ class BrowserSessionManager private constructor() {
     fun clearAllBrowsingData(context: Context, onDone: () -> Unit = {}) {
         mainHandler.post {
             val ctx = context.applicationContext
-            tabs.forEach { setAutomationInput(it, false) }
+            tabs.forEach { restoreAutomationInput(it.id) }
             // HTTP cache is shared by all WebViews, but clearing it needs an instance
             val tabView = tabs.firstNotNullOfOrNull { it.webView }
             val cacheView = tabView ?: WebView(ctx)
@@ -1895,7 +1896,12 @@ class BrowserSessionManager private constructor() {
         return context as? Activity
     }
 
-    /** Native input/gesture lock for Flow automation; JavaScript focus and trusted touch still work. */
+    /**
+     * Native input/gesture lock for Flow automation; JavaScript focus and trusted touch still work. Like the agent lock
+     * ([ai.antigem.ui.browser.mcp.BrowserAgentLock]) only this tab's page is cut off from the keyboard (no focus, no
+     * input connection, inputmode=none): the app window is left alone so chat and Jarvis keep their keyboard while a
+     * plugin drives the browser.
+     */
     fun setAutomationInput(tab: BrowserTabSession, enabled: Boolean) {
         mainHandler.post {
             if (!enabled || !tab.aiBusy) {
@@ -1904,17 +1910,14 @@ class BrowserSessionManager private constructor() {
             }
             val view = tab.webView ?: return@post
             val previous = automationInputStates[tab.id]
-            val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             if (previous?.view !== view) {
                 automationInputStates[tab.id] = AutomationInputState(
                     view, view.isFocusable, view.isFocusableInTouchMode,
-                    view.settings.supportZoom(), view.settings.builtInZoomControls,
-                    previous?.softInputMode ?: activityOf(view)?.window?.attributes?.softInputMode,
-                    previous?.altFocusableIm ?: activityOf(view)?.window?.attributes?.flags?.let {
-                        it and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM != 0
-                    }
+                    view.settings.supportZoom(), view.settings.builtInZoomControls
                 )
-                imm?.hideSoftInputFromWindow(view.windowToken, 0)
+                val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                // Only hide a keyboard the page opened: the user may be typing elsewhere in the app
+                if (view.hasFocus()) imm?.hideSoftInputFromWindow(view.windowToken, 0)
                 view.clearFocus()
                 view.isFocusableInTouchMode = false
                 view.isFocusable = false
@@ -1923,33 +1926,27 @@ class BrowserSessionManager private constructor() {
             }
             view.settings.setSupportZoom(false)
             view.settings.builtInZoomControls = false
-            // Block IME interaction at the window too: newly mounted picker inputs can focus
-            // before the page's inputmode observer runs.
-            activityOf(view)?.window?.addFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
-            activityOf(view)?.window?.setSoftInputMode(
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-            )
             view.evaluateJavascript(BrowserAutomationScripts.inputLock(true), null)
         }
     }
 
+    /** Main thread. A destroyed WebView throwing here must not break the caller (closing tabs). */
     private fun restoreAutomationInput(tabId: String): Boolean {
         val state = automationInputStates.remove(tabId) ?: return false
         val view = state.view
-        view.evaluateJavascript(BrowserAutomationScripts.inputLock(false), null)
-        view.clearFocus()
-        view.settings.setSupportZoom(state.supportZoom)
-        view.settings.builtInZoomControls = state.builtInZoomControls
-        view.isFocusableInTouchMode = state.focusableInTouchMode
-        view.isFocusable = state.focusable
-        state.softInputMode?.let { activityOf(view)?.window?.setSoftInputMode(it) }
-        state.altFocusableIm?.let { enabled ->
-            val flag = WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
-            activityOf(view)?.window?.setFlags(if (enabled) flag else 0, flag)
-        }
-        val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(view.windowToken, 0)
-        imm?.restartInput(view)
+        runCatching {
+            view.evaluateJavascript(BrowserAutomationScripts.inputLock(false), null)
+            val hadFocus = view.hasFocus()
+            view.clearFocus()
+            view.settings.setSupportZoom(state.supportZoom)
+            view.settings.builtInZoomControls = state.builtInZoomControls
+            view.isFocusableInTouchMode = state.focusableInTouchMode
+            view.isFocusable = state.focusable
+            val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            // Only a keyboard the page had: hiding by window token would also close the user's chat keyboard
+            if (hadFocus) imm?.hideSoftInputFromWindow(view.windowToken, 0)
+            imm?.restartInput(view)
+        }.onFailure { Log.w(TAG, "restoring automation input for tab $tabId", it) }
         return true
     }
 
