@@ -240,7 +240,7 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
                 modifier = Modifier.fillMaxWidth()
             )
             Row {
-                TextButton(enabled = token.isNotBlank(), onClick = { act({ client.setHfToken(token) }, L.local.modelsPage.tokenSaved); token = "" }) { Text(L.local.modelsPage.save) }
+                TextButton(enabled = token.isNotBlank(), onClick = { val t = token; act({ client.setHfToken(t) }, L.local.modelsPage.tokenSaved); token = "" }) { Text(L.local.modelsPage.save) }
                 if (s.hf_token) TextButton(onClick = { act({ client.setHfToken("") }, L.local.modelsPage.tokenRemoved) }) { Text(L.local.modelsPage.remove) }
             }
         }
@@ -259,7 +259,8 @@ fun LocalModelsPage(onModelsChanged: () -> Unit = {}) {
             OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true, label = { Text(L.local.modelsPage.nameOptional) }, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(6.dp))
             OutlinedButton(enabled = url.isNotBlank(), shape = RoundedCornerShape(12.dp), onClick = {
-                act({ client.addCustom(name, url, 4096) }, L.local.modelsPage.addedNowDownloadIt)
+                val n = name; val u = url
+                act({ client.addCustom(n, u, 4096) }, L.local.modelsPage.addedNowDownloadIt)
                 name = ""; url = ""
             }) { Text(L.local.modelsPage.add) }
         }
