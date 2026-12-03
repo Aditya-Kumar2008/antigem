@@ -170,6 +170,14 @@ type Manager struct {
 	job   *installJob
 
 	reaperOnce sync.Once
+
+	// custom providers (providers.go)
+	provMu       sync.Mutex
+	provCache    *providersFile
+	catalogFresh map[string]bool   // provider id → its model catalog was written by this run
+	threadProv   map[string]string // thread id → custom provider id it runs on ("" = Codex's own provider)
+	// DescribeModels (set by main) fills in what a custom endpoint's model list leaves out, from the models.dev catalog.
+	DescribeModels func(ctx context.Context, entries []map[string]interface{}) []ModelCaps
 }
 
 func NewManager(homeDir, workspaceDir, binPath string) *Manager {
@@ -186,6 +194,8 @@ func NewManager(homeDir, workspaceDir, binPath string) *Manager {
 		pending:      make(map[string]*PendingRequest),
 		pendingIDs:   make(map[string]string),
 		threads:      make(map[string]time.Time),
+		catalogFresh: make(map[string]bool),
+		threadProv:   make(map[string]string),
 	}
 }
 
@@ -594,15 +604,12 @@ func (m *Manager) Call(ctx context.Context, method string, params json.RawMessag
 	}
 	_ = json.Unmarshal(params, &head)
 	if needsSubscription[method] && head.ThreadID != "" && !m.subscribed(head.ThreadID) {
-		if _, err := m.call(ctx, p, "thread/resume", map[string]interface{}{"threadId": head.ThreadID, "excludeTurns": true}); err != nil {
+		resume, _ := json.Marshal(map[string]interface{}{"threadId": head.ThreadID, "excludeTurns": true})
+		if _, err := m.callProv(ctx, p, "thread/resume", resume); err != nil {
 			return nil, err
 		}
 	}
-	var prm interface{}
-	if len(params) > 0 && string(params) != "null" {
-		prm = params
-	}
-	res, err := m.call(ctx, p, method, prm)
+	res, err := m.callProv(ctx, p, method, params)
 	if err == nil && head.ThreadID != "" {
 		switch method {
 		// these end the bridge's subscription (app-server unloads the thread once it is idle)

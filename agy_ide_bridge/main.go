@@ -434,6 +434,18 @@ func main() {
 		}
 		return hub.InstallerAgyPath()
 	})
+	// Codex's custom providers learn what a model can do from the models.dev catalog OpenCode's providers use
+	if codexMgr != nil && openCodeMgr != nil {
+		oc := openCodeMgr
+		codexMgr.DescribeModels = func(ctx context.Context, entries []map[string]interface{}) []codex.ModelCaps {
+			in := oc.DescribeModels(ctx, entries)
+			out := make([]codex.ModelCaps, len(in))
+			for i, c := range in {
+				out[i] = codex.ModelCaps{Images: c.Images, Reasoning: c.Reasoning, Context: c.Context, Output: c.Output, Detected: c.Detected}
+			}
+			return out
+		}
+	}
 	// turning skills off and on: Codex keeps it through its app-server, OpenCode in the bridge's OpenCode config
 	if codexMgr != nil {
 		agentSkills.Toggles.CodexCall = codexMgr.Call

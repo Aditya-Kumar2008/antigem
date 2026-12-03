@@ -30,6 +30,7 @@ var upgrader = websocket.Upgrader{
 //	GET  /api/codex/ws?since=N              WebSocket: every notification and request, sequence-numbered
 //	GET  /api/codex/turns-meta?thread=ID    per turn: model, effort, token usage, duration (from the thread's rollout)
 //	GET  /api/codex/cli/job; POST /api/codex/cli/{install|update}   install or update Codex
+//	/api/codex/providers[/...]              custom providers (providers.go)
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/codex")
 	switch {
@@ -58,6 +59,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true})
+	case path == "/providers" || strings.HasPrefix(path, "/providers/"):
+		m.handleProviders(w, r, strings.TrimPrefix(strings.TrimPrefix(path, "/providers"), "/"))
 	case path == "/cli/job" || strings.HasPrefix(path, "/cli/"):
 		m.handleInstall(w, r, strings.TrimPrefix(path, "/cli/"))
 	default:

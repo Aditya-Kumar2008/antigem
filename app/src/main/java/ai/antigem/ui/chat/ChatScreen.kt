@@ -421,7 +421,7 @@ fun ChatScreen(
     }
     val codexBackend = viewModel.codexBackend
     val codexPending by codexBackend.pendingApprovals.collectAsState()
-    val codexState by codexBackend.state.collectAsState()
+    val codexState by codexBackend.chatState.collectAsState()
     val codexStatus by codexBackend.status.collectAsState()
     val codexAccount by codexBackend.account.collectAsState()
     val codexModelsError by codexBackend.modelsError.collectAsState()

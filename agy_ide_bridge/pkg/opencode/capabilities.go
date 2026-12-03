@@ -71,6 +71,35 @@ func (c caps) apply(md *CustomModel) {
 
 func boolPtr(b bool) *bool { return &b }
 
+// ModelCaps is what is known about one model of a custom endpoint: nil / 0 = not known. Detected names the sources
+// ("endpoint", "models.dev", joined by " + ").
+type ModelCaps struct {
+	Images, Reasoning, Tools *bool
+	Context, Output          int64
+	Detected                 string
+}
+
+// DescribeModels tells what each entry of an endpoint's /models answer can do: what the entry itself says, then the
+// models.dev catalog by model id. Other agents' custom providers (Codex) use it too.
+func (m *Manager) DescribeModels(ctx context.Context, entries []map[string]interface{}) []ModelCaps {
+	cat := m.loadCatalog(ctx)
+	out := make([]ModelCaps, len(entries))
+	for i, d := range entries {
+		var c caps
+		var from []string
+		if c.fill(endpointCaps(d)) {
+			from = append(from, "endpoint")
+		}
+		if cat != nil {
+			if cc, ok := cat.lookup(strOf(d["id"])); ok && c.fill(cc) {
+				from = append(from, "models.dev")
+			}
+		}
+		out[i] = ModelCaps{Images: c.Images, Reasoning: c.Reasoning, Tools: c.Tools, Context: c.Context, Output: c.Output, Detected: strings.Join(from, " + ")}
+	}
+	return out
+}
+
 // ---------------------------------------------------------------- 1. the endpoint's own model list
 
 func jsonObj(v interface{}) map[string]interface{} {

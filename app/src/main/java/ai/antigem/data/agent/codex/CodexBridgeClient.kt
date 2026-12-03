@@ -233,6 +233,54 @@ class CodexBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.
         CodexJson.decodeFromString<CliJobResponse>(execute(Request.Builder().url(url("/cli/job")).get().build())).job
     }
 
+    // ---- custom providers (the bridge's pkg/codex/providers.go)
+
+    /** The custom providers; [detect] also reads config.toml's own providers (starts Codex if it is not running). */
+    suspend fun providers(detect: Boolean = false): Result<CodexProvidersResponse> = runCatching {
+        CodexJson.decodeFromString<CodexProvidersResponse>(execute(Request.Builder().url(url("/providers" + if (detect) "?detect=1" else "")).get().build()))
+    }
+
+    /** Adds (blank id) or updates [provider]; a blank key keeps the saved one. */
+    suspend fun saveProvider(provider: CodexProvider): Result<CodexProviderResponse> = runCatching {
+        val body = CodexJson.encodeToString(CodexProvider.serializer(), provider).toRequestBody(jsonType)
+        val req = if (provider.id.isBlank()) Request.Builder().url(url("/providers")).post(body).build()
+        else Request.Builder().url(url("/providers/${provider.id}")).put(body).build()
+        CodexJson.decodeFromString<CodexProviderResponse>(execute(req))
+    }
+
+    suspend fun deleteProvider(id: String): Result<Unit> = runCatching {
+        val r = CodexJson.decodeFromString<SimpleResponse>(execute(Request.Builder().url(url("/providers/$id")).delete().build()))
+        if (!r.success) error(r.error ?: "Could not remove the provider")
+    }
+
+    /** One short request to [model] with the form's values (saved or not). */
+    suspend fun testProvider(provider: CodexProvider, model: String): Result<CodexProviderTestResult> = runCatching {
+        val body = JsonObject(CodexJson.encodeToJsonElement(CodexProvider.serializer(), provider).obj().orEmpty() + ("model" to JsonPrimitive(model)))
+        val r = CodexJson.decodeFromString<CodexProviderTestResponse>(execute(post("/providers/_test", body)))
+        r.result ?: error(r.error ?: "No answer")
+    }
+
+    /** The endpoint's model list and what each model can do, with the form's values (saved or not). */
+    suspend fun fetchProviderModels(provider: CodexProvider): Result<CodexFetchModelsResponse> = runCatching {
+        CodexJson.decodeFromString<CodexFetchModelsResponse>(execute(post("/providers/_fetch", CodexJson.encodeToJsonElement(CodexProvider.serializer(), provider))))
+    }
+
+    /** Copies config.toml's provider [id] in; [chatgptDefault] also makes the ChatGPT login Codex's default again. */
+    suspend fun importConfigProvider(id: String, chatgptDefault: Boolean): Result<CodexProviderResponse> = runCatching {
+        CodexJson.decodeFromString<CodexProviderResponse>(execute(post("/providers/import-config", buildJsonObject {
+            put("id", id); put("chatgpt_default", chatgptDefault)
+        })))
+    }
+
+    /** Moves chat [threadId] to the provider of [model] (a copy of the chat on it; the old one is archived). */
+    suspend fun switchThread(threadId: String, model: String): Result<CodexSwitchResponse> = runCatching {
+        val r = CodexJson.decodeFromString<CodexSwitchResponse>(execute(post("/providers/switch", buildJsonObject {
+            put("threadId", threadId); put("model", model)
+        })))
+        if (!r.success) error(r.error ?: "Could not move the chat")
+        r
+    }
+
     /** Saves a file on the server (the bridge's `/api/upload`: `<project>/.gemini/attachments`); its path there. */
     suspend fun upload(fileName: String, base64: String, projectPath: String): Result<String> = runCatching {
         val body = buildJsonObject {
