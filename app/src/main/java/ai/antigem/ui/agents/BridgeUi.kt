@@ -93,6 +93,52 @@ fun BridgeVersionDialog() {
     )
 }
 
+/**
+ * Asks to update agy when the installed one is older than [BridgeInfo.AGY_MIN_VERSION]: shown in an Antigravity chat a
+ * few seconds after the hub answers. Update opens Account & CLI ([onOpenUpdate], its Check for updates); "No" is
+ * remembered for this minimum version; Back hides it until the app is opened again (a tap outside does nothing). Costs nothing until
+ * then: the version is asked once, only when not known yet.
+ */
+@Composable
+fun AgyUpdateDialog(hubOnline: Boolean, onOpenUpdate: () -> Unit) {
+    val context = LocalContext.current
+    val cli by BridgeInfo.agyCli.collectAsState()
+    val snoozed by BridgeInfo.agyUpdateSnoozed.collectAsState()
+    var due by remember { mutableStateOf(false) }
+    LaunchedEffect(hubOnline) {
+        // Connect to PC: agy there is the PC's, updated outside the app
+        if (!hubOnline || due || BridgeInfo.agyUpdateSnoozed.value || AuthPreferences.pcOverride != null) return@LaunchedEffect
+        if (kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BridgeInfo.isAgyUpdateDeclined(context) }) return@LaunchedEffect
+        kotlinx.coroutines.delay(5_000)
+        if (BridgeInfo.agyCli.value == null) BridgeInfo.refreshAgyCli()
+        due = true
+    }
+    val c = cli
+    if (!due || snoozed || !BridgeInfo.isAgyOutdated(c) || c == null) return
+
+    val where = if (AuthPreferences.currentRemoteMode) L.agents.bridgeUi.onYourServer else L.agents.bridgeUi.onThisPhone
+    AlertDialog(
+        // only its buttons (or Back) close it: a tap outside does not
+        onDismissRequest = { BridgeInfo.snoozeAgyUpdate() },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
+        title = { Text(L.agents.bridgeUi.updateAntigravityCli, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.semantics { heading() }) },
+        text = {
+            Text(
+                L.agents.bridgeUi.agyVersionIsInstalledWhere(c.version, where, BridgeInfo.AGY_MIN_VERSION),
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        },
+        confirmButton = {
+            Button(onClick = {
+                BridgeInfo.snoozeAgyUpdate()
+                onOpenUpdate()
+            }) { Text(L.common.update) }
+        },
+        dismissButton = { TextButton(onClick = { BridgeInfo.declineAgyUpdate(context) }) { Text(L.agents.bridgeUi.noDontAskAgain) } }
+    )
+}
+
 /** One line for the Servers screen: the connected bridge's version and whether it matches the app. */
 @Composable
 fun BridgeVersionLine(modifier: Modifier = Modifier) {

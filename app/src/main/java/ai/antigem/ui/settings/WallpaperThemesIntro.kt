@@ -98,7 +98,8 @@ fun WallpaperThemesIntro(free: Boolean) {
 
     Dialog(
         onDismissRequest = { close(keep = picked != null) },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // a stray tap outside must not close it: it is shown only once
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
     ) {
         Card(
             shape = RoundedCornerShape(24.dp),

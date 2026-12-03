@@ -225,4 +225,33 @@ object BridgeInfo {
     fun snooze(bridgeVersion: String) {
         _snoozedFor.value = bridgeVersion
     }
+
+    // -------------------------------------------------------------------------------- agy minimum version
+
+    /** The oldest agy AntiGem supports well: an older one gets a one-time "Update Antigravity CLI" dialog. */
+    const val AGY_MIN_VERSION = "1.5.20"
+
+    /** The installed agy is older than [AGY_MIN_VERSION] (false while its version is unknown). */
+    fun isAgyOutdated(cli: AgyCli?): Boolean =
+        cli != null && cli.installed && cli.version.isNotBlank() && compareVersions(cli.version, AGY_MIN_VERSION) < 0
+
+    private val _agyUpdateSnoozed = MutableStateFlow(false)
+    /** The agy update dialog was answered or closed: hidden until the app process ends. */
+    val agyUpdateSnoozed: StateFlow<Boolean> = _agyUpdateSnoozed.asStateFlow()
+
+    fun snoozeAgyUpdate() {
+        _agyUpdateSnoozed.value = true
+    }
+
+    private const val AGY_PREFS = "agy_cli"
+    private const val KEY_UPDATE_DECLINED_FOR = "update_declined_for"
+
+    /** "No, don't ask again" was answered for this [AGY_MIN_VERSION]: a higher minimum asks once more. Reads disk. */
+    fun isAgyUpdateDeclined(context: Context): Boolean =
+        context.getSharedPreferences(AGY_PREFS, Context.MODE_PRIVATE).getString(KEY_UPDATE_DECLINED_FOR, null) == AGY_MIN_VERSION
+
+    fun declineAgyUpdate(context: Context) {
+        _agyUpdateSnoozed.value = true
+        context.getSharedPreferences(AGY_PREFS, Context.MODE_PRIVATE).edit().putString(KEY_UPDATE_DECLINED_FOR, AGY_MIN_VERSION).apply()
+    }
 }

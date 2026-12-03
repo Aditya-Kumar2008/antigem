@@ -173,6 +173,8 @@ fun AgyControlsStrip(
     val usage = context?.usage?.takeIf { it.max_context_tokens > 0 }
     // the chosen model's own limit: switching models changes it at once (the hub's reading follows with the next reply)
     val maxTokens = model?.contextLimit?.takeIf { it > 0 } ?: usage?.max_context_tokens ?: 0
+    // an agy older than AntiGem needs: asks to update it (Settings → Account & CLI), before the strip may leave early
+    ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { viewModel.requestSettingsSection("AGY_CLI") }
     if (preset == null && (model == null || levels.size < 2) && usage == null && !PromptNav.available) return
 
     Row(
