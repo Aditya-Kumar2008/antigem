@@ -12,7 +12,9 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
     MOCHI("mochi", "🐱", "🥛", "😽"),
     CINDER("cinder", "🐉", "🌶️", "🔥"),
     MIST("mist", "👻", "🍬", "🌫️"),
-    LOTL("lotl", "🦎", "🦐", "🫧");
+    LOTL("lotl", "🦎", "🦐", "🫧"),
+    /** A picture pet from a pet pack ([PetSettings.packId]); its name, treat and move come from the pack. */
+    PACK("pack", "🐾", "🍪", "✨");
 
     val displayName: String get() = when (this) {
         GEMMY -> L.pets.gemmy.name
@@ -23,6 +25,7 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
         CINDER -> L.pets.cinder.name
         MIST -> L.pets.mist.name
         LOTL -> L.pets.lotl.name
+        PACK -> L.pets.packs.kindName
     }
 
     /** A few words under the name in the pet grid. */
@@ -35,6 +38,7 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
         CINDER -> L.pets.cinder.tag
         MIST -> L.pets.mist.tag
         LOTL -> L.pets.lotl.tag
+        PACK -> L.pets.packs.kindTag
     }
 
     /** What it is and does (the pet's own settings page). */
@@ -47,6 +51,7 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
         CINDER -> L.pets.cinder.about
         MIST -> L.pets.mist.about
         LOTL -> L.pets.lotl.about
+        PACK -> L.pets.packs.kindAbout
     }
 
     /** The color sets (palette index = position); each pet's art has the same count. */
@@ -59,6 +64,7 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
         CINDER -> listOf(L.pets.looks.ember, L.pets.looks.jade, L.pets.looks.sapphire, L.pets.looks.amethyst)
         MIST -> listOf(L.pets.looks.classic, L.pets.looks.mint, L.pets.looks.lilac, L.pets.looks.pumpkin)
         LOTL -> listOf(L.pets.looks.pink, L.pets.looks.wild, L.pets.looks.gold, L.pets.looks.blue)
+        PACK -> emptyList()
     }
 
     /** The pet's one extra choice (tail count, axe, bell), or null. */
@@ -90,10 +96,13 @@ enum class PetKind(val id: String, val emoji: String, val treatEmoji: String, va
         CINDER -> L.pets.cinder.special
         MIST -> L.pets.mist.special
         LOTL -> L.pets.lotl.special
+        PACK -> L.pets.packs.special
     }
 
     companion object {
         fun of(id: String?): PetKind = entries.firstOrNull { it.id == id } ?: GEMMY
+        /** The code-drawn pets (the gallery's first part). */
+        val drawn: List<PetKind> get() = entries.filter { it != PACK }
     }
 }
 
@@ -137,10 +146,26 @@ data class PetSettings(
     val outside: Boolean = false,
     val outsideWhen: Int = OUTSIDE_ALWAYS,
     val outsideDoubleTap: Int = TAP_NOTHING,
-    val looks: Map<PetKind, PetLook> = emptyMap()
+    val looks: Map<PetKind, PetLook> = emptyMap(),
+    /** The picture pet shown when [kind] is [PetKind.PACK]. */
+    val packId: String = "",
+    /** Each picture pet's own look (colours, speed, mirror, size, name). */
+    val packLooks: Map<String, ai.antigem.ui.components.pet.pack.PackLook> = emptyMap(),
+    /** Picture pets while an agent works: 0 full, 1 calm (short bursts), 2 still. */
+    val workAnim: Int = 1
 ) {
     fun look(k: PetKind = kind): PetLook = looks[k] ?: PetLook()
     fun withLook(k: PetKind, look: PetLook) = copy(looks = looks + (k to look))
+    fun packLook(id: String = packId): ai.antigem.ui.components.pet.pack.PackLook = packLooks[id] ?: ai.antigem.ui.components.pet.pack.PackLook()
+    fun withPackLook(id: String, l: ai.antigem.ui.components.pet.pack.PackLook) = copy(packLooks = packLooks + (id to l))
+    /** Shows the picture pet [id]. */
+    fun withPack(id: String) = copy(kind = PetKind.PACK, packId = id)
+    val usesPack: Boolean get() = kind == PetKind.PACK && packId.isNotEmpty()
+
+    /** The pet's name as shown (nickname, the pack's name, or the pet's own). */
+    fun displayName(): String = if (kind == PetKind.PACK) {
+        packLook().nickname.trim().ifEmpty { ai.antigem.ui.components.pet.pack.PetPacks.info(packId)?.name ?: L.pets.packs.kindName }
+    } else look().name(kind)
 
     /** The preset these values match, or null (custom). */
     val power: PetPower? get() = PetPower.entries.firstOrNull { it.restAfter == restAfterS && it.idleFps == idleFps && it.moveFps == moveFps }
@@ -187,6 +212,14 @@ data class PetSettings(
         put("looks", JSONObject().apply {
             looks.forEach { (k, l) -> put(k.id, JSONObject().put("p", l.palette).put("o", l.option).put("n", l.nickname)) }
         })
+        put("pack", packId)
+        put("workAnim", workAnim)
+        put("packLooks", JSONObject().apply {
+            packLooks.forEach { (id, l) ->
+                put(id, JSONObject().put("l", l.look).put("h", l.hue.toDouble()).put("s", l.sat.toDouble()).put("b", l.bright.toDouble())
+                    .put("sp", l.speed.toDouble()).put("m", l.mirror).put("z", l.size.toDouble()).put("n", l.nickname))
+            }
+        })
     }.toString()
 
     companion object {
@@ -220,8 +253,26 @@ data class PetSettings(
                         )
                     }
                 }
+                val packLooks = HashMap<String, ai.antigem.ui.components.pet.pack.PackLook>()
+                o.optJSONObject("packLooks")?.let { pl ->
+                    pl.keys().forEach { id ->
+                        val l = pl.optJSONObject(id) ?: return@forEach
+                        packLooks[id] = ai.antigem.ui.components.pet.pack.PackLook(
+                            look = l.optInt("l", 0).coerceIn(0, 8),
+                            hue = l.optDouble("h", 0.0).toFloat().coerceIn(-180f, 180f),
+                            sat = l.optDouble("s", 1.0).toFloat().coerceIn(0f, 2f),
+                            bright = l.optDouble("b", 0.0).toFloat().coerceIn(-0.5f, 0.5f),
+                            speed = l.optDouble("sp", 1.0).toFloat().coerceIn(0.25f, 3f),
+                            mirror = l.optBoolean("m", false),
+                            size = l.optDouble("z", 1.0).toFloat().coerceIn(0.5f, 2f),
+                            nickname = l.optString("n", "").take(24)
+                        )
+                    }
+                }
+                val packId = o.optString("pack", "")
+                val kind0 = PetKind.of(o.optString("kind"))
                 PetSettings(
-                    kind = PetKind.of(o.optString("kind")),
+                    kind = if (kind0 == PetKind.PACK && packId.isEmpty()) PetKind.GEMMY else kind0,
                     size = o.optDouble("size", 1.0).toFloat().coerceIn(SIZES.start, SIZES.endInclusive),
                     opacity = o.optDouble("opacity", 1.0).toFloat().coerceIn(OPACITIES.start, OPACITIES.endInclusive),
                     activity = o.optInt("activity", 2).coerceIn(0, 3),
@@ -239,7 +290,10 @@ data class PetSettings(
                     outside = o.optBoolean("outside", false),
                     outsideWhen = o.optInt("outsideWhen", OUTSIDE_ALWAYS).coerceIn(OUTSIDE_ALWAYS, OUTSIDE_WORKING),
                     outsideDoubleTap = o.optInt("outsideTap", TAP_NOTHING).coerceIn(TAP_NOTHING, TAP_APP),
-                    looks = looks
+                    looks = looks,
+                    packId = packId,
+                    packLooks = packLooks,
+                    workAnim = o.optInt("workAnim", 1).coerceIn(0, 2)
                 )
             }.getOrDefault(PetSettings())
         }
@@ -259,15 +313,64 @@ internal fun createPetArt(kind: PetKind, look: PetLook, d: Float): PetArt {
         PetKind.CINDER -> CinderArt(d, p)
         PetKind.MIST -> MistArt(d, p)
         PetKind.LOTL -> LotlArt(d, p)
+        PetKind.PACK -> GemmyArt(d, p) // a pack needs its id: see createArtFor
     }
 }
 
+/**
+ * The art for the pet in [s]: a picture pet from its pack, or a code-drawn one. A pack that is missing (deleted) or
+ * still being prepared shows Gemmy meanwhile. [live]: the pet on screen (not a Settings preview): it may ask for the
+ * pack to be prepared again at the size it is shown.
+ */
+internal fun createArtFor(s: PetSettings, d: Float, live: Boolean = true): PetArt {
+    if (s.kind == PetKind.PACK) {
+        val lp = ai.antigem.ui.components.pet.pack.PetPacks.load(s.packId)
+        if (lp != null) return ai.antigem.ui.components.pet.pack.SpritePetArt(d, lp, s.packLook(), s.workAnim, live)
+        return GemmyArt(d, 0)
+    }
+    return createPetArt(s.kind, s.look(), d)
+}
+
+/** Picture pet [packId] in [look] (Settings previews). */
+internal fun createPackArt(packId: String, look: ai.antigem.ui.components.pet.pack.PackLook, workAnim: Int, d: Float): PetArt? =
+    ai.antigem.ui.components.pet.pack.PetPacks.load(packId)?.let { ai.antigem.ui.components.pet.pack.SpritePetArt(d, it, look, workAnim, live = false) }
+
+/** What the pet in [s] says (a picture pet: its pack's lines, AntiGem's own where it has none). */
+internal fun linesFor(s: PetSettings): PetLines = if (s.kind == PetKind.PACK) packLines(s.packId, s.displayName())
+else PetLines(s.kind, s.look().name(s.kind), axe = s.look().option(s.kind) == 0)
+
+internal fun packLines(packId: String, name: String): PetLines {
+    val m = ai.antigem.ui.components.pet.pack.PetPacks.load(packId)?.manifest
+    return PetLines(PetKind.PACK, name, custom = m?.ext?.lines.orEmpty(), emoji = m?.ext?.emoji ?: PetKind.PACK.emoji,
+        special = m?.ext?.specialLine.orEmpty())
+}
+
+/** The menu's signature-move and treat chips. */
+internal class PetMenuLabels(val specialEmoji: String, val specialLabel: String, val treatEmoji: String)
+
+internal fun menuLabelsFor(s: PetSettings): PetMenuLabels {
+    if (s.kind == PetKind.PACK) {
+        val ext = ai.antigem.ui.components.pet.pack.PetPacks.load(s.packId)?.manifest?.ext
+        return PetMenuLabels(ext?.specialEmoji ?: PetKind.PACK.specialEmoji, ext?.specialName?.ifEmpty { null } ?: L.pets.packs.special, ext?.treat ?: PetKind.PACK.treatEmoji)
+    }
+    return PetMenuLabels(s.kind.specialEmoji, s.kind.specialLabel(s.look()), s.kind.treatEmoji)
+}
+
 /** What a pet says. Shared lines for everyone, plus each pet's own hello, taps, signature move and treat. */
-internal class PetLines(private val kind: PetKind, private val petName: String, private val axe: Boolean = true) {
+internal class PetLines(
+    private val kind: PetKind,
+    private val petName: String,
+    private val axe: Boolean = true,
+    /** A picture pet's own lines by kind (hello, tap, work, done...): used first. */
+    private val custom: Map<String, List<String>> = emptyMap(),
+    private val emoji: String = kind.emoji,
+    private val special: String = ""
+) {
+    private fun c(key: String): String? = custom[key]?.randomOrNull()?.replace("{name}", petName)
 
-    fun name(): String = L.pets.common.imName(petName, kind.emoji)
+    fun name(): String = c("name") ?: L.pets.common.imName(petName, emoji)
 
-    fun hello(): String = when (kind) {
+    fun hello(): String = c("hello") ?: when (kind) {
         PetKind.GEMMY -> listOf("Hi! 👋", L.components.floatingMascot.heyThere, L.components.floatingMascot.helloFriend).random()
         PetKind.KITSU -> listOf("Hi! 👋", L.pets.kitsu.hello).random()
         PetKind.FROST -> listOf("Hi! 👋", L.pets.frost.hello).random()
@@ -276,9 +379,10 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
         PetKind.CINDER -> listOf("Hi! 👋", L.pets.cinder.hello).random()
         PetKind.MIST -> listOf("Hi! 👋", L.pets.mist.hello).random()
         PetKind.LOTL -> listOf("Hi! 👋", L.pets.lotl.hello).random()
+        PetKind.PACK -> listOf("Hi! 👋", L.components.floatingMascot.heyThere, L.components.floatingMascot.helloFriend).random()
     }
 
-    fun tap(): String = (
+    fun tap(): String = c("tap") ?: (
         when (kind) {
             PetKind.GEMMY -> listOf(
                 L.components.floatingMascot.heheThatTickles, L.components.floatingMascot.needAHand,
@@ -292,10 +396,11 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
             PetKind.CINDER -> listOf(L.pets.cinder.tap1, L.pets.cinder.tap2, L.pets.cinder.tap3, L.pets.cinder.tap4, L.pets.cinder.tap5)
             PetKind.MIST -> listOf(L.pets.mist.tap1, L.pets.mist.tap2, L.pets.mist.tap3, L.pets.mist.tap4, L.pets.mist.tap5)
             PetKind.LOTL -> listOf(L.pets.lotl.tap1, L.pets.lotl.tap2, L.pets.lotl.tap3, L.pets.lotl.tap4, L.pets.lotl.tap5)
+            PetKind.PACK -> listOf(L.components.floatingMascot.heheThatTickles, L.components.floatingMascot.needAHand, L.components.floatingMascot.youreDoingGreat)
         } + name()
         ).random()
 
-    fun special(): String = when (kind) {
+    fun special(): String = c("special") ?: when (kind) {
         PetKind.GEMMY -> L.pets.gemmy.specialLine
         PetKind.KITSU -> L.pets.kitsu.specialLine
         PetKind.FROST -> if (axe) L.pets.frost.specialLine else L.pets.frost.specialLineNoAxe
@@ -304,6 +409,7 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
         PetKind.CINDER -> L.pets.cinder.specialLine
         PetKind.MIST -> L.pets.mist.specialLine
         PetKind.LOTL -> L.pets.lotl.specialLine
+        PetKind.PACK -> special.ifEmpty { "✨" }
     }
 
     /** The second half of a two-part move (the ghost coming back, the bubble popping). */
@@ -313,7 +419,7 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
         else -> special()
     }
 
-    fun eat(): String = listOf(
+    fun eat(): String = c("eat") ?: listOf(
         L.pets.common.yum,
         when (kind) {
             PetKind.GEMMY -> L.pets.gemmy.eat
@@ -324,10 +430,11 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
             PetKind.CINDER -> L.pets.cinder.eat
             PetKind.MIST -> L.pets.mist.eat
             PetKind.LOTL -> L.pets.lotl.eat
+            PetKind.PACK -> L.pets.common.yum
         }
     ).random()
 
-    fun work(): String = listOf(
+    fun work(): String = c("work") ?: listOf(
         L.components.floatingMascot.onIt, "Thinking… 🤔", L.components.floatingMascot.agentIsCooking,
         when (kind) {
             PetKind.GEMMY -> L.components.floatingMascot.onIt
@@ -338,19 +445,23 @@ internal class PetLines(private val kind: PetKind, private val petName: String, 
             PetKind.CINDER -> L.pets.cinder.work
             PetKind.MIST -> L.pets.mist.work
             PetKind.LOTL -> L.pets.lotl.work
+            PetKind.PACK -> L.components.floatingMascot.onIt
         }
     ).random()
 
-    fun grab(): String = listOf("Woah! 😲", L.components.floatingMascot.whereAreWeGoing, L.components.floatingMascot.upWeGo, L.components.floatingMascot.carefulWithMe).random()
-    fun fling(): String = listOf("Wheeee! 🚀", "Yaaay! 🎢", L.components.floatingMascot.woohoo).random()
-    fun ouch(): String = listOf("Ouch! 💫", L.components.floatingMascot.oof, "Bonk! 🤕").random()
-    fun dizzy(): String = listOf(L.components.floatingMascot.woahDizzy, L.components.floatingMascot.theRoomIsSpinning).random()
-    fun angry(): String = listOf(L.components.floatingMascot.heyStopPoking, L.components.floatingMascot.grrThatsEnough).random()
-    fun wake(): String = listOf(L.components.floatingMascot.huhImAwake, L.components.floatingMascot.fiveMoreMinutes, L.components.floatingMascot.whaOhHi).random()
-    fun done(): String = listOf("Done! ✨", L.components.floatingMascot.taDa, L.components.floatingMascot.allFinished).random()
-    fun dance(): String = L.components.floatingMascot.letsDance
-    fun nap(): String = L.components.floatingMascot.napTime
-    fun bye(): String = L.components.floatingMascot.byeBye
+    fun grab(): String = c("grab") ?: listOf("Woah! 😲", L.components.floatingMascot.whereAreWeGoing, L.components.floatingMascot.upWeGo, L.components.floatingMascot.carefulWithMe).random()
+    fun fling(): String = c("fling") ?: listOf("Wheeee! 🚀", "Yaaay! 🎢", L.components.floatingMascot.woohoo).random()
+    fun ouch(): String = c("ouch") ?: listOf("Ouch! 💫", L.components.floatingMascot.oof, "Bonk! 🤕").random()
+    fun dizzy(): String = c("dizzy") ?: listOf(L.components.floatingMascot.woahDizzy, L.components.floatingMascot.theRoomIsSpinning).random()
+    fun angry(): String = c("angry") ?: listOf(L.components.floatingMascot.heyStopPoking, L.components.floatingMascot.grrThatsEnough).random()
+    fun wake(): String = c("wake") ?: listOf(L.components.floatingMascot.huhImAwake, L.components.floatingMascot.fiveMoreMinutes, L.components.floatingMascot.whaOhHi).random()
+    fun done(): String = c("done") ?: listOf("Done! ✨", L.components.floatingMascot.taDa, L.components.floatingMascot.allFinished).random()
+    fun dance(): String = c("dance") ?: L.components.floatingMascot.letsDance
+    fun nap(): String = c("nap") ?: L.components.floatingMascot.napTime
+    fun bye(): String = c("bye") ?: L.components.floatingMascot.byeBye
+    /** A chat waits for the user ([appLine] is the app's own "X needs you"). */
+    fun waiting(chatTitle: String, appLine: String): String = c("waiting")?.replace("{chat}", chatTitle) ?: appLine
+    fun failed(line: String): String = c("error") ?: line
 
     companion object {
         val EMPTY get() = PetLines(PetKind.GEMMY, "Gemmy")

@@ -19,9 +19,9 @@ internal fun PetAttentionEffects(sim: PetSim, agentReact: Boolean) {
     LaunchedEffect(sim) {
         AgentNotifier.petEvents.collect { e ->
             when (e.cue) {
-                AgentNotifier.PetCue.NEEDS_YOU -> sim.onChatNeedsYou(L.attention.pet.needsYouValue(shortTitle(e.chatTitle)))
+                AgentNotifier.PetCue.NEEDS_YOU -> shortTitle(e.chatTitle).let { t -> sim.onChatNeedsYou(sim.lines.waiting(t, L.attention.pet.needsYouValue(t))) }
                 AgentNotifier.PetCue.DONE -> sim.onChatDone()
-                AgentNotifier.PetCue.FAILED -> sim.onChatFailed(L.attention.pet.chatFailed)
+                AgentNotifier.PetCue.FAILED -> sim.onChatFailed(sim.lines.failed(L.attention.pet.chatFailed))
             }
         }
     }

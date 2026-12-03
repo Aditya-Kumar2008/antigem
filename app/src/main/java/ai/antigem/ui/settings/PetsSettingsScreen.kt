@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -107,7 +108,7 @@ private fun rememberPetPrefs(): Pair<PetPrefsState, ((PetSettings) -> PetSetting
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
+fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit, onEditPack: (String) -> Unit = {}, onCloseSettings: () -> Unit = {}) {
     val (state, update) = rememberPetPrefs()
     val s = state.settings ?: return
     val scope = rememberCoroutineScope()
@@ -133,7 +134,10 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
                         .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.18f), Color.Transparent)), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    PetPreview(s.kind, s.look(), zoom = 0.95f, modifier = Modifier.alpha(if (state.enabled) 1f else 0.4f))
+                    PetPreview(
+                        s.kind, s.look(), zoom = 0.95f, modifier = Modifier.alpha(if (state.enabled) 1f else 0.4f),
+                        packId = s.packId.takeIf { s.usesPack }, packLook = s.packLook(), workAnim = s.workAnim
+                    )
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text(L.pets.settings.showPet, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -160,7 +164,7 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
 
         // ----- the gallery -----
         SectionTitle(L.pets.settings.choose, L.pets.settings.chooseSub)
-        PetKind.entries.chunked(2).forEach { pair ->
+        PetKind.drawn.chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { k ->
                     PetCard(
@@ -177,6 +181,9 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
         }
+
+        // ----- picture pets (pet packs) -----
+        PicturePetsSection(s, cardColor, update, onEditPack, onCloseSettings)
 
         // ----- size & look -----
         SectionTitle(L.pets.settings.sizeLook)
@@ -302,12 +309,13 @@ fun PetsSettingsScreen(onEditPet: (PetKind) -> Unit) {
                     selected = PetSettings.MOVE_FPS.indexOf(s.moveFps),
                     onSelect = { i -> update { it.copy(moveFps = PetSettings.MOVE_FPS[i]) } }
                 )
+                WorkAnimBlock(s, update)
             }
         }
 
         Spacer(Modifier.height(10.dp))
         TextButton(
-            onClick = { update { PetSettings(kind = it.kind, looks = it.looks) } },
+            onClick = { update { PetSettings(kind = it.kind, looks = it.looks, packId = it.packId, packLooks = it.packLooks) } },
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) { Text(L.pets.settings.restoreDefaults) }
         Spacer(Modifier.height(24.dp))
@@ -655,4 +663,525 @@ private fun powerName(p: PetPower): String = when (p) {
     PetPower.BALANCED -> L.pets.settings.balanced
     PetPower.LIVELY -> L.pets.settings.lively
     PetPower.ALWAYS -> L.pets.settings.always
+}
+
+// ================================================================================================ picture pets
+
+/** Picture pets: the packs on this phone (cards), Import (a .zip: dsh-Go pack or Codex pet) and Make with AI. */
+@Composable
+private fun PicturePetsSection(
+    s: PetSettings,
+    cardColor: Color,
+    update: ((PetSettings) -> PetSettings) -> Unit,
+    onEditPack: (String) -> Unit,
+    onCloseSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val packs by ai.antigem.ui.components.pet.pack.PetPacks.packs.collectAsState()
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<ai.antigem.ui.components.pet.pack.PetPacks.ImportResult?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var showAi by remember { mutableStateOf(false) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            try {
+                result = ai.antigem.ui.components.pet.pack.PetPacks.importUri(context, uri)
+            } catch (e: ai.antigem.ui.components.pet.pack.PackError) {
+                failure = e.message
+            } catch (e: Throwable) {
+                failure = e.message ?: e.javaClass.simpleName
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    SectionTitle(L.pets.packs.title, L.pets.packs.titleSub)
+    packs.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pair.forEach { p ->
+                PackCard(
+                    info = p,
+                    name = s.packLook(p.id).nickname.trim().ifEmpty { p.name },
+                    selected = s.kind == PetKind.PACK && s.packId == p.id,
+                    cardColor = cardColor,
+                    onUse = { update { it.withPack(p.id) } },
+                    onEdit = { onEditPack(p.id) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PackAction(
+            emoji = "📦", title = L.pets.packs.importPack, sub = L.pets.packs.importSub, cardColor = cardColor, busy = busy,
+            modifier = Modifier.weight(1f)
+        ) { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+        PackAction(
+            emoji = "✨", title = L.pets.packs.makeWithAi, sub = L.pets.packs.makeWithAiSub, cardColor = cardColor, busy = false,
+            modifier = Modifier.weight(1f)
+        ) { showAi = true }
+    }
+
+    result?.let { r ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { result = null },
+            title = { Text(L.pets.packs.imported(r.info.name)) },
+            text = {
+                Column {
+                    Text(L.pets.packs.statsLine(r.info.animations, r.info.frames, "%.1f".format(r.info.bakedBytes / 1048576.0)), fontSize = 13.sp)
+                    if (r.warnings.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(L.pets.packs.notes, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        r.warnings.take(8).forEach { Text("• $it", fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        if (r.warnings.size > 8) Text("…", fontSize = 12.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    update { it.withPack(r.info.id) }
+                    result = null
+                }) { Text(L.pets.settings.useName(r.info.name)) }
+            },
+            dismissButton = { TextButton(onClick = { result = null }) { Text(L.common.close) } }
+        )
+    }
+    failure?.let { f ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { failure = null },
+            title = { Text(L.pets.packs.importFailedTitle) },
+            text = { Text(f, fontSize = 13.sp) },
+            confirmButton = { TextButton(onClick = { failure = null }) { Text(L.common.close) } }
+        )
+    }
+    if (showAi) MakePetWithAiDialog(onDismiss = { showAi = false }, onStarted = {
+        showAi = false
+        onCloseSettings()
+    })
+}
+
+/** A pack's thumbnail (its first idle picture), decoded off the main thread. */
+@Composable
+private fun PackThumb(file: java.io.File?, pixelArt: Boolean, modifier: Modifier) {
+    val img by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file?.path, file?.lastModified()) {
+        value = file?.let { f ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(f.path)?.asImageBitmapCompat() }.getOrNull() }
+        }
+    }
+    val bmp = img
+    if (bmp != null) {
+        androidx.compose.foundation.Image(
+            bitmap = bmp, contentDescription = null, modifier = modifier,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            filterQuality = if (pixelArt) androidx.compose.ui.graphics.FilterQuality.None else androidx.compose.ui.graphics.FilterQuality.Low
+        )
+    } else {
+        Box(modifier, contentAlignment = Alignment.Center) { Text("🐾", fontSize = 34.sp) }
+    }
+}
+
+private fun android.graphics.Bitmap.asImageBitmapCompat(): androidx.compose.ui.graphics.ImageBitmap = asImageBitmap()
+
+@Composable
+private fun PackCard(
+    info: ai.antigem.ui.components.pet.pack.PackInfo,
+    name: String,
+    selected: Boolean,
+    cardColor: Color,
+    onUse: () -> Unit,
+    onEdit: () -> Unit,
+    modifier: Modifier
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.1f) else cardColor)
+            .border(if (selected) BorderStroke(1.5.dp, accent) else BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)), shape)
+            .clickable(onClick = onEdit)
+            .padding(bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(110.dp)) {
+            PackThumb(info.thumb, info.pixelArt, Modifier.align(Alignment.Center).size(84.dp))
+            IconButton(onClick = onEdit, modifier = Modifier.align(Alignment.TopEnd).size(36.dp)) {
+                Icon(Icons.Outlined.Settings, contentDescription = L.pets.settings.customize, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+            }
+            if (selected) {
+                Icon(
+                    Icons.Filled.CheckCircle, contentDescription = L.pets.settings.inUse, tint = accent,
+                    modifier = Modifier.align(Alignment.TopStart).padding(9.dp).size(18.dp)
+                )
+            }
+        }
+        Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+        Text(
+            info.author.takeIf { it.isNotBlank() }?.let { L.pets.packs.by(it) } ?: L.pets.packs.kindTag,
+            fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Spacer(Modifier.height(8.dp))
+        if (selected) {
+            Text(
+                L.pets.settings.inUse, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = accent,
+                modifier = Modifier.height(32.dp).padding(top = 7.dp)
+            )
+        } else {
+            OutlinedButton(onClick = onUse, modifier = Modifier.height(32.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp)) {
+                Text(L.pets.settings.use, fontSize = 12.5.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackAction(emoji: String, title: String, sub: String, cardColor: Color, busy: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier
+            .clip(shape)
+            .background(cardColor)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)), shape)
+            .clickable(enabled = !busy, onClick = onClick)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp)
+        else Text(emoji, fontSize = 24.sp)
+        Spacer(Modifier.height(4.dp))
+        Text(if (busy) L.pets.packs.importing else title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(sub, fontSize = 11.5.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+    }
+}
+
+/** What picture pets do while an agent works (Full / Calm / Still), and why they are still now if they are. */
+@Composable
+private fun WorkAnimBlock(s: PetSettings, update: ((PetSettings) -> PetSettings) -> Unit) {
+    ChipsBlock(
+        title = L.pets.packs.workAnim,
+        options = listOf(L.pets.packs.workFull, L.pets.packs.workCalm, L.pets.packs.workStill),
+        selected = s.workAnim,
+        onSelect = { i -> update { it.copy(workAnim = i) } }
+    )
+    Text(
+        when (s.workAnim) {
+            0 -> L.pets.packs.workFullSub
+            2 -> L.pets.packs.workStillSub
+            else -> L.pets.packs.workCalmSub
+        },
+        fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    val reason = remember { ai.antigem.ui.components.pet.pack.PackPower.reason() }
+    if (reason != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            L.pets.packs.stillNow(
+                when (reason) {
+                    "saver" -> L.pets.packs.reasonSaver
+                    "animations" -> L.pets.packs.reasonAnimations
+                    else -> L.pets.packs.reasonHot
+                }
+            ),
+            fontSize = 12.sp, lineHeight = 16.sp, color = ai.antigem.theme.AppColors.warning
+        )
+    }
+}
+
+/** The prompt for an agent with pet_mcp: what the user wants, and how to make it well. Sent to the AI: English on purpose. */
+private fun petPrompt(idea: String): String =
+    "Make me a floating pet for AntiGem with the pet_mcp tools: ${idea.trim().ifEmpty { "a cute original little animal" }}.\n" +
+        "Read pet_format first. Draw it yourself (pixel-art text grids or SVG are fine), with at least idle, thinking, working, " +
+        "notification (waiting for me), attention (done), error, sleeping and tapLeft/tapRight/tickle animations, plus a few AntiGem " +
+        "lines and moves. Use pet_create, look at the preview picture it returns, fix anything that looks wrong with pet_update, " +
+        "then show me a few states with pet_play. Keep it original (no existing characters)."
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MakePetWithAiDialog(onDismiss: () -> Unit, onStarted: () -> Unit) {
+    val context = LocalContext.current
+    val vm = remember(context) { ai.antigem.ui.chat.ChatViewModelHolder.get(context.applicationContext as android.app.Application) }
+    val enabled by vm.enabledAgents.collectAsState()
+    val agents = remember(enabled) {
+        listOf(ai.antigem.domain.model.AgentKind.CLAUDE, ai.antigem.domain.model.AgentKind.CODEX, ai.antigem.domain.model.AgentKind.OPENCODE, ai.antigem.domain.model.AgentKind.AGY)
+            .filter { it in enabled }
+    }
+    var agent by remember(agents) { mutableStateOf(agents.firstOrNull()) }
+    var idea by remember { mutableStateOf("") }
+    var copied by remember { mutableStateOf(false) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(L.pets.packs.aiTitle) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = idea,
+                    onValueChange = { idea = it.take(400) },
+                    label = { Text(L.pets.packs.aiIdea) },
+                    placeholder = { Text(L.pets.packs.aiIdeaHint) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                if (agents.size > 1) {
+                    Text(L.pets.packs.aiAgent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        agents.forEach { a ->
+                            FilterChip(selected = agent == a, onClick = { agent = a }, label = { Text(ai.antigem.data.homescreen.HomeIcons.agentLabel(a), fontSize = 12.sp) })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(L.pets.packs.aiNeedsMcp, fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            Button(enabled = agent != null, onClick = {
+                val a = agent ?: return@Button
+                vm.setDraft("new", androidx.compose.ui.text.input.TextFieldValue(petPrompt(idea)))
+                vm.startNewChat(a)
+                vm.requestViewMode("CHAT")
+                onStarted()
+            }) { Text(L.pets.packs.aiStart) }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                copied = ai.antigem.data.clipboard.SafeClipboard.copy(context, "AntiGem pet prompt", petPrompt(idea))
+            }) { Text(if (copied) L.common.copied else L.pets.packs.aiCopy) }
+        }
+    )
+}
+
+/**
+ * A picture pet's own page: the live pet with Try-it chips for every state and reaction, what it is (author, licence,
+ * memory, notes), Use, its name, colours (the pack's looks plus a custom hue / saturation / brightness), motion (speed,
+ * size, mirror), what each state shows, Export and Delete.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PackEditScreen(packId: String, onGone: () -> Unit = {}) {
+    val (state, update) = rememberPetPrefs()
+    val s = state.settings ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val packs by ai.antigem.ui.components.pet.pack.PetPacks.packs.collectAsState()
+    val info = packs.firstOrNull { it.id == packId }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val cardColor = ai.antigem.theme.AppColors.card
+    val accent = MaterialTheme.colorScheme.primary
+    if (info == null) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(L.pets.packs.missing, color = muted) }
+        return
+    }
+    val look = s.packLook(packId)
+    val name = look.nickname.trim().ifEmpty { info.name }
+    val controller = rememberPetPreviewController()
+    var thinking by remember(packId) { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var exported by remember { mutableStateOf<String?>(null) }
+    val setLook: (ai.antigem.ui.components.pet.pack.PackLook) -> Unit = { l -> update { it.withPackLook(packId, l) } }
+    val saver = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            exported = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { ai.antigem.ui.components.pet.pack.PetPacks.exportZip(packId, it) }
+                L.pets.packs.exportDone
+            }.getOrElse { it.message ?: it.javaClass.simpleName }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp)) {
+        // ----- the stage -----
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(250.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.03f)))),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            PetPreview(PetKind.PACK, zoom = 2.2f, controller = controller, modifier = Modifier.padding(bottom = 4.dp), packId = packId, packLook = look, workAnim = s.workAnim)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(L.pets.settings.tryIt, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = muted)
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            TryChip("👋", L.pets.settings.tryHi) { controller.wave() }
+            TryChip("👈", L.pets.packs.tapLeft) { controller.tapSide(-1) }
+            TryChip("👉", L.pets.packs.tapRight) { controller.tapSide(1) }
+            TryChip("🤭", L.pets.packs.tickle) { controller.spin() }
+            TryChip(info.treat, L.pets.common.treat) { controller.treat() }
+            TryChip("✨", info.specialName.ifEmpty { L.pets.packs.special }) { controller.special() }
+            TryChip("🤔", if (thinking) L.pets.settings.tryStopThinking else L.pets.settings.tryThink, selected = thinking) { thinking = controller.toggleThinking() }
+            TryChip("💃", L.components.floatingMascot.dance) { controller.dance() }
+            TryChip("😴", L.components.floatingMascot.nap) { controller.nap() }
+            TryChip("💫", L.pets.settings.tryDizzy) { controller.dizzy() }
+            TryChip("😤", L.pets.settings.tryAngry) { controller.angry() }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(L.pets.packs.tryStates, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = muted)
+        Spacer(Modifier.height(6.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ai.antigem.ui.components.pet.pack.PackStates.ALL.forEach { st ->
+                FilterChip(
+                    selected = false,
+                    onClick = { controller.play(st, 6000L) },
+                    label = { Text(stateName(st) + if (st in info.states) "" else " ↩", fontSize = 12.5.sp) }
+                )
+            }
+        }
+
+        // ----- what it is -----
+        Spacer(Modifier.height(16.dp))
+        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text(info.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                val who = listOfNotNull(info.author.takeIf { it.isNotBlank() }?.let { L.pets.packs.by(it) }, info.license.takeIf { it.isNotBlank() }).joinToString(" · ")
+                if (who.isNotEmpty()) Text(who, fontSize = 12.5.sp, color = muted)
+                if (info.about.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(info.about, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(L.pets.packs.statsLine(info.animations, info.frames, "%.1f".format(info.bakedBytes / 1048576.0)), fontSize = 12.5.sp, color = muted)
+                Text(L.pets.packs.statsLine2(info.cells, if (info.pixelArt) L.pets.packs.pixelArt else L.pets.packs.smoothArt), fontSize = 12.5.sp, color = muted)
+                if (info.source.startsWith("https://")) {
+                    TextButton(onClick = {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(info.source)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text(L.pets.packs.source, fontSize = 12.5.sp) }
+                }
+                if (info.warnings.isNotEmpty()) {
+                    var open by remember { mutableStateOf(false) }
+                    TextButton(onClick = { open = !open }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                        Text(L.pets.packs.notesCount(info.warnings.size), fontSize = 12.5.sp)
+                    }
+                    if (open) info.warnings.forEach { Text("• $it", fontSize = 12.sp, lineHeight = 16.sp, color = muted) }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (s.kind == PetKind.PACK && s.packId == packId) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, null, tint = accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(L.pets.settings.isYourPet(name), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = accent)
+            }
+        } else {
+            Button(onClick = { update { it.withPack(packId) } }, modifier = Modifier.fillMaxWidth()) { Text(L.pets.settings.useName(name)) }
+        }
+
+        // ----- name -----
+        SectionTitle(L.common.name)
+        var nick by remember(packId) { mutableStateOf(look.nickname) }
+        LaunchedEffect(nick) {
+            if (nick == look.nickname) return@LaunchedEffect
+            delay(450)
+            update { it.withPackLook(packId, it.packLook(packId).copy(nickname = nick.take(24))) }
+        }
+        OutlinedTextField(
+            value = nick,
+            onValueChange = { nick = it.take(24) },
+            singleLine = true,
+            placeholder = { Text(info.name) },
+            supportingText = { Text(L.pets.settings.nicknameHint(info.name)) },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // ----- colours -----
+        SectionTitle(L.pets.settings.colors)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = look.look == 0, onClick = { setLook(look.copy(look = 0)) }, label = { Text(L.pets.packs.original) })
+            info.looks.forEachIndexed { i, n -> FilterChip(selected = look.look == i + 1, onClick = { setLook(look.copy(look = i + 1)) }, label = { Text(n) }) }
+        }
+        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                SliderRow(L.pets.packs.hue, look.hue, -180f..180f, 23, { "${it.roundToInt()}°" }) { v -> setLook(look.copy(hue = (v / 15f).roundToInt() * 15f)) }
+                SliderRow(L.pets.packs.saturation, look.sat, 0f..2f, 19, { "${(it * 100).roundToInt()}%" }) { v -> setLook(look.copy(sat = (v * 10f).roundToInt() / 10f)) }
+                SliderRow(L.pets.packs.brightness, look.bright, -0.5f..0.5f, 9, { "${(it * 100).roundToInt()}" }) { v -> setLook(look.copy(bright = (v * 10f).roundToInt() / 10f)) }
+                if (look.customColor) {
+                    TextButton(onClick = { setLook(look.copy(hue = 0f, sat = 1f, bright = 0f)) }) { Text(L.pets.packs.resetColor) }
+                }
+            }
+        }
+
+        // ----- motion -----
+        SectionTitle(L.pets.packs.motion)
+        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(vertical = 4.dp)) {
+                Box(Modifier.padding(horizontal = 14.dp)) {
+                    SliderRow(L.pets.packs.speed, look.speed, 0.25f..3f, 10, { "%.2f×".format(it) }) { v -> setLook(look.copy(speed = (v * 4f).roundToInt() / 4f)) }
+                }
+                Box(Modifier.padding(horizontal = 14.dp)) {
+                    SliderRow(L.pets.settings.size, look.size, 0.5f..2f, 14, { "%.1f×".format(it) }) { v -> setLook(look.copy(size = (v * 10f).roundToInt() / 10f)) }
+                }
+                RowDivider()
+                SwitchRow(L.pets.packs.mirror, null, look.mirror) { v -> setLook(look.copy(mirror = v)) }
+            }
+        }
+
+        // ----- what each state shows -----
+        SectionTitle(L.pets.packs.statesTitle, L.pets.packs.statesSub)
+        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                ai.antigem.ui.components.pet.pack.PackStates.ALL.forEach { st ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stateName(st), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            if (st in info.states) L.pets.packs.own else L.pets.packs.borrowed,
+                            fontSize = 12.sp, color = if (st in info.states) accent else muted
+                        )
+                    }
+                }
+            }
+        }
+
+        // ----- share / remove -----
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = { saver.launch("$packId.zip") }, modifier = Modifier.weight(1f)) { Text(L.pets.packs.export) }
+            OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.weight(1f)) { Text(L.pets.packs.delete, color = ai.antigem.theme.AppColors.danger) }
+        }
+        exported?.let { Text(it, fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 6.dp)) }
+        Spacer(Modifier.height(24.dp))
+    }
+
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text(L.pets.packs.deleteConfirm(name)) },
+            text = { Text(L.pets.packs.deleteSub, fontSize = 13.sp) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        ai.antigem.ui.components.pet.pack.PetPacks.delete(packId)
+                        update { if (it.kind == PetKind.PACK && it.packId == packId) it.copy(kind = PetKind.GEMMY) else it }
+                        onGone()
+                    }
+                }) { Text(L.pets.packs.delete, color = ai.antigem.theme.AppColors.danger) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(L.common.cancel) } }
+        )
+    }
+}
+
+private fun stateName(st: String): String = when (st) {
+    "idle" -> L.pets.packs.stIdle
+    "thinking" -> L.pets.packs.stThinking
+    "working" -> L.pets.packs.stWorking
+    "juggling" -> L.pets.packs.stJuggling
+    "sweeping" -> L.pets.packs.stSweeping
+    "notification" -> L.pets.packs.stNotification
+    "attention" -> L.pets.packs.stAttention
+    "error" -> L.pets.packs.stError
+    "carrying" -> L.pets.packs.stCarrying
+    "sleeping" -> L.pets.packs.stSleeping
+    "waking" -> L.pets.packs.stWaking
+    else -> st
 }

@@ -594,8 +594,16 @@ fun SettingsDialog(
 
                     SettingsSection.LANGUAGE -> LanguageScreen(onOpenTexts = { languageTextsId = it; currentSection = SettingsSection.LANGUAGE_TEXTS })
                     SettingsSection.LANGUAGE_TEXTS -> LanguageTextsScreen(languageTextsId, onOpen = { languageTextsId = it })
-                    SettingsSection.PETS -> PetsSettingsScreen(onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT })
-                    SettingsSection.PET_EDIT -> PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
+                    SettingsSection.PETS -> PetsSettingsScreen(
+                        onEditPet = { petEditId = it.id; currentSection = SettingsSection.PET_EDIT },
+                        onEditPack = { petEditId = "pack:$it"; currentSection = SettingsSection.PET_EDIT },
+                        onCloseSettings = onDismiss
+                    )
+                    SettingsSection.PET_EDIT -> if (petEditId.startsWith("pack:")) {
+                        PackEditScreen(petEditId.removePrefix("pack:"), onGone = { currentSection = SettingsSection.PETS })
+                    } else {
+                        PetEditScreen(ai.antigem.ui.components.pet.PetKind.of(petEditId))
+                    }
 
                     SettingsSection.THEMES -> ThemesSubScreen(
                         themeMode = themeMode,
@@ -1067,7 +1075,7 @@ private fun MainSettingsMenu(
     val petPrefs = remember(petContext) { ai.antigem.data.preferences.AuthPreferences(petContext) }
     val petOn by petPrefs.isGemmyEnabled.collectAsState(initial = true)
     val petJson by petPrefs.petSettingsJson.collectAsState(initial = "")
-    val petValue = if (!petOn) L.common.off else ai.antigem.ui.components.pet.PetSettings.fromJson(petJson).let { it.look().name(it.kind) }
+    val petValue = if (!petOn) L.common.off else ai.antigem.ui.components.pet.PetSettings.fromJson(petJson).displayName()
 
     SettingsRowList(
         scrollState = scrollState,
@@ -3169,6 +3177,7 @@ private fun McpSubScreen(
                 McpPreset(L.common.jarvis, L.settings.dialog.voiceControlOfThisApp, Icons.Outlined.RecordVoiceOver, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.JARVIS_MCP_NAME, "/jarvis")),
                 McpPreset(L.common.theme, L.settings.dialog.createSwitchAppThemes, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentAlt, localSpec(bridge.THEME_MCP_NAME, "/theme")),
                 McpPreset(L.common.language, L.settings.dialog.translateTheAppAddLanguages, Icons.Outlined.Translate, ai.antigem.theme.AppColors.accentTeal, localSpec(bridge.LANGUAGE_MCP_NAME, "/language")),
+                McpPreset(L.pets.packs.mcpTitle, L.pets.packs.mcpSub, Icons.Outlined.Pets, ai.antigem.theme.AppColors.accentPink, localSpec(bridge.PET_MCP_NAME, "/pet")),
                 McpPreset(L.common.stitch, L.settings.dialog.googleStitchUiDesignApiKey, Icons.Outlined.Palette, ai.antigem.theme.AppColors.accentPink,
                     ai.antigem.domain.model.McpServerSpec(serverName = "stitch", serverUrl = "https://stitch.googleapis.com/mcp", headers = mapOf("X-Goog-Api-Key" to ""))),
                 // REA runs in the terminal's proot-distro Ubuntu; the tile picks its tool groups

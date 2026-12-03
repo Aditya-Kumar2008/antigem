@@ -94,8 +94,14 @@ internal class PetSim(d0: Float) {
     var hapticLight: () -> Unit = {}
     var hapticStrong: () -> Unit = {}
 
-    /** The look being drawn: gives the signature move its timing and effects. */
+    /** The look being drawn: gives the signature move its timing and effects (picture pets hook in here too). */
     var art: PetArt? = null
+        set(v) {
+            if (field === v) return
+            field?.detach(this)
+            field = v
+            v?.attach(this)
+        }
     var tuning = PetTuning()
     var lines: PetLines = PetLines.EMPTY
 
@@ -126,6 +132,8 @@ internal class PetSim(d0: Float) {
     private var aliveParticles = 0
 
     var held = false
+    /** Which half of the body the last touch landed on: -1 left, 1 right, 0 not known (picture pets' tap reactions). */
+    var touchSide = 0
     private var heldTime = 0f
     private var prevX = 0f
     private var prevY = 0f
@@ -253,11 +261,14 @@ internal class PetSim(d0: Float) {
         val targetLife = if (restEligible()) 0f else 1f
         liveliness = if (liveliness < targetLife) min(targetLife, liveliness + dt * 2.5f) else max(targetLife, liveliness - dt * 2.5f)
         animT += dt * liveliness
+        art?.afterStep(this)
     }
 
     // ---- low-power rest ----
 
     private fun idleFor() = time - lastInteraction
+    /** Seconds since the last touch or agent news. */
+    val idleTime: Float get() = time - lastInteraction
 
     /** Untouched for the user's "goes still after" time and nothing moving or flying around (an open menu may stay). */
     private fun restEligible(): Boolean =
@@ -266,14 +277,28 @@ internal class PetSim(d0: Float) {
             squash.settled(0.004f) && tilt.settled(0.3f) && antenna.settled(0.3f) && legs.settled(0.3f) && pose.settled(0.01f)
 
     /** Rest eligible, motion fully eased out, and no blink or glance in progress. */
-    fun canDeepRest(): Boolean =
-        liveliness <= 0f && blinkT < 0f && restEligible() &&
+    fun canDeepRest(): Boolean {
+        val a = art
+        // a picture pet with no idle motion of its own: rest as soon as the body is still; its frames wake the loop
+        if (a != null && !a.proceduralIdle) return pictureSettled(a) && !a.needsFrames()
+        return liveliness <= 0f && blinkT < 0f && restEligible() &&
             abs(lookTX - lookX) < 0.01f && abs(lookTY - lookY) < 0.01f
+    }
+
+    /** Nothing a picture pet shows is moving: no drag, hop, fling, spring, spin or particle (a quiet trick may run). */
+    private fun pictureSettled(a: PetArt): Boolean =
+        !held && (trick == Trick.NONE || a.quietTrick(trick)) &&
+            hop == 0f && hopV == 0f && vx == 0f && vy == 0f && aliveParticles == 0 &&
+            (a.squashScale == 0f || squash.settled(0.004f)) && (a.tiltScale == 0f || tilt.settled(0.3f)) &&
+            (a.spinScale == 0f || spin == 0f)
 
     /** How long the loop may sleep: until the next blink, trick, snore/effect, falling asleep, bubble or mood change. */
     fun msUntilNextWake(): Long {
         var wake = time + 60f
-        if (!sleeping) wake = min(wake, nextBlink)
+        val a = art
+        val picture = a != null && !a.proceduralIdle
+        if (!sleeping && !picture) wake = min(wake, nextBlink)
+        if (picture && trick != Trick.NONE) wake = min(wake, time + max(0f, trickDur - trickT))
         if (!sleeping && !agentWorking) {
             wake = min(wake, nextTrickAt)
             wake = min(wake, lastInteraction + tuning.sleepAfterS)
@@ -282,7 +307,9 @@ internal class PetSim(d0: Float) {
         if (speechVisible) wake = min(wake, speechUntil)
         if (menuOpen) wake = min(wake, menuUntil)
         if (tempMoodUntil > time) wake = min(wake, tempMoodUntil)
-        return ((wake - time) * 1000f).toLong().coerceIn(30L, 60_000L)
+        var ms = ((wake - time) * 1000f).toLong()
+        if (a != null) ms = min(ms, a.msUntilChange(this))
+        return ms.coerceIn(if (picture) 15L else 30L, 60_000L)
     }
 
     fun beginRest() {
@@ -295,6 +322,8 @@ internal class PetSim(d0: Float) {
     fun endRest() {
         syncClock()
         resting = false
+        // a quiet trick ran on while resting (picture pets): it has aged by the real time
+        if (trick != Trick.NONE) trickT = min(trickDur, trickT + (time - restStartTime))
     }
 
     /** While resting no frames run, so bring [time] up to the real clock before anything reads it. */
@@ -310,6 +339,7 @@ internal class PetSim(d0: Float) {
 
     /** Frames per second wanted now: 0 = every screen frame. */
     fun targetFps(): Int {
+        if (art?.needsFrames() == true) return 0
         val busy = held || trick != Trick.NONE || hop != 0f || hopV != 0f || vx != 0f || vy != 0f ||
             !squash.settled(0.004f) || !tilt.settled(0.3f) || !antenna.settled(0.3f) || !legs.settled(0.3f) ||
             !pose.settled(0.01f) || busyParticles > 0
@@ -553,7 +583,7 @@ internal class PetSim(d0: Float) {
         if (time > nextFx) {
             val idle = idleFor() > tuning.restAfterS
             if (sleeping) {
-                spawn(P_Z, x + r * 0.55f, y - r * 1.1f)
+                if (art?.ownSleepFx != true) spawn(P_Z, x + r * 0.55f, y - r * 1.1f)
                 nextFx = time + if (idle) 8f + Random.nextFloat() * 4f else 1.1f
             } else if (agentWorking && !held) {
                 if (tuning.effects) art?.workTick(this)
@@ -653,7 +683,7 @@ internal class PetSim(d0: Float) {
         if (tuning.haptics) hapticLight()
     }
 
-    private fun strong() {
+    fun strong() {
         if (tuning.haptics) hapticStrong()
     }
 
@@ -661,6 +691,7 @@ internal class PetSim(d0: Float) {
         lastInteraction = time
         if (sleeping) {
             sleeping = false
+            art?.onCue(this, PetArt.CUE_WAKE)
             wokeAt = time
             setMood(Mood.SURPRISED, 0.9f)
             jump(240f)
@@ -826,6 +857,7 @@ internal class PetSim(d0: Float) {
         jump(300f)
         burst(P_SPARKLE, 8)
         art?.celebrate(this)
+        art?.onCue(this, PetArt.CUE_DONE)
         // a bubble would close an open menu / glance (it shows the news itself)
         if (!menuOpen) say(lines.done(), 2.2f)
     }
@@ -843,6 +875,7 @@ internal class PetSim(d0: Float) {
         lastInteraction = time
         if (sleeping) {
             sleeping = false
+            art?.onCue(this, PetArt.CUE_WAKE)
             wokeAt = time
         }
     }
@@ -855,6 +888,7 @@ internal class PetSim(d0: Float) {
         setMood(Mood.SURPRISED, 1.8f)
         jump(260f)
         antenna.vel += 320f
+        art?.onCue(this, PetArt.CUE_NEEDS_YOU)
         if (!menuOpen) say(line, 2.8f)
     }
 
@@ -872,6 +906,7 @@ internal class PetSim(d0: Float) {
         wakeForNews()
         setMood(Mood.DIZZY, 2.2f)
         tilt.vel += 260f
+        art?.onCue(this, PetArt.CUE_FAILED)
         if (!menuOpen) say(line, 2.6f)
     }
 
@@ -889,8 +924,10 @@ internal class PetSim(d0: Float) {
 
     // ---- gestures ----
 
-    fun onPress() {
+    fun onPress(side: Int = 0) {
         poke()
+        touchSide = side
+        art?.onCue(this, PetArt.CUE_PRESS)
         touched()
         squash.vel += 3.5f
         lookTX = 0f
@@ -913,6 +950,8 @@ internal class PetSim(d0: Float) {
             angry()
             return
         }
+        // picture pets: a tap on the left / right half, three quick ones tickle (as in dsh-Go)
+        art?.onCue(this, if (pokes == 3) PetArt.CUE_TICKLE else PetArt.CUE_TAP)
         when (Random.nextInt(5)) {
             0 -> {
                 setMood(Mood.HAPPY, 1.4f)
@@ -944,6 +983,7 @@ internal class PetSim(d0: Float) {
         tilt.vel += 260f
         squash.vel -= 4f
         art?.angryTick(this)
+        art?.onCue(this, PetArt.CUE_ANNOYED)
     }
 
     fun dizzy() {
@@ -951,6 +991,7 @@ internal class PetSim(d0: Float) {
         touched()
         setMood(Mood.DIZZY, 2.6f)
         tilt.vel += 400f
+        art?.onCue(this, PetArt.CUE_DIZZY)
         say(lines.dizzy(), 2f)
     }
 
@@ -960,8 +1001,36 @@ internal class PetSim(d0: Float) {
         menuOpen = false
         startTrick(Trick.SPIN)
         burst(P_SPARKLE, 8)
+        art?.onCue(this, PetArt.CUE_DOUBLE)
         say("Wheee! ✨", 1.4f)
         light()
+    }
+
+    /**
+     * pet_play / Try it: a pack state, reaction, move or animation name (picture pets), or one of the moves every pet
+     * has (dance, special, treat, nap, wave, spin, celebrate, angry, dizzy, think). False: nothing by that name.
+     */
+    fun remote(what: String, ms: Long): Boolean {
+        poke()
+        if (art?.onRemote(this, what, ms) == true) {
+            lastInteraction = time
+            return true
+        }
+        when (what.trim().lowercase()) {
+            "dance" -> dance()
+            "special" -> special()
+            "treat", "eat" -> treat()
+            "nap", "sleep", "sleeping" -> nap()
+            "wave", "hello", "hi" -> waveHello()
+            "spin", "tickle" -> onDoubleTap()
+            "celebrate", "done", "attention", "happy" -> celebrate()
+            "angry", "annoyed" -> angry()
+            "dizzy", "error" -> dizzy()
+            "think", "thinking", "working" -> if (!agentWorking) toggleThinking()
+            "stop", "idle" -> if (agentWorking) toggleThinking()
+            else -> return false
+        }
+        return true
     }
 
     /** Long-press: its menu, open [menuSeconds] (longer for the glance over other apps, which has more to read). */
@@ -1113,6 +1182,19 @@ internal class PetSim(d0: Float) {
  * Paces itself to the pet's wanted frame rate and parks with no frames at all while it rests (see the header).
  */
 internal suspend fun runPetLoop(sim: PetSim) {
+    // pet_play / Try it reach every pet on screen through here
+    val remote: (ai.antigem.ui.components.pet.pack.PackRemote.Command) -> Unit = { c -> sim.remote(c.what, c.ms) }
+    ai.antigem.ui.components.pet.pack.PackRemote.listen(remote)
+    sim.art?.attach(sim)
+    try {
+        petLoop(sim)
+    } finally {
+        ai.antigem.ui.components.pet.pack.PackRemote.unlisten(remote)
+        sim.art?.detach(sim)
+    }
+}
+
+private suspend fun petLoop(sim: PetSim) {
     var last = 0L
     while (true) {
         val now = withFrameNanos { it }

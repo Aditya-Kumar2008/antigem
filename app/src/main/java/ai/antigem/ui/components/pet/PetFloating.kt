@@ -173,13 +173,40 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         val kind = settings.kind
         val look = settings.look()
         val sim = PetSim(d)
-        val art = createPetArt(kind, look, d)
+        val art = createArtFor(settings, d)
+        val labels = menuLabelsFor(settings)
         private val r = 24f * d
 
-        // the pet's window: ears / antennas and hops above the body center, the ground shadow below
-        val petW = (3.4f * r).roundToInt()
-        val petUp = 2.9f * r
-        val petH = (4.5f * r).roundToInt()
+        // the pet's window, px around the body center (left, top, right, bottom): ears / antennas and hops above, the
+        // ground shadow below; a picture pet's grows only toward where its picture on screen reaches (PetArt.windowFrame)
+        val frame = FloatArray(4)
+        private val want = FloatArray(4)
+        val hit = FloatArray(4)
+        val petW get() = (frame[2] - frame[0]).roundToInt()
+        val petH get() = (frame[3] - frame[1]).roundToInt()
+
+        /** The frame the pet needs now; true when the window must change size. Quantized: no resize for a pixel or two. */
+        fun wantFrame(): Boolean {
+            art.windowFrame(sim, want)
+            if (art is ai.antigem.ui.components.pet.pack.SpritePetArt) {
+                val q = 6f * density
+                for (i in 0..3) want[i] = if (i < 2) kotlin.math.floor(want[i] / q) * q else kotlin.math.ceil(want[i] / q) * q
+            }
+            if (want.contentEquals(frame)) return false
+            want.copyInto(frame)
+            return true
+        }
+
+        /** A touch at ([x], [y]) in the pet window: on the pet's body (picture pets), or anywhere (the drawn pets). */
+        fun onBody(x: Float, y: Float): Boolean {
+            if (!art.hitFrame(sim, hit)) return true
+            val bx = x + frame[0]
+            val by = y + frame[1]
+            return bx >= hit[0] && bx <= hit[2] && by >= hit[1] && by <= hit[3]
+        }
+
+        /** -1 when ([x]) in the pet window is left of the body center, else 1. */
+        fun side(x: Float): Int = if (x + frame[0] < 0f) -1 else 1
 
         // the stage: hearts rise, sparkles fly, the bubble sits above the head (or below it near the top)
         val stageW = min(max(300f * density, 9f * r).roundToInt(), screenW)
@@ -194,10 +221,11 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
 
         init {
             sim.art = art
-            sim.lines = PetLines(kind, look.name(kind), axe = look.option(kind) == 0)
+            sim.lines = linesFor(settings)
             sim.tuning = settings.tuning()
             sim.boundsW = area.width().toFloat()
             sim.boundsH = area.height().toFloat()
+            wantFrame()
         }
     }
 
@@ -369,7 +397,14 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
     private fun follow(ses: Session) {
         if (session !== ses) return
         val s = ses.sim
-        petWin?.let { w -> if (placePet(ses, w.params)) update(w) }
+        petWin?.let { w ->
+            val resized = ses.wantFrame()
+            if (resized) {
+                w.params.width = ses.petW
+                w.params.height = ses.petH
+            }
+            if (placePet(ses, w.params) || resized) update(w)
+        }
         PetHandover.save(s, overlay = true)
 
         stageWin?.let { w ->
@@ -402,7 +437,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                 delay(1100)
                 s.hideRequested = false
                 hiddenOutside.value = true
-                app?.let { Toast.makeText(it, L.pets.settings.hiddenOutside(ses.look.name(ses.kind)), Toast.LENGTH_LONG).show() }
+                app?.let { Toast.makeText(it, L.pets.settings.hiddenOutside(ses.settings.displayName()), Toast.LENGTH_LONG).show() }
             }
         }
     }
@@ -486,14 +521,16 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
 
     private fun addPet(a: Context, ses: Session): Win? {
         val p = params(ses.petW, ses.petH, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        // it grows and moves in one go (a picture pet lifted, a thought cloud): no system move animation in between
+        if (Build.VERSION.SDK_INT >= 34) p.setCanPlayMoveAnimation(false)
         placePet(ses, p)
-        return add(host(PetTouchFrame(a, ses.sim, ses.settings.outsideDoubleTap)) { PetBody(ses) }, p)
+        return add(host(PetTouchFrame(a, ses)) { PetBody(ses) }, p)
     }
 
     /** Puts the pet's window on the pet; false when it is there already. */
     private fun placePet(ses: Session, p: WindowManager.LayoutParams): Boolean {
-        val x = (ses.area.left + ses.sim.x - ses.petW / 2f).roundToInt()
-        val y = (ses.area.top + ses.sim.y - ses.petUp).roundToInt()
+        val x = (ses.area.left + ses.sim.x + ses.frame[0]).roundToInt()
+        val y = (ses.area.top + ses.sim.y + ses.frame[1]).roundToInt()
         if (x == p.x && y == p.y) return false
         p.x = x
         p.y = y
@@ -517,7 +554,8 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         val opacity = ses.settings.opacity
         Canvas(Modifier.fillMaxSize().then(if (opacity < 0.99f) Modifier.graphicsLayer { alpha = opacity } else Modifier)) {
             s.frame // redraw on every simulated frame
-            translate(top = ses.petUp - size.height / 2f) { drawPet(s, ses.art, particles = false) }
+            // drawPet centers the body on the canvas: move that center to where the body sits in this window
+            translate(left = -ses.frame[0] - size.width / 2f, top = -ses.frame[1] - size.height / 2f) { drawPet(s, ses.art, particles = false) }
         }
     }
 
@@ -643,8 +681,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                 }
             ) { noChat ->
                 PetMenu(
-                    kind = ses.kind,
-                    look = ses.look,
+                    labels = ses.labels,
                     onDance = s::dance,
                     onSpecial = s::special,
                     onTreat = s::treat,
@@ -669,7 +706,9 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
      * long-press, drag and fling, the same calls the in-app pet's gestures make.
      */
     @SuppressLint("ViewConstructor")
-    private class PetTouchFrame(context: Context, private val sim: PetSim, private val doubleTap: Int) : FrameLayout(context) {
+    private class PetTouchFrame(context: Context, private val ses: Session) : FrameLayout(context) {
+        private val sim = ses.sim
+        private val doubleTap = ses.settings.outsideDoubleTap
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private val doubleTapSlop = ViewConfiguration.get(context).scaledDoubleTapSlop
         private val doubleTapMs = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -701,6 +740,8 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    // a picture pet's window can be bigger than its body (a thought cloud): a touch there isn't the pet's
+                    if (!ses.onBody(e.x, e.y)) return false
                     downX = e.rawX
                     downY = e.rawY
                     lastX = downX
@@ -716,7 +757,7 @@ object PetFloating : LifecycleOwner, SavedStateRegistryOwner {
                     tracker?.recycle()
                     tracker = VelocityTracker.obtain()
                     track(e)
-                    sim.onPress()
+                    sim.onPress(ses.side(e.x))
                     postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
                 }
                 MotionEvent.ACTION_MOVE -> {
