@@ -389,6 +389,8 @@ func (m *Manager) start() error {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
+				// what its sessions wait for and how their runs end, for the app's notifications (attention.go)
+				go m.watchEvents(port, password, exited)
 				return nil
 			}
 		}

@@ -248,6 +248,11 @@
             android:name=".data.netcap.NetcapPausedReceiver"
             android:exported="false" />
 
+        <!-- Approve / Deny / Reply on the "a chat needs you" and "chat finished" notifications -->
+        <receiver
+            android:name=".data.attention.AttentionActionReceiver"
+            android:exported="false" />
+
         <!-- Its home-screen icon (off by default: Settings > Network Interceptor) -->
         <activity-alias
             android:name=".InterceptorAlias"

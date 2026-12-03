@@ -22,6 +22,7 @@ import (
 	_ "gemini-server/pkg/androiddns"
 	// Let's Encrypt roots for Android 7.0 (its system store has none); see pkg/androidcerts
 	_ "gemini-server/pkg/androidcerts"
+	"gemini-server/pkg/attention"
 	"gemini-server/pkg/checkpoint"
 	"gemini-server/pkg/claude"
 	"gemini-server/pkg/codex"
@@ -413,6 +414,22 @@ func main() {
 	} else {
 		codexMgr = codex.NewManager(cfg.HomeDir, cfg.WorkspaceDir, customCodexBin)
 		mux.Handle("/api/codex/", codexMgr)
+	}
+
+	// What every Claude / OpenCode / Codex chat waits for and how its turns end, sent to the app over /ws as it
+	// changes (its notifications, in-app banner and floating pet), and answers given outside the chat
+	attn := attention.Default()
+	attn.SetSink(wsHub.Broadcast)
+	mux.Handle("/api/attention", attn)
+	mux.Handle("/api/attention/", attn)
+	if claudeMgr != nil {
+		attn.Handle(attention.Claude, claudeMgr.AnswerAttention)
+	}
+	if openCodeMgr != nil {
+		attn.Handle(attention.OpenCode, openCodeMgr.AnswerAttention)
+	}
+	if codexMgr != nil {
+		attn.Handle(attention.Codex, codexMgr.AnswerAttention)
 	}
 
 	// Project checkpoints: a hidden copy of the project before each chat message (any agent), restore with preview

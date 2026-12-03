@@ -30,6 +30,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"gemini-server/pkg/attention"
 )
 
 const (
@@ -160,6 +162,8 @@ type Manager struct {
 	pendingIDs map[string]string          // gen:rawID → key
 	reqCounter int64
 	threads    map[string]time.Time // subscribed thread id → last activity
+	// attnFinal: each working thread's last answer so far, for the attention feed (attention.go)
+	attnFinal map[string]string
 
 	verMu      sync.Mutex
 	verBin     string
@@ -502,6 +506,7 @@ func (m *Manager) onExit(p *process) {
 		}
 	}
 	m.threads = make(map[string]time.Time)
+	m.attnFinal = nil
 	m.evMu.Unlock()
 
 	errText := ""
@@ -512,6 +517,7 @@ func (m *Manager) onExit(p *process) {
 		}
 	}
 	m.broadcastState("exited", errText)
+	attention.Default().AgentGone(attention.Codex, errText)
 }
 
 func (m *Manager) stopProcess(p *process) {
@@ -706,6 +712,7 @@ func (m *Manager) onServerRequest(p *process, msg wireMessage, line []byte) {
 		m.threads[tid] = time.Now()
 	}
 	req.Seq = m.appendLocked(line, key)
+	m.attnRequestLocked(req)
 	m.evMu.Unlock()
 }
 
@@ -738,6 +745,7 @@ func (m *Manager) onNotification(p *process, msg wireMessage, line []byte) {
 			m.threads[tid] = time.Now()
 		}
 	}
+	m.attnNotificationLocked(msg.Method, tid, msg.Params, key)
 	m.appendLocked(line, key)
 }
 
@@ -772,6 +780,7 @@ func (m *Manager) ReplyRequest(key string, result json.RawMessage, rpcErr *RPCEr
 	if !ok {
 		return errors.New("this request was already answered or has expired")
 	}
+	attention.Default().RemoveWaiting(attention.Codex, "", key)
 	m.mu.Lock()
 	p := m.proc
 	m.mu.Unlock()

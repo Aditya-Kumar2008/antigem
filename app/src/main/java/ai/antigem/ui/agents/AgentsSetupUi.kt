@@ -257,6 +257,8 @@ fun AgentsSettingsPage(
                 Switch(checked = vibrateOnDone, onCheckedChange = { ai.antigem.data.agent.ChatCompletionMonitor.setVibrate(it) }, modifier = Modifier.mergedIntoRow())
             }
         }
+        Spacer(Modifier.height(12.dp))
+        ai.antigem.ui.attention.ChatAlertsSettings()
     }
     if (confirm) {
         AlertDialog(

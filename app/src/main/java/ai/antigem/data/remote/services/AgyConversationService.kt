@@ -62,6 +62,8 @@ class AgyConversationService {
                     val removedIds = response.deletes.toMutableSet()
 
                     for ((cid, summaryObj) in response.updates) {
+                        // what the chat waits for and the step it is on, for notifications (idle chats: one map read)
+                        if (!cloud) ai.antigem.data.attention.AttentionHub.onAgySummary(cid, summaryObj)
                         val annotations = summaryObj.annotations
                         if (annotations != null) lastAnnotations[cid] = annotations else lastAnnotations.remove(cid)
                         val annTitle = annotations?.title?.takeIf { it.isNotBlank() }
@@ -137,6 +139,7 @@ class AgyConversationService {
                             )
                         )
                     }
+                    if (!cloud) ai.antigem.data.attention.AttentionHub.onAgyRemoved(removedIds)
                     emit(SummariesUpdate(frameList, removedIds))
                 } catch (e: Exception) {
                     Log.e(TAG, "Error processing conversation updates: ${e.message}", e)

@@ -53,6 +53,8 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
     private var currentSessionCount: Int = 0
     /** Run panel / IDE commands still running (they keep this service, and so the app, alive). */
     private var currentRunCount: Int = 0
+    /** "Working: <chat>" while an agent chat works (changes only when chats start or stop working). */
+    private var workingLine: String? = null
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
@@ -119,7 +121,18 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
 
         runStartForeground()
         observeTerminalSessions()
+        observeWorkingChats()
         ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)
+    }
+
+    private fun observeWorkingChats() {
+        serviceScope.launch {
+            ai.antigem.data.attention.AgentNotifier.workingLine.collect { line ->
+                if (line == workingLine) return@collect
+                workingLine = line
+                updateNotification()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -210,7 +223,8 @@ open class AntiGemService : Service(), LifecycleOwner, ViewModelStoreOwner, Save
 
         val sessionText = "$currentSessionCount " + (if (currentSessionCount == 1) "session" else "sessions") +
             (if (currentRunCount > 0) " · $currentRunCount running" else "")
-        val notificationText = if (wakeLockHeld) L.service.antiGemService.sessiontextWakeLockHeld(sessionText) else sessionText
+        val baseText = if (wakeLockHeld) L.service.antiGemService.sessiontextWakeLockHeld(sessionText) else sessionText
+        val notificationText = workingLine?.let { "$it · $baseText" } ?: baseText
 
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

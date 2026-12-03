@@ -250,6 +250,8 @@ type Session struct {
 	rewindPending bool
 	// quietExit: the process is being stopped to restart on other settings (another provider), not an exit
 	quietExit bool
+	// attn: what this session tells the app's attention feed (attention.go)
+	attn attnState
 }
 
 // HistoryCut is the rewind point of the live process, if it was started at one.
@@ -335,6 +337,9 @@ func (s *Session) Write(line []byte) error {
 			s.rewindPending = false
 			s.mgr.clearRewind(s.ID)
 		}
+	}
+	if head.Type == "control_response" || head.Type == "control_request" {
+		s.attnInputLocked(head.Type, line)
 	}
 	s.lastActivity = time.Now()
 	if _, err := s.stdin.Write(append(append([]byte{}, line...), '\n')); err != nil {
@@ -540,6 +545,7 @@ func (s *Session) trackTurnLocked(line []byte) {
 	if json.Unmarshal(line, &head) != nil {
 		return
 	}
+	s.attnLineLocked(head.Type, head.State, line)
 	switch head.Type {
 	case "command_lifecycle":
 		s.sawLifecycle = true
@@ -562,7 +568,11 @@ func (s *Session) trackTurnLocked(line []byte) {
 }
 
 func (s *Session) recountTurnsLocked() {
+	was := s.pendingTurns > 0
 	s.pendingTurns = len(s.openCommands) + s.anonTurns
+	if busy := s.pendingTurns > 0; busy != was {
+		s.attnTurnEdgeLocked(busy)
+	}
 }
 
 // resetTurnsLocked forgets all prompts (a new process, or the process is gone).
@@ -620,6 +630,7 @@ func (s *Session) wait(cmd *exec.Cmd, gen int, drain func()) {
 	}
 	s.cmd = nil
 	s.stdin = nil
+	s.attnExitLocked(event == "restarted", code, errText)
 	s.resetTurnsLocked()
 	// Everything this process produced is now in the transcript file; drop the buffer so a later attach
 	// does not replay it on top of the history.

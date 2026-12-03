@@ -489,6 +489,8 @@ class AgyBridgeService(
                 isBridgeConnected = true
                 _connectionState.value = BridgeConnectionState.CONNECTED_READY
                 recomputeSystemConnectionState()
+                // what every chat waits for, as the bridge knows it now (changes then come on this socket)
+                ai.antigem.data.attention.AttentionHub.onBridgeConnected()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
@@ -496,6 +498,7 @@ class AgyBridgeService(
                 try {
                     val root = JSONObject(text)
                     when (root.optString("type")) {
+                        "attention" -> ai.antigem.data.attention.AttentionHub.onBridgeMessage(root)
                         "auth_login_url" -> {
                             val url = root.optString("url")
                             if (url.isNotBlank()) {
