@@ -40,23 +40,17 @@
   ],
   "is_critical": false,
   "beta": {
-    "version_code": 156,
-    "version_name": "2.0.7-beta.2",
+    "version_code": 157,
+    "version_name": "2.0.7-beta.3",
     "changelog": [
-      "Chat notifications for all the agents: when a chat needs your approval or an answer (with Approve and Deny right in the notification), and when a chat finishes or stops with an error (with the start of its answer and a Reply field). While AntiGem is open, a small banner at the top shows it instead. Settings → Agents → Chat notifications turns them on or off",
-      "Your pet shows how many chats wait for you with a badge, and reacts when another chat needs you, finishes or fails. Over other apps, Settings → Pets → Outside AntiGem → Double-tap can open the chat that needs you most in a floating window or in AntiGem, and its long-press menu has Open chat and Float",
-      "Long-press the pet over other apps for a glance panel without leaving the app you are in: the chats that are waiting, working or just finished, with their status, current step or the start of their answer. Approve, Deny or answer a simple question right there, or open, float or stop the chat",
-      "Picture pets: import pet packs (dsh-Go zips and Codex pets) or let an AI agent make one, in Settings → Pets → Picture pets. Each pack has its own page to try every state and change its name, looks, colors, speed and size, or export it. While an agent works they can move Full, Calm or Still, and they keep still on Battery Saver",
-      "AI agents can create, change and play pets through the new Pets MCP (a Pets preset on every agent's MCP page), from pixel grids, SVG, pictures, sprite sheets, GIF or APNG",
-      "Added the Pet Store (Settings → Pets → Pet Store): get community pets from the AntiGem Pets repository on GitHub (6 new pets to start: Pip, Inky, Sprout, Hoot, Capy and Nibble), update them when a new version is out, or add other pet repositories by link. Make your own and share it there",
-      "Codex: Settings → Codex → Custom providers runs Codex chats on other OpenAI-compatible APIs (Sail, OpenRouter, Ollama, LM Studio or your own endpoint). Their models show in the Codex model picker next to ChatGPT's. Presets, Fetch models, Test connection, and import of a provider set up by hand in config.toml. A chat can also move to another provider",
-      "The theme wallpaper now also shows on Notes, Private Space, Files, the Network Interceptor, Settings, the sidebar and the terminal (following Settings → Themes → Chat wallpaper). It is drawn once for the whole app, so it uses less memory",
-      "Theme cards in Settings → Themes now show the theme's wallpaper, your own picture too",
-      "If the installed agy is older than 1.5.20, AntiGem asks once to update the Antigravity CLI",
-      "The wallpaper themes intro no longer closes from a stray tap outside it",
-      "Fixed the keyboard closing in chat or Jarvis while an agent or a plugin used the browser in the background",
-      "Fixed a crash when termux-open or xdg-open opened a file from a folder Android doesn't let AntiGem share: it now says to copy the file to Download first",
-      "Fixed On-device models saying a link is invalid when adding your own model, and the Hugging Face token not being saved"
+      "Added antigravity website mode too to use antigravity in a browser(people who dont like antigem for them",
+      "Added DeepSeek Harness (dsh), DeepSeek's coding agent, as a new chat agent. Use DeepSeek or any other provider: 24 are built in, or add your own OpenAI, Anthropic or Gemini compatible endpoint. The app installs it for you (about 6 minutes, 1.1 GB) in Settings → DeepSeek Harness, which also has providers and models, MCP servers, plugins and skills. For now it is only in the normal build, not yet in the Ubuntu chroot or x86_64 builds",
+      "Browser access for DeepSeek Harness and Antigravity (off by default): the Browser chip in a chat opens the agent's own web page, with the same chats, in a browser on this phone. For Antigravity, turn it on in Settings → Antigravity → Account & CLI → Browser access. Only a browser that opened the app's one-time link gets in",
+      "Android Automation: added Virtual screen (Settings → Android Automation, Android 11 and newer, needs ADB, Shizuku or root). The AI opens and uses apps on a hidden second screen while you keep using your phone. Watch it live, touch it, type into it, and move an app to your screen or back. Works best on Android 14 and newer",
+      "Added a one-time Security Review: a short quiz on the risks of AI agents (destructive commands, secrets and unknown free APIs, untrusted MCP servers, plugins and prompt injection), with a Safety Guide to read if you miss some answers",
+      "Codex custom providers: an Official Codex client identity switch (edit a provider → Advanced) for relays that only accept the official Codex app",
+      "ADB Connect now tells you when the Shizuku app is frozen or disabled, and opens its App info",
+      "The app update, Beta off, shared files, settings reset and IDE bridge update dialogs no longer close from a stray tap outside them"
     ]
   }
 }
