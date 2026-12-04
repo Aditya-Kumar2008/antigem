@@ -106,8 +106,8 @@ fun MessageBubble(
             } else {
                 ActiveContextSummaryCard(
                     summaryText = message.content,
-                    onEditSummary = { onUpdateSummary?.invoke(it) },
-                    onDeleteSummary = { onDeleteSummary?.invoke() }
+                    onEditSummary = onUpdateSummary?.let { cb -> { text: String -> cb(text) } },
+                    onDeleteSummary = onDeleteSummary
                 )
             }
         }

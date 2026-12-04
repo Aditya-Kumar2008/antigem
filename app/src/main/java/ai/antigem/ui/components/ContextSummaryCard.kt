@@ -125,7 +125,8 @@ fun ActiveContextSummaryCard(
                         }
                     }
                     Text(
-                        text = if (isExpanded) L.components.contextSummaryCard.tapToCollapse else caption?.takeIf { it.isNotBlank() } ?: L.components.contextSummaryCard.olderTurnsCompressedTapToView,
+                        text = if (isExpanded) L.components.contextSummaryCard.tapToCollapse else caption?.takeIf { it.isNotBlank() }
+                            ?: if (onEditSummary != null) L.components.contextSummaryCard.olderTurnsCompressedTapToView else L.components.contextSummaryCard.olderTurnsCompressedTapToRead,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

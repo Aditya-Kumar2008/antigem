@@ -21,10 +21,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.PanTool
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DataUsage
@@ -43,6 +50,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -70,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import ai.antigem.data.agent.dsh.DshApprovals
 import ai.antigem.data.agent.dsh.DshChatBackend
 import ai.antigem.data.agent.dsh.DshPending
 import ai.antigem.data.agent.dsh.DshPreferences
@@ -112,19 +121,71 @@ fun dshApprovalItems(pending: List<DshPending>, backend: DshChatBackend, message
             messages.asReversed().firstNotNullOfOrNull { m -> m.toolCalls.firstOrNull { it.id == id } }
         }
         val name = p.toolName.ifBlank { tool?.name.orEmpty() }
+        val (icon, title) = dshApprovalTitle(name)
+        val shell = name == "bash" || name == "pwsh"
         ApprovalItem(
             key = p.key,
             agent = AgentKind.DSH,
-            icon = if (name == "bash") Icons.Outlined.Terminal else Icons.Outlined.Shield,
-            title = if (name.isBlank()) L.dsh.chatUi.allowThis else "Allow ${name}?",
-            subtitle = tool?.filePath,
-            preview = tool?.command?.takeIf { it.isNotBlank() }?.let { if (name == "bash") "$ $it" else it },
-            reason = p.reason,
+            icon = icon,
+            title = title,
+            subtitle = name.takeIf { it.isNotBlank() }?.let { if (it.startsWith("mcp__")) it.removePrefix("mcp__").replace("__", " · ") else it },
+            target = tool?.filePath,
+            preview = when {
+                shell -> tool?.command?.takeIf { it.isNotBlank() }?.let { "$ $it" }
+                tool?.toolType == ai.antigem.domain.model.ToolType.EDIT_FILE -> tool.output.takeIf { it.isNotBlank() }?.lines()?.take(40)?.joinToString("\n")
+                else -> tool?.command?.takeIf { it.isNotBlank() && it != tool.filePath }
+            },
+            // (the reason is AntiGem's own approval mode: the chip shows it)
+            reason = p.reason?.takeIf { !it.startsWith("Ask first") && !it.startsWith("Auto-accept edits") },
             primary = ApprovalChoice(L.dsh.chatUi.allowOnce) { backend.approve(p.key) },
+            always = if (name.isBlank()) emptyList() else listOf(ApprovalChoice(L.dsh.chatUi.alwaysAllowTool(dshToolLabel(name)), L.dsh.chatUi.asksAgainInOtherChats) { backend.allowAlways(p.key) }),
             denyPlaceholder = L.dsh.chatUi.tellDeepseekHarnessWhatToDo,
             onDeny = { backend.deny(p.key, it) }
         )
     }
+
+/** Icon and title of an approval for dsh's tool [name]. */
+private fun dshApprovalTitle(name: String): Pair<androidx.compose.ui.graphics.vector.ImageVector, String> = when {
+    name == "bash" || name == "pwsh" || name.startsWith("terminal_") || name == "job_kill" -> Icons.Outlined.Terminal to L.common.runACommand
+    name == "write" -> Icons.Outlined.EditNote to L.opencode.chatUi.createAFile
+    name == "edit" || name == "apply_patch" || name == "str_replace_editor" -> Icons.Outlined.EditNote to L.opencode.chatUi.changeAFile
+    name == "web_fetch" -> Icons.Outlined.Language to L.opencode.chatUi.fetchAWebPage
+    name == "web_search" -> Icons.Outlined.Language to L.common.searchTheWeb
+    name.startsWith("mcp__") -> Icons.Outlined.Hub to L.dsh.chatUi.useAnMcpTool
+    name.isBlank() -> Icons.Outlined.Shield to L.dsh.chatUi.allowThis
+    else -> Icons.Outlined.Shield to "Allow ${name}?"
+}
+
+/** A tool as "Always allow …" names it ("commands", an MCP tool as server · tool). */
+private fun dshToolLabel(name: String): String = when {
+    name.startsWith("mcp__") -> name.removePrefix("mcp__").replace("__", " · ")
+    else -> name
+}
+
+fun dshApprovalLabel(mode: String): String = when (mode) {
+    DshApprovals.FULL -> L.dsh.chatUi.fullAccess
+    DshApprovals.EDITS -> L.dsh.chatUi.autoAcceptEdits
+    else -> L.dsh.chatUi.askFirst
+}
+
+fun dshApprovalDescription(mode: String): String = when (mode) {
+    DshApprovals.FULL -> L.dsh.chatUi.fullDescription
+    DshApprovals.EDITS -> L.dsh.chatUi.editsDescription
+    else -> L.dsh.chatUi.askFirstDescription
+}
+
+fun dshApprovalIcon(mode: String): androidx.compose.ui.graphics.vector.ImageVector = when (mode) {
+    DshApprovals.FULL -> Icons.Outlined.WarningAmber
+    DshApprovals.EDITS -> Icons.Outlined.EditNote
+    else -> Icons.Outlined.PanTool
+}
+
+@Composable
+fun dshApprovalColor(mode: String): Color = when (mode) {
+    DshApprovals.FULL -> ai.antigem.theme.AppColors.danger
+    DshApprovals.EDITS -> ai.antigem.theme.AppColors.success
+    else -> DshAccent
+}
 
 /** A reasoning effort as the chips and sheets name it. */
 fun dshEffortLabel(effort: String): String = when (effort) {
@@ -146,9 +207,12 @@ fun DshControlsStrip(backend: DshChatBackend) {
     val efforts by backend.efforts.collectAsState()
     val effort by backend.effort.collectAsState()
     val plan by backend.planMode.collectAsState()
+    val approvalMode by backend.approvalMode.collectAsState()
     val todos by backend.todos.collectAsState()
-    val context by backend.contextUse.collectAsState()
+    val context by backend.contextInfo.collectAsState()
     val restartPending by backend.settings.restartPending.collectAsState()
+    var modeSheet by remember { mutableStateOf(false) }
+    var approvalsSheet by remember { mutableStateOf(false) }
     var effortSheet by remember { mutableStateOf(false) }
     var contextSheet by remember { mutableStateOf(false) }
     var todoSheet by remember { mutableStateOf(false) }
@@ -164,12 +228,20 @@ fun DshControlsStrip(backend: DshChatBackend) {
             }
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Code / Plan: a picker, so the chip always says which one is on
             ControlChip(
-                text = if (plan) L.dsh.chatUi.planMode else L.dsh.chatUi.plan,
-                icon = Icons.Outlined.Lightbulb,
-                color = ai.antigem.theme.AppColors.accentTeal,
+                text = if (plan) L.dsh.chatUi.plan else L.dsh.chatUi.code,
+                icon = if (plan) Icons.Outlined.Lightbulb else Icons.Outlined.Code,
+                color = if (plan) ai.antigem.theme.AppColors.accentTeal else DshAccent,
                 highlighted = plan,
-                onClick = { backend.setPlanMode(!plan) }
+                onClick = { modeSheet = true }
+            )
+            ControlChip(
+                text = dshApprovalLabel(approvalMode),
+                icon = dshApprovalIcon(approvalMode),
+                color = if (approvalMode == DshApprovals.FULL) dshApprovalColor(approvalMode) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                highlighted = approvalMode == DshApprovals.FULL,
+                onClick = { approvalsSheet = true }
             )
             if (efforts.isNotEmpty()) ControlChip(
                 text = L.dsh.chatUi.reasoningDsheffortlabel(dshEffortLabel(effort)),
@@ -178,11 +250,16 @@ fun DshControlsStrip(backend: DshChatBackend) {
                 highlighted = effort == "high" || effort == "xhigh" || effort == "max",
                 onClick = { effortSheet = true }
             )
-            val (used, window) = context
-            if (used > 0) {
-                val share = if (window > 0) (used * 100 / window).toInt() else -1
+            val used = context.tokens
+            val window = context.window
+            if (used > 0 || window > 0) {
+                val share = if (window > 0 && used > 0) (used * 100 / window).toInt() else -1
                 ControlChip(
-                    text = if (share >= 0) "Context ${share}%" else L.dsh.chatUi.contextTokens(tokens(used)),
+                    text = when {
+                        share >= 0 -> "Context ${share}%"
+                        used > 0 -> L.dsh.chatUi.contextTokens(tokens(used))
+                        else -> L.dsh.chatUi.context
+                    },
                     icon = Icons.Outlined.DataUsage,
                     color = if (share >= 80) ai.antigem.theme.AppColors.warning else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
                     highlighted = share >= 80,
@@ -229,19 +306,32 @@ fun DshControlsStrip(backend: DshChatBackend) {
         }
     }
     if (contextSheet) {
-        val (used, window) = context
-        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.context, L.dsh.chatUi.howMuchOfTheModelsContext, { contextSheet = false }, agent = AgentKind.DSH) {
-            Text(
-                if (window > 0) L.dsh.chatUi.tokensOfTokens2TokensValue(tokens(used), tokens(window), used * 100 / window) else L.dsh.chatUi.tokensTokens(tokens(used)),
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(4.dp)
+        val streaming by backend.isStreaming.collectAsState()
+        DshContextDialog(context, canCompact = !streaming, onCompact = { backend.compact() }) { contextSheet = false }
+    }
+    if (modeSheet) {
+        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.mode, L.dsh.chatUi.howItWorksOnThisChat, { modeSheet = false }, agent = AgentKind.DSH) {
+            ai.antigem.ui.claude.PickerOption(
+                title = L.dsh.chatUi.code, description = L.dsh.chatUi.codeDescription, color = DshAccent, selected = !plan,
+                icon = Icons.Outlined.Code, onClick = { if (plan) backend.setPlanMode(false); modeSheet = false }
             )
-            SheetNote(L.dsh.chatUi.compactingReplacesTheChatSoFar)
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = { backend.compact(); contextSheet = false },
-                colors = ButtonDefaults.buttonColors(containerColor = DshAccent, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp)
-            ) { Text(L.dsh.chatUi.compactTheChat) }
+            ai.antigem.ui.claude.PickerOption(
+                title = L.dsh.chatUi.plan, description = L.dsh.chatUi.planDescription, color = ai.antigem.theme.AppColors.accentTeal,
+                selected = plan, icon = Icons.Outlined.Lightbulb, onClick = { if (!plan) backend.setPlanMode(true); modeSheet = false }
+            )
+            SheetNote(L.dsh.chatUi.planNote)
+        }
+    }
+    if (approvalsSheet) {
+        ai.antigem.ui.claude.ClaudePickerSheet(L.dsh.chatUi.approvals, L.dsh.chatUi.whatItAsksBefore, { approvalsSheet = false }, agent = AgentKind.DSH) {
+            DshApprovals.MODES.forEach { m ->
+                ai.antigem.ui.claude.PickerOption(
+                    title = dshApprovalLabel(m), description = dshApprovalDescription(m), color = dshApprovalColor(m),
+                    selected = m == approvalMode, icon = dshApprovalIcon(m),
+                    onClick = { backend.setApprovalMode(m); approvalsSheet = false }
+                )
+            }
+            SheetNote(L.dsh.chatUi.approvalsNote)
         }
     }
     if (todoSheet) {
@@ -259,6 +349,60 @@ fun DshControlsStrip(backend: DshChatBackend) {
     if (browserDialog) {
         DshBrowserDialog(backend, backend.currentConversation.value?.id) { browserDialog = false }
     }
+}
+
+/**
+ * The dsh chat's context window (the context chip), like the other agents' dialog: tokens of the model's last request
+ * against its window, what they were, and "Compact now" (after a confirmation: an accidental tap would summarize the
+ * chat).
+ */
+@Composable
+fun DshContextDialog(info: DshTranscript.ContextInfo, canCompact: Boolean, onCompact: () -> Unit, onDismiss: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(L.chat.agyChatControls.compactThisChat, fontWeight = FontWeight.Bold) },
+            text = { Text(L.dsh.chatUi.compactConfirmText, fontSize = 13.sp) },
+            confirmButton = { TextButton(onClick = { onDismiss(); onCompact() }) { Text(L.chat.agyChatControls.compact) } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(L.common.cancel) } }
+        )
+        return
+    }
+    val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(L.claude.chatControls.contextWindow, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val used = info.tokens
+                if (used <= 0) {
+                    Text(if (info.compacted) L.dsh.chatUi.compactedSizeLater else L.claude.chatControls.contextUsageShowsOnceThisChat, fontSize = 13.sp)
+                } else {
+                    if (info.window > 0) {
+                        val fraction = used.toDouble() / info.window
+                        Text(L.claude.chatControls.compacttokensOfCompacttokens2TokensUsed(tokens(used), tokens(info.window), (fraction * 100).toInt()), fontSize = 13.sp)
+                        ai.antigem.ui.claude.UsageBar(L.claude.chatControls.used, fraction, null)
+                    } else Text(L.dsh.chatUi.tokensTokens(tokens(used)), fontSize = 13.sp)
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    listOf(L.dsh.chatUi.newInput to info.input, L.dsh.chatUi.cacheRead to info.cacheRead,
+                        L.dsh.chatUi.cacheWrite to info.cacheWrite, L.dsh.chatUi.replyTokens to info.output)
+                        .filter { it.second > 0 }
+                        .forEach { (name, n) ->
+                            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(name, fontSize = 12.5.sp)
+                                Text(tokens(n), fontSize = 12.5.sp, color = muted)
+                            }
+                        }
+                    Text(L.dsh.chatUi.fromLastRequest, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                    Text(L.claude.chatControls.sendCompactToSummarizeTheConversation, fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        },
+        confirmButton = { if (canCompact && info.tokens > 0) TextButton(onClick = { confirm = true }) { Text(L.chat.agyChatControls.compactNow) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L.common.close) } }
+    )
 }
 
 @Composable
@@ -294,6 +438,7 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
     }
     LaunchedEffect(Unit) { load() }
     val remote = ai.antigem.data.preferences.AuthPreferences.currentRemoteMode
+    val dshRunning = backend.status.collectAsState().value?.running == true
     val l = link
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -302,11 +447,9 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
-                    loading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DshAccent)
-                        Spacer(Modifier.width(8.dp))
-                        Text(L.dsh.chatUi.askingDeepseekHarnessForTheLink, fontSize = 13.sp)
-                    }
+                    // (the button below shows the progress: one spinner only)
+                    loading -> Text(if (dshRunning) L.dsh.chatUi.askingDeepseekHarnessForTheLink else L.dsh.chatUi.startingForWebPage,
+                        fontSize = 13.sp, lineHeight = 18.sp)
                     l != null && !l.web_enabled -> Text(
                         L.dsh.chatUi.browserAccessIsOffTurnedOn,
                         fontSize = 13.sp, lineHeight = 18.sp
@@ -326,7 +469,19 @@ fun DshBrowserDialog(backend: DshChatBackend, sessionId: String?, onDismiss: () 
             }
         },
         confirmButton = {
+            // while something runs the button says what (the old action stays hidden until it is done)
+            val progress = when {
+                busy && l != null && !l.web_enabled -> L.dsh.chatUi.turningOn
+                busy -> L.dsh.chatUi.restarting
+                loading -> L.dsh.chatUi.opening
+                else -> null
+            }
             when {
+                progress != null -> Button(onClick = {}, enabled = false) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    Spacer(Modifier.width(8.dp))
+                    Text(progress)
+                }
                 l != null && !l.web_enabled -> Button(
                     onClick = {
                         busy = true

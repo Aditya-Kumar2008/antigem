@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -105,6 +107,9 @@ func (m *Manager) handlePlugins(w http.ResponseWriter, r *http.Request, action s
 		badRequest(w, "unknown plugins request (see the routes in plugins.go)")
 		return
 	}
+	if method == "plugins.list" && m.servePluginListCache(w) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	// the plugin manager lives in the running dsh
@@ -132,8 +137,63 @@ func (m *Manager) handlePlugins(w http.ResponseWriter, r *http.Request, action s
 	if p := m.liveProc(); p != nil {
 		// dsh applies plugin changes when it restarts (no hot reload in the SDK app)
 		resp["restart_pending"] = m.stale(p)
+		if method == "plugins.list" && !m.stale(p) {
+			m.savePluginListCache(res)
+		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// The plugin list comes from the running dsh, and starting dsh takes 10–25 s. The last list read is kept with the
+// profile it was read from; while dsh is not running (or is about to restart with new settings) the same profile's
+// list is answered at once with "cached": true, and dsh starts in the background for the page's changes and its next
+// (live) read.
+
+func (l layout) pluginListCache() string { return filepath.Join(l.rtDir(), "plugins-list.json") }
+
+type pluginListCache struct {
+	Profile string          `json:"profile"`
+	Result  json.RawMessage `json:"result"`
+}
+
+// pluginListKey is what the list depends on: the dsh version and the profile (bundles, plugins, their switches).
+func (m *Manager) pluginListKey() string { return m.Version() + "\x00" + m.profileState(m.cfg.load()) }
+
+func (m *Manager) savePluginListCache(res json.RawMessage) {
+	if len(res) == 0 {
+		return
+	}
+	b, err := json.Marshal(pluginListCache{Profile: m.pluginListKey(), Result: res})
+	if err == nil {
+		_ = writeIfChanged(m.l.pluginListCache(), b, 0o600)
+	}
+}
+
+// servePluginListCache answers GET /plugins from the cache when dsh would have to start first; false when it did not.
+func (m *Manager) servePluginListCache(w http.ResponseWriter) bool {
+	if p := m.liveProc(); p != nil && (!m.stale(p) || m.busy()) {
+		return false
+	}
+	b, err := os.ReadFile(m.l.pluginListCache())
+	if err != nil {
+		return false
+	}
+	var c pluginListCache
+	if json.Unmarshal(b, &c) != nil || len(c.Result) == 0 || c.Profile != m.pluginListKey() {
+		return false
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), startTimeout)
+		defer cancel()
+		if _, err := m.Ensure(ctx); err != nil {
+			m.addLog("starting dsh for the plugin list: " + err.Error())
+		}
+	}()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true, "result": c.Result, "cached": true, "starting": true,
+		"managed": []string{bundleBase, bundleWeb, bundleSDK}, "unsupported": otherAppBundles,
+	})
+	return true
 }
 
 // failureCode is result.error.code of a plugin manager change that failed ("" otherwise).

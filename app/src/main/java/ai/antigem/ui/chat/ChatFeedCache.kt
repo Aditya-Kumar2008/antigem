@@ -418,6 +418,9 @@ object ChatFeedCache {
                 for (item in parsed) {
                     addItem(item)
                 }
+            } else if (msg.role == MessageRole.SUMMARY) {
+                // a compaction still running: the "summarizing" card, not reply text
+                addItem(ChatFeedItem.Summary(msg))
             } else {
                 val hasActiveRunningTool = msg.toolCalls.any {
                     it.status == "RUNNING" || it.status == "PENDING_APPROVAL" || it.status == "AWAITING_CHOICE"

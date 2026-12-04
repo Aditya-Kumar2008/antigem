@@ -386,6 +386,10 @@ async function check(name, fn) {
 //
 // The plugins.* methods are dsh's own plugin manager (pnpm installs into the profile, bundle and plugin switches);
 // webUrl is the browser UI's login link (dsh's own one-time-per-start token, which sets its signed cookie).
+//
+// Two hooks need no call: "agent/created" gives a chat the SDK opens the agent preset the web UI would (with browser
+// access on, dsh's tools and commands live in presets), and "tools/pre-execute" asks before what the chat's approval
+// mode does not let run (approvals.go).
 const controlPluginJS = `// Written by AntiGem's bridge (rewritten on every start): what the SDK protocol lacks, on a socket for the bridge.
 import net from "node:net";
 import fs from "node:fs";
@@ -400,6 +404,16 @@ export function apply(ctx, config) {
     const agent = ctx.agents.get(sessionId);
     if (!agent) throw new Error("this chat is not loaded in dsh");
     return agent;
+  };
+  // the chat a subagent's chat belongs to (its own id for a chat that is no subagent's)
+  const rootOf = (agent) => {
+    let id = agent.id, header = agent.session && agent.session.header;
+    for (let i = 0; i < 16 && header && header.parentSession; i++) {
+      id = header.parentSession;
+      const parent = ctx.agents.get(id);
+      header = parent && parent.session && parent.session.header;
+    }
+    return id;
   };
 
   // --- live typing and tool calls ----------------------------------------------------------------
@@ -466,6 +480,80 @@ export function apply(ctx, config) {
     }
     return killed;
   };
+
+  // --- browser access: the same tools and commands in the app's chats --------------------------------
+  // With the web bundle loaded, dsh moves the tools, the commands (/compact, /plan, /goal), plan mode, compaction,
+  // skills and subagents from the host into agent presets, which its web UI mounts on each chat it opens. The SDK
+  // server mounts none, so a chat the app opens would have none of them: it gets the preset the chat recorded (one
+  // started in the browser), else dsh's default, before its first step. (Without the web bundle there is no preset
+  // registry and nothing to do; a subagent's chat joins its parent's preset by itself.)
+  const appChats = new Set(); // chats the SDK server opened (the app's), by id
+  ctx.on("agent/created", async ({ agent }) => {
+    const presets = service("agentPresets");
+    if (!presets || !agent || !agent.ctx) return;
+    try {
+      if (presets.composedPreset(agent.ctx) !== undefined) return;
+      appChats.add(agent.id);
+      const header = (agent.session && agent.session.header) || {};
+      const id = presets.presetForSession(agent.session) || header.agentPreset || (await presets.resolve()).id;
+      await presets.recompose(agent.ctx, id);
+    } catch (e) { process.stderr.write("antigem-dsh-control: preset for " + agent.id + ": " + message(e) + "\n"); }
+  });
+  ctx.on("agent/disposed", ({ agent }) => { if (agent) appChats.delete(agent.id); });
+  // The web bundle also hands approval and question requests to its browser pages before dsh's SDK server sees them
+  // (they wait there, even with no page open). For the app's chats (and their subagents) the request is sent once
+  // more without its chat's scope, which that hand-over lets through, so the SDK server takes it to the bridge.
+  const resent = new WeakSet();
+  for (const ev of ["approval/request", "user-questions/request"]) {
+    ctx.on(ev, (request, next) => {
+      if (!appChats.size || !request || !request.agent || resent.has(request) || !appChats.has(rootOf(request.agent))) return next();
+      resent.add(request);
+      return ctx.waterfall(ev, request, () => next());
+    }, true);
+  }
+
+  // --- approvals: what a chat may do before it asks (the bridge's approvals.json) ----------------------
+  // dsh has no sandbox on Android, so its own policy almost never asks; this gate answers "ask" for the tools the
+  // chat's mode does not let run, and dsh's approval request takes the question to the app. The file is read again
+  // whenever it changed: a switch applies to the next tool call. A subagent's chat follows its root chat.
+  const approvalsPath = process.env.ANTIGEM_DSH_APPROVALS || "";
+  let approvals = { stamp: "", data: {} };
+  const readApprovals = () => {
+    if (!approvalsPath) return { default: "full" };
+    try {
+      const st = fs.statSync(approvalsPath);
+      const stamp = st.ino + ":" + st.size + ":" + st.mtimeMs;
+      if (stamp !== approvals.stamp) approvals = { stamp, data: JSON.parse(fs.readFileSync(approvalsPath, "utf8")) || {} };
+    } catch { approvals = { stamp: "", data: {} }; }
+    return approvals.data;
+  };
+  // tools that only read, search, plan, track or talk never ask; file changes also run in "edits" mode
+  const NEVER_ASK = new Set(["read", "read_image", "glob", "grep", "ask_user_question", "exit_plan_mode", "present",
+    "todo_write", "job_list", "job_output", "subagent", "list_agents", "list_subagent_models", "wait_agent",
+    "send_message", "interrupt_agent", "get_goal", "create_goal", "update_goal", "skill", "session_event_read",
+    "session_event_search", "session_event_trace", "session_search", "session_trace", "cordis_inspect_list",
+    "cordis_inspect_query", "schedule_list", "schedule_view", "team_task_get", "team_task_list", "team_task_create",
+    "team_task_update", "terminal_list", "terminal_read", "working_directory"]);
+  const EDITS = new Set(["write", "edit", "apply_patch", "str_replace_editor"]);
+  ctx.on("tools/pre-execute", async (exec, next) => {
+    const decision = await next();
+    if (!decision || decision.kind !== "allow") return decision;
+    try {
+      const name = String(exec.name || "");
+      if (!exec.agent || NEVER_ASK.has(name)) return decision;
+      const cfg = readApprovals();
+      const root = rootOf(exec.agent);
+      const mode = (cfg.sessions && cfg.sessions[root]) || cfg.default || "ask";
+      if (mode === "full" || (mode === "edits" && EDITS.has(name))) return decision;
+      const allowed = cfg.allow && cfg.allow[root];
+      if (Array.isArray(allowed) && allowed.includes(name)) return decision;
+      // dsh pins a subagent's approval policy to "never": it cannot ask, and its request would read to the model as
+      // the user's "no". Say why, so it hands the step back to the main agent, which can ask.
+      if (root !== exec.agent.id) return { kind: "deny", reason: "A subagent cannot ask the user for approval (the chat's approval mode is " +
+        (mode === "edits" ? "auto-accept edits" : "ask first") + "), so \"" + name + "\" was not run. Report back what you need run; the main agent can ask the user." };
+      return { kind: "ask", reason: mode === "edits" ? "Auto-accept edits: other actions ask first" : "Ask first" };
+    } catch { return decision; }
+  });
 
   // --- plugins (dsh's own plugin manager) and the browser UI ----------------------------------------
   const pm = () => {

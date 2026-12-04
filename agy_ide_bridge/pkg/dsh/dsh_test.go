@@ -1093,3 +1093,84 @@ func TestAttentionFeed(t *testing.T) {
 		t.Fatalf("after exit: %+v", c)
 	}
 }
+
+func TestApprovals(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+	call := func(method, body string) Approvals {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		m.ServeHTTP(rec, httptest.NewRequest(method, "/api/dsh/approvals", strings.NewReader(body)))
+		var out struct {
+			Success   bool      `json:"success"`
+			Error     string    `json:"error"`
+			Approvals Approvals `json:"approvals"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || !out.Success {
+			t.Fatalf("%s %s: %s", method, body, rec.Body.String())
+		}
+		return out.Approvals
+	}
+	if a := call(http.MethodGet, ""); a.Default != ApprovalAsk || len(a.Sessions) != 0 {
+		t.Fatalf("default: %+v", a)
+	}
+	call(http.MethodPost, `{"default":"edits"}`)
+	call(http.MethodPost, `{"session_id":"session-a","mode":"full"}`)
+	call(http.MethodPost, `{"session_id":"session-b","allow_tool":"bash"}`)
+	a := call(http.MethodPost, `{"session_id":"session-b","allow_tool":"bash"}`)
+	if a.Default != ApprovalEdits || a.Sessions["session-a"] != ApprovalFull || len(a.Allow["session-b"]) != 1 {
+		t.Fatalf("after changes: %+v", a)
+	}
+	// the file the plugin reads
+	var onDisk Approvals
+	b, _ := os.ReadFile(m.l.approvalsFile())
+	if json.Unmarshal(b, &onDisk) != nil || onDisk.Sessions["session-a"] != ApprovalFull || onDisk.Allow["session-b"][0] != "bash" {
+		t.Fatalf("file: %s", b)
+	}
+	for _, bad := range []string{`{"default":"yolo"}`, `{"mode":"ask"}`, `{"session_id":"x","mode":"never"}`} {
+		rec := httptest.NewRecorder()
+		m.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/dsh/approvals", strings.NewReader(bad)))
+		if !strings.Contains(rec.Body.String(), `"success":false`) {
+			t.Fatalf("%s accepted: %s", bad, rec.Body.String())
+		}
+	}
+	call(http.MethodPost, `{"session_id":"session-b","reset_allow":true}`)
+	m.forgetApprovals([]string{"session-a"})
+	if a := m.loadApprovals(); len(a.Sessions) != 0 || len(a.Allow) != 0 || a.Default != ApprovalEdits {
+		t.Fatalf("after forget: %+v", a)
+	}
+	// the plugin has both hooks and reads this file
+	for _, want := range []string{`ctx.on("tools/pre-execute"`, `ctx.on("agent/created"`, "ANTIGEM_DSH_APPROVALS", "recompose("} {
+		if !strings.Contains(controlPluginJS, want) {
+			t.Fatalf("plugin lacks %s", want)
+		}
+	}
+}
+
+func TestPluginListCache(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+	rec := httptest.NewRecorder()
+	if m.servePluginListCache(rec) {
+		t.Fatal("served without a cache")
+	}
+	m.savePluginListCache(json.RawMessage(`{"bundles":[{"name":"x"}],"plugins":[]}`))
+	rec = httptest.NewRecorder()
+	if !m.servePluginListCache(rec) {
+		t.Fatal("cache not served")
+	}
+	var out map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["cached"] != true || out["result"] == nil || out["managed"] == nil {
+		t.Fatalf("answer: %v", out)
+	}
+	// another profile (browser access switched on): the old list is not shown
+	cfg := m.cfg.load()
+	cfg.Web = true
+	if err := m.cfg.save(cfg); err != nil {
+		t.Fatal(err)
+	}
+	if m.servePluginListCache(httptest.NewRecorder()) {
+		t.Fatal("served for another profile")
+	}
+}

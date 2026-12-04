@@ -36,8 +36,9 @@ file is what was built.
 | `GET /transcript?session=ID[&tail=N[&before_seq=S] \| &after_seq=S]` | {transcript:{session, header, events[], has_more, first_seq, last_seq, turns}}; `tail` = last N turns (pages chain with `before_seq=first_seq` until `has_more:false`) |
 | `GET /attachment?sha256=HEX` | a sent picture (webp), cache forever |
 | `POST /sessions/{id}/rename {title}` (empty = dsh's title), `/archive {archived}`, `/delete` (also its subagent chats) | |
-| `GET /plugins` | {result:{bundles[], plugins[]}, managed[], unsupported[]} — bundle: name, description, enabled, installed, availability (installation \| profile \| missing), official, optional, removable, version, rows[], readOnlyReason; plugin row: entryId, moduleName, enabled, fiberPhase, readOnlyReason |
+| `GET /plugins` | {result:{bundles[], plugins[]}, managed[], unsupported[], cached?} (`cached:true`: the saved list while dsh starts) — bundle: name, description, enabled, installed, availability (installation \| profile \| missing), official, optional, removable, version, rows[], readOnlyReason; plugin row: entryId, moduleName, enabled, fiberPhase, readOnlyReason |
 | `POST /plugins/inspect {spec}`, `/install {spec, request_id?, registry?, approved_builds?}`, `/cancel {request_id}`, `/bundle {name, enabled}`, `/plugin {id, enabled}`, `/update {name, version, spec?}`, `/remove {name}`, `GET /plugins/versions?name=` | dsh's plugin manager results; `application: restart-required` → applies on restart; answer has restart_pending, request_id |
+| `GET/POST /approvals {default?, session_id?, mode?, allow_tool?, reset_allow?}` | approval modes: {approvals:{default, sessions{id→ask\|edits\|full}, allow{id→[tools]}}} (approvals.go; the plugin reads the file on each gated call) |
 | `GET /web[?session=ID]` | browser access: {success, url (login link + `#antigem-session=ID`), origin, port}; {web_enabled:false} when off; {restart_required:true} when it was just turned on while a reply runs |
 
 ## Notifications, banner and the floating pet (attention feed)

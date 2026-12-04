@@ -498,6 +498,8 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     var loading by remember { mutableStateOf(false) }
     // the list call starts (or restarts) dsh when needed: ~15 s
     var slow by remember { mutableStateOf(false) }
+    // the bridge answered with the list it read last (dsh is starting): the live list replaces it once dsh runs
+    var cachedShown by remember { mutableStateOf(false) }
     val loadGen = remember { AtomicInteger() }
     val ops = remember { mutableStateMapOf<String, String>() } // bundle name / "p:" + entry id → running action
     var expanded by remember { mutableStateOf(emptySet<String>()) }
@@ -530,12 +532,13 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
             if (loadGen.get() == gen) slow = true
         }
         val r = withContext(Dispatchers.Default) {
-            client.plugins().mapCatching { ans -> ans.restartPending to dpParseList(ans, lang) }
+            client.plugins().mapCatching { ans -> Triple(ans.restartPending, dpParseList(ans, lang), ans.cached) }
         }
         timer.cancel()
         if (loadGen.get() != gen) return
-        r.onSuccess { (restart, list) ->
+        r.onSuccess { (restart, list, cached) ->
             data = list
+            cachedShown = cached
             // the bridge's answer is what dsh runs right now (an idle dsh was just restarted with the changes)
             pending = restart
             error = null
@@ -707,6 +710,15 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
     }
 
     LaunchedEffect(Unit) { reload() }
+    // the saved list is on screen while dsh starts: read the live one once it runs
+    val dshRunning = backend.status.collectAsState().value?.running == true
+    LaunchedEffect(dshRunning, cachedShown) { if (dshRunning && cachedShown) reload() }
+    LaunchedEffect(cachedShown) {
+        while (cachedShown) {
+            delay(4_000)
+            backend.refreshStatus()
+        }
+    }
 
     // live install / update progress (never replayed: collected for as long as the page is open)
     LaunchedEffect(Unit) {
@@ -733,7 +745,7 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
                 }
             }
         }
-        if (loading) item(key = "loading") { DpLoading(hasData = d != null, slow = slow) }
+        if (loading || cachedShown) item(key = "loading") { DpLoading(hasData = d != null, slow = slow || cachedShown) }
         error?.let { e ->
             item(key = "error") {
                 Column {

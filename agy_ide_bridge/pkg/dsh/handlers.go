@@ -47,6 +47,7 @@ var upgrader = websocket.Upgrader{
 //	GET  /api/dsh/attachment?sha256=HEX      a picture sent in a chat
 //	POST /api/dsh/sessions/{id}/rename {"title"} | /archive {"archived"?} | /delete
 //	/api/dsh/plugins[/…], GET /api/dsh/web[?session=ID]   plugins and browser access (plugins.go)
+//	GET|POST /api/dsh/approvals          what each chat may do before it asks (approvals.go)
 func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/dsh")
 	switch {
@@ -101,6 +102,8 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		m.handlePlugins(w, r, strings.TrimPrefix(strings.TrimPrefix(path, "/plugins"), "/"))
 	case path == "/web" && r.Method == http.MethodGet:
 		m.handleWeb(w, r)
+	case path == "/approvals":
+		m.handleApprovals(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]interface{}{"success": false, "error": "unknown dsh endpoint"})
 	}

@@ -625,6 +625,7 @@ func (m *Manager) DeleteSession(ctx context.Context, id string) error {
 			p.loadedMu.Unlock()
 		}
 	}
+	m.forgetApprovals(ids)
 	return m.meta.update(func(c *chatMeta) {
 		for _, sid := range ids {
 			delete(c.Titles, sid)

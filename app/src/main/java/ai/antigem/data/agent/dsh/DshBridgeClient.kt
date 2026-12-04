@@ -342,8 +342,38 @@ data class DshWebLink(
     val error: String? = null
 )
 
-/** A plugin manager answer (`/plugins/…`): dsh's own result, plus whether a restart is pending. */
-data class DshPluginsAnswer(val result: JsonElement, val restartPending: Boolean, val requestId: String?, val raw: JsonObject)
+/**
+ * A plugin manager answer (`/plugins/…`): dsh's own result, plus whether a restart is pending. [cached]: the list as it
+ * was last read (dsh was not running; it is starting now and the live list follows).
+ */
+data class DshPluginsAnswer(val result: JsonElement, val restartPending: Boolean, val requestId: String?, val raw: JsonObject, val cached: Boolean = false)
+
+/**
+ * What dsh chats may do before they ask (the bridge's approvals.json): [default] for chats without their own mode,
+ * [sessions] each chat's mode, [allow] the tools a chat's user allowed for the rest of that chat.
+ * Modes: [ASK], [EDITS], [FULL].
+ */
+@Serializable
+data class DshApprovals(
+    val default: String = ASK,
+    val sessions: Map<String, String> = emptyMap(),
+    val allow: Map<String, List<String>> = emptyMap()
+) {
+    fun modeOf(sessionId: String?): String = sessionId?.let { sessions[it] } ?: default
+
+    companion object {
+        /** Asks before commands, file changes, web access and MCP tools (reads and searches run). */
+        const val ASK = "ask"
+        /** File changes run without asking; everything else that is not a read asks. */
+        const val EDITS = "edits"
+        /** Nothing asks. */
+        const val FULL = "full"
+        val MODES = listOf(ASK, EDITS, FULL)
+    }
+}
+
+@Serializable
+private data class ApprovalsResponse(val success: Boolean = false, val error: String? = null, val approvals: DshApprovals? = null)
 
 /** One frame of the bridge's dsh event stream (see the bridge's pkg/dsh/handlers.go). */
 sealed class DshSocketEvent {
@@ -588,7 +618,7 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
 
     private fun pluginsAnswer(text: String, what: String): DshPluginsAnswer {
         val o = checked(text, what)
-        return DshPluginsAnswer(o["result"] ?: JsonNull, o.bool("restart_pending") == true, o.str("request_id"), o)
+        return DshPluginsAnswer(o["result"] ?: JsonNull, o.bool("restart_pending") == true, o.str("request_id"), o, o.bool("cached") == true)
     }
 
     /** `{result:{bundles[], plugins[]}, managed[], unsupported[]}` (starts dsh when needed). */
@@ -630,6 +660,29 @@ class DshBridgeClient(private val bridge: AgyBridgeService = AgyBridgeService.in
 
     suspend fun pluginVersions(name: String): Result<DshPluginsAnswer> = runCatching {
         pluginsAnswer(execute(get("/plugins/versions?name=" + enc(name))), L.agent.dshBridgeClient.couldNotListTheVersions)
+    }
+
+    // ---- approvals
+
+    suspend fun approvals(): Result<DshApprovals> = runCatching { approvalsOf(execute(get("/approvals"))) }
+
+    /**
+     * Changes what chats may do before they ask: [default] for new chats, [mode] of chat [sessionId], [allowTool]: a tool
+     * that chat may run from now on without asking.
+     */
+    suspend fun setApprovals(sessionId: String? = null, mode: String? = null, default: String? = null, allowTool: String? = null): Result<DshApprovals> = runCatching {
+        approvalsOf(execute(post("/approvals", buildJsonObject {
+            sessionId?.let { put("session_id", it) }
+            mode?.let { put("mode", it) }
+            default?.let { put("default", it) }
+            allowTool?.let { put("allow_tool", it) }
+        })))
+    }
+
+    private fun approvalsOf(text: String): DshApprovals {
+        val r = DshJson.decodeFromString<ApprovalsResponse>(text)
+        if (!r.success) error(r.error ?: "the server did not answer")
+        return r.approvals ?: DshApprovals()
     }
 
     // ---- browser access

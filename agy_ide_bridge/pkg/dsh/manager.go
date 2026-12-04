@@ -420,7 +420,7 @@ func (m *Manager) start() (*process, error) {
 	cmd.Dir = dir
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	_ = os.Remove(m.l.controlSocket())
-	cmd.Env = append(cmd.Env, "ANTIGEM_DSH_CONTROL="+m.l.controlSocket())
+	cmd.Env = append(cmd.Env, "ANTIGEM_DSH_CONTROL="+m.l.controlSocket(), "ANTIGEM_DSH_APPROVALS="+m.l.approvalsFile())
 	cmd.Env = append(cmd.Env, cfg.startEnv()...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

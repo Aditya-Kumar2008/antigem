@@ -81,9 +81,11 @@ fun DshSettingsGroup(backend: DshChatBackend, cardBg: Color, onOpen: (DshSetting
     val state by backend.state.collectAsState()
     val status by backend.status.collectAsState()
     val config by backend.settings.config.collectAsState()
+    val approvals by backend.approvals.collectAsState()
     LaunchedEffect(Unit) {
         backend.refreshStatus()
         backend.settings.load()
+        backend.refreshApprovals()
     }
     fun row(page: DshSettingsPage, icon: androidx.compose.ui.graphics.vector.ImageVector, value: String? = null, valueColor: Color? = null) =
         ai.antigem.ui.settings.SettingsRowItem(icon, DshAccent, page.title, value, valueColor) { onOpen(page) }
@@ -105,7 +107,8 @@ fun DshSettingsGroup(backend: DshChatBackend, cardBg: Color, onOpen: (DshSetting
                 row(DshSettingsPage.PLUGINS, Icons.Outlined.Extension),
                 row(DshSettingsPage.SKILLS, Icons.Outlined.Psychology),
                 row(DshSettingsPage.BROWSER, Icons.Outlined.Language, if (c?.web == true) L.dsh.settings.on else L.common.off),
-                row(DshSettingsPage.PERMISSIONS, Icons.Outlined.WarningAmber, L.dsh.settings.fullAccess)
+                row(DshSettingsPage.PERMISSIONS, Icons.Outlined.WarningAmber, ai.antigem.ui.dsh.dshApprovalLabel(approvals.default),
+                    if (approvals.default == ai.antigem.data.agent.dsh.DshApprovals.FULL) ai.antigem.theme.AppColors.warning else null)
             )
         )
     )
@@ -132,7 +135,7 @@ fun DshSettingsScreen(
         }
         DshSettingsPage.SERVER -> DshServerPage(backend)
         DshSettingsPage.BROWSER -> DshBrowserPage(backend)
-        DshSettingsPage.PERMISSIONS -> DshPermissionsPage()
+        DshSettingsPage.PERMISSIONS -> DshPermissionsPage(backend)
     }
 }
 
@@ -410,20 +413,25 @@ private fun DshBrowserPage(backend: DshChatBackend) {
     if (showLink) DshBrowserDialog(backend, null) { showLink = false }
 }
 
-/** What dsh may do: full access on Android (no sandbox there). */
+/** What dsh chats may do before they ask: the mode new chats start with (each chat changes its own from its chip). */
 @Composable
-private fun DshPermissionsPage() {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ClaudeCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.WarningAmber, null, tint = ai.antigem.theme.AppColors.warning)
-                Spacer(Modifier.width(8.dp))
-                Text(L.dsh.settings.fullAccess, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Muted(L.dsh.settings.deepseekHarnessRunsCommandsAndChanges)
-            Spacer(Modifier.height(6.dp))
-            Muted(L.dsh.settings.itAsksOnlyForTheFew)
+private fun DshPermissionsPage(backend: DshChatBackend) {
+    val approvals by backend.approvals.collectAsState()
+    LaunchedEffect(Unit) { backend.refreshApprovals() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        ai.antigem.data.agent.dsh.DshApprovals.MODES.forEach { m ->
+            ai.antigem.ui.claude.PickerOption(
+                title = ai.antigem.ui.dsh.dshApprovalLabel(m),
+                description = ai.antigem.ui.dsh.dshApprovalDescription(m),
+                color = ai.antigem.ui.dsh.dshApprovalColor(m),
+                selected = m == approvals.default,
+                icon = ai.antigem.ui.dsh.dshApprovalIcon(m),
+                onClick = { backend.setDefaultApprovalMode(m) }
+            )
         }
+        Spacer(Modifier.height(4.dp))
+        Muted(L.dsh.settings.permissionsExplain)
+        Muted(L.dsh.settings.permissionsAlways)
     }
 }

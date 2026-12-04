@@ -78,12 +78,16 @@ class DshTranscript(var sessionId: String = "") {
     private var liveStartedAt = 0L
     /** The provider failed and dsh retries (`llm/retry`): shown as a status line until the step goes on. */
     private var retryLine: String? = null
+    /** The app asked dsh to compact the chat and waits for its answer (the "summarizing" card shows meanwhile). */
+    var compactPending = false
+    /** dsh itself is starting (the bridge starts it on first use): a status line under the prompt that waits for it. */
+    var startLine: String? = null
 
     /** dsh says the session is working (`session.status`). */
     var running = false
 
-    /** A turn runs, or a prompt sent from the app waits for its turn. */
-    val isTurnActive: Boolean get() = localPrompts.isNotEmpty() || turnOpen || running
+    /** A turn runs, a prompt sent from the app waits for its turn, or a compaction asked from the app runs (Stop shows). */
+    val isTurnActive: Boolean get() = localPrompts.isNotEmpty() || turnOpen || running || compactPending
 
     val isEmpty get() = events.isEmpty() && localPrompts.isEmpty()
 
@@ -285,6 +289,37 @@ class DshTranscript(var sessionId: String = "") {
         events.descendingMap().values.firstOrNull { it.str("type") == "todo/write" }?.o("data").a("todos")
             ?.mapNotNull { it.obj()?.let { t -> t.str("content").orEmpty() to (t.str("status") ?: "pending") } }
 
+    /**
+     * What filled the context in the last model request (the context dialog): input not cached, read from and written
+     * to the prompt cache, and the reply; [compacted]: the chat was compacted since (its size is known after the next
+     * request).
+     */
+    data class ContextInfo(val tokens: Long = 0, val window: Long = 0, val input: Long = 0, val cacheRead: Long = 0,
+                           val cacheWrite: Long = 0, val output: Long = 0, val compacted: Boolean = false)
+
+    fun contextInfo(): ContextInfo {
+        var window = 0L
+        var usage: JsonObject? = null
+        var compacted = false
+        for (ev in events.descendingMap().values) {
+            val d = ev.o("data")
+            when (ev.str("type")) {
+                // (the usage from before a compaction no longer says how full the context is)
+                "assistant/message" -> if (usage == null && !compacted) d.o("usage")?.let { usage = it }
+                "request/context" -> if (window == 0L) window = d.long("contextWindow") ?: 0L
+                "compaction/end" -> if (usage == null && d.o("error") == null && d.str("error") == null) compacted = true
+            }
+            if ((usage != null || compacted) && window > 0) break
+        }
+        val u = usage ?: return ContextInfo(window = window, compacted = compacted)
+        val input = u.long("inputTokens") ?: 0
+        val read = u.long("cacheReadTokens") ?: 0
+        val write = u.long("cacheWriteTokens") ?: 0
+        val out = u.long("outputTokens") ?: 0
+        val total = (u.long("totalTokens") ?: 0L).takeIf { it > 0 } ?: (input + read + write + out)
+        return ContextInfo(total, window, input, read, write, out, compacted)
+    }
+
     /** Context use of the last model request: (tokens, window); either may be 0 when unknown. */
     fun contextUse(): Pair<Long, Long> {
         var tokens = 0L
@@ -333,7 +368,8 @@ class DshTranscript(var sessionId: String = "") {
 
     private sealed class Seg {
         class User(val key: Long, val ev: JsonObject) : Seg()
-        class Summary(val key: Long, val ev: JsonObject, val text: String?) : Seg()
+        /** [live]: the compaction is still running (the "summarizing" card). */
+        class Summary(val key: Long, val ev: JsonObject, val text: String?, val live: Boolean = false) : Seg()
         class Reply(val g: Group) : Seg()
     }
 
@@ -389,7 +425,15 @@ class DshTranscript(var sessionId: String = "") {
         var g: Group? = null
         var boundary = "start"
         var summarySinceStart = false
-        fun group(t: Long): Group = g ?: Group("a_$boundary", t).also { g = it; segs.add(Seg.Reply(it)) }
+        var compacting: Pair<Long, JsonObject>? = null
+        // a reply starts when the model began its first step: dsh logs a step's message only once it is written, so
+        // the turn's / step's start time is used (the reply's duration counts the first step's thinking too)
+        var stepStartAt = 0L
+        fun group(t: Long): Group = g ?: Group("a_$boundary", stepStartAt.takeIf { it in 1..t } ?: t).also {
+            g = it
+            segs.add(Seg.Reply(it))
+            stepStartAt = 0L
+        }
         for ((key, ev) in events) {
             val d = ev.o("data")
             val t = ev.long("time") ?: 0L
@@ -403,14 +447,18 @@ class DshTranscript(var sessionId: String = "") {
                     in NOTICE_KINDS -> group(t).events.add(ev)
                 }
                 "assistant/message", "tool/call", "goal/change", "command/done" -> group(t).events.add(ev)
-                "compaction/start" -> summarySinceStart = false
+                "turn/start" -> stepStartAt = t
+                "step/start" -> if (g == null && stepStartAt == 0L) stepStartAt = t
+                "compaction/start" -> { summarySinceStart = false; compacting = key to ev }
                 "compaction/summary" -> {
                     g = null
                     summarySinceStart = true
+                    compacting = null
                     segs.add(Seg.Summary(key, ev, textOf(d.a("summary")).trim().ifBlank { null }))
                     boundary = key.toString()
                 }
                 "compaction/end" -> {
+                    compacting = null
                     if (d.str("error") != null || d.o("error") != null) group(t).events.add(ev)
                     else if (!summarySinceStart) {
                         g = null
@@ -427,10 +475,15 @@ class DshTranscript(var sessionId: String = "") {
                         if (kind == "aborted" || kind == "interrupted") it.aborted = true
                     }
                     g = null
+                    stepStartAt = 0L
                     boundary = key.toString()
                 }
             }
         }
+        // a compaction that is still running: the "summarizing" card at the end
+        val runningCompaction = compacting?.takeIf { isTurnActive || compactPending }
+            ?: if (compactPending) (Long.MAX_VALUE / 2) to buildJsonObject { put("type", "compaction/start") } else null
+        runningCompaction?.let { (key, ev) -> segs.add(Seg.Summary(key, ev, null, live = true)) }
         // the step the model is writing right now, a retry, or a question: at the end of the running reply
         val hasLive = liveStep && (liveText.isNotEmpty() || liveReasoning.isNotEmpty() || liveTools.isNotEmpty())
         if ((hasLive || retryLine != null || question != null) && g == null) {
@@ -451,11 +504,11 @@ class DshTranscript(var sessionId: String = "") {
                     out.add(reuse(lastMade, nextMade, id, fp, conversationId) { userMessage(conversationId, seg.ev, seg.key) })
                 }
                 is Seg.Summary -> {
-                    val id = "s_${seg.key}"
+                    val id = if (seg.live) "s_live_${seg.key}" else "s_${seg.key}"
                     val fp = mix(ref(seg.ev), seg.key)
                     out.add(reuse(lastMade, nextMade, id, fp, conversationId) {
-                        ChatMessage(id = id, conversationId = conversationId, role = MessageRole.SUMMARY, content = COMPACTED,
-                            contextSummary = seg.text ?: COMPACTED, createdAt = seg.ev.long("time") ?: 0L)
+                        ChatMessage(id = id, conversationId = conversationId, role = MessageRole.SUMMARY, content = seg.text ?: COMPACTED,
+                            contextSummary = seg.text ?: COMPACTED, createdAt = seg.ev.long("time") ?: 0L, isStreaming = seg.live)
                     })
                 }
                 is Seg.Reply -> {
@@ -490,6 +543,12 @@ class DshTranscript(var sessionId: String = "") {
             out.add(ChatMessage(id = "local_" + lp.clientId, conversationId = conversationId, role = MessageRole.USER,
                 content = text + attachmentsSuffix(lp.attachmentNames), attachments = lp.images + files, createdAt = lp.created,
                 checkpointKey = lp.clientId))
+        }
+        // dsh is starting for the prompt that waits (or just started and the model has not answered yet): say so under
+        // it, the first message after a start is slow
+        if (startLine != null && isTurnActive && (localPrompts.isNotEmpty() || segs.lastOrNull() is Seg.User)) {
+            out.add(ChatMessage(id = "dsh_starting", conversationId = conversationId, role = MessageRole.ASSISTANT,
+                content = "*$startLine*", createdAt = System.currentTimeMillis(), isStreaming = true))
         }
         for ((at, e) in errorCards) {
             out.add(ChatMessage(id = "err_$at", conversationId = conversationId, role = MessageRole.ASSISTANT,
@@ -583,7 +642,16 @@ class DshTranscript(var sessionId: String = "") {
         val childTaken = HashMap<String, Int>()
         fun addTool(callId: String, name: String, rawArgs: String, at: Long?) {
             if (!seen.add(callId)) return
-            if (name == "ask_user_question") return
+            if (name == "ask_user_question") {
+                // asked: the docked question card; answered: the questions and the answers stay in the reply, as with
+                // the other agents
+                val res = results[callId] ?: return
+                answeredQuestion(callId, rawArgs, res)?.let { call ->
+                    tools.add(call)
+                    content.add("<!-- tool_call:${call.id} -->")
+                }
+                return
+            }
             val child = if (name == "subagent") {
                 val argName = args(callId, rawArgs).str("name")
                 argName?.let { n ->
@@ -662,12 +730,16 @@ class DshTranscript(var sessionId: String = "") {
                         else -> "*" + L.agent.dshTranscript.goalObjective(objective) + "*"
                     })
                 }
-                "command/done" -> if (d.str("kind") == "error") {
+                // (a compaction the user stopped: its end says so once, quietly)
+                "command/done" -> if (d.str("kind") == "error" && !isStopNotice(d.str("text"))) {
                     content.add(errorMarker(L.agent.dshTranscript.commandFailed, d.str("text").orEmpty().ifBlank { L.agent.dshTranscript.deepseekHarnessCouldNotRunThe }))
                 }
                 "compaction/end" -> {
                     val err = d.str("error") ?: d.o("error").str("message")
-                    if (err != null) content.add(errorMarker(L.agent.dshTranscript.couldNotCompactTheChat, err))
+                    if (err != null) {
+                        if (isStopNotice(err)) content.add("*${L.agent.dshTranscript.compactionStopped}*")
+                        else content.add(errorMarker(L.agent.dshTranscript.couldNotCompactTheChat, err))
+                    }
                 }
                 "turn/end" -> {
                     val reason = d.o("reason")
@@ -778,8 +850,9 @@ class DshTranscript(var sessionId: String = "") {
         val duration = jobTime?.let { (s, e) -> (e - s).coerceAtLeast(0) } ?: res?.time?.let { e -> calledAt?.let { s -> (e - s).coerceAtLeast(0) } }
         val meta = res?.meta
         fun card(type: ToolType, command: String, shownName: String = name, out: String = output, filePath: String? = null,
-                 firstLine: Int? = null, created: Boolean = false, images: List<ChatAttachment> = emptyList(), linked: String? = null) =
-            ToolCall(id = id, name = shownName, toolType = type, command = command, status = status, output = out,
+                 firstLine: Int? = null, created: Boolean = false, images: List<ChatAttachment> = emptyList(), linked: String? = null,
+                 st: String = status) =
+            ToolCall(id = id, name = shownName, toolType = type, command = command, status = st, output = out,
                 exitCode = exit, durationMs = duration, interactionType = "dsh", filePath = filePath, firstLine = firstLine,
                 createdFile = created, images = images, linkedConversationId = linked)
         val n = name.lowercase()
@@ -852,7 +925,19 @@ class DshTranscript(var sessionId: String = "") {
                     },
                     interactionType = "dsh")
             }
-            n == "exit_plan_mode" -> card(ToolType.UNKNOWN, L.agent.dshTranscript.plan, "plan", out = arg("plan") ?: output)
+            n == "exit_plan_mode" -> {
+                // "Keep planning" comes back as an error result ("The user chose to keep planning; their feedback: …"):
+                // the user's answer, not a failure
+                val kept = res?.isError == true && res.text.contains("keep planning", ignoreCase = true)
+                if (!kept) card(ToolType.UNKNOWN, L.agent.dshTranscript.plan, "plan", out = arg("plan") ?: output)
+                else {
+                    val note = res!!.text.substringAfter("feedback:", "").trim()
+                    val plan = arg("plan").orEmpty()
+                    card(ToolType.UNKNOWN, L.agent.dshTranscript.planKeptPlanning, "plan", st = "SUCCESS",
+                        out = listOf(note.takeIf { it.isNotBlank() }?.let { L.agent.dshTranscript.yourNote(it) }, plan.ifBlank { null })
+                            .filterNotNull().joinToString("\n\n"))
+                }
+            }
             n == "present" -> {
                 val list = files ?: args.a("files").orEmpty().mapNotNull { it.obj() }
                 val single = list.singleOrNull()?.str("path")
@@ -895,12 +980,40 @@ class DshTranscript(var sessionId: String = "") {
         .filterNot { it.startsWith("--- ") || it.startsWith("+++ ") || it.startsWith("diff --git") || it.startsWith("index ") || it.startsWith("*** ") }
         .take(MAX_DIFF_LINES).joinToString("\n").trimEnd('\n')
 
+    /** dsh's text for work the user stopped ("Request was aborted", "Compaction cancelled."). */
+    private fun isStopNotice(text: String?): Boolean {
+        val t = text?.lowercase() ?: return false
+        return "aborted" in t || "cancelled" in t || "canceled" in t
+    }
+
     /** web_fetch's text without its "Fetched … External web content follows" lead. */
     private fun stripWebHeader(text: String): String {
         val i = text.indexOf("External web content")
         if (i < 0 || i > 400) return text
         val end = text.indexOf('\n', i)
         return if (end < 0) text else text.substring(end + 1).trimStart('\n')
+    }
+
+    /**
+     * The card of an answered `ask_user_question`: its questions, and the answers (dsh's result `{answers:[{id,
+     * selected[], custom?}]}`) as `"Q"="A"` pairs, which the card pairs with its questions. Dismissed: no answers.
+     */
+    private fun answeredQuestion(callId: String, rawArgs: String, res: ToolResult): ToolCall? {
+        val qs = args(callId, rawArgs).a("questions").orEmpty().mapNotNull { it.obj() }
+        val q = questionnaireOf(Question("", qs)) ?: return null
+        val given = runCatching { ai.antigem.data.agent.dsh.DshJson.parseToJsonElement(res.text).obj() }.getOrNull()
+        val byId = given.a("answers").orEmpty().mapNotNull { it.obj() }.associateBy { it.str("id").orEmpty() }
+        fun quote(t: String) = "\"" + t.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        val output = q.questions.joinToString(", ") { cq ->
+            val a = byId[cq.id]
+            val picked = a.a("selected").orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(", ")
+            val answer = listOf(picked, a.str("custom")?.trim().orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+            quote(cq.prompt) + "=" + quote(answer.ifBlank { L.components.choiceQuestionnaireCard.skipped })
+        }
+        val answered = !res.isError && byId.isNotEmpty()
+        return ToolCall(id = safeId(callId), name = "question", toolType = ToolType.ASK_CHOICE, command = q.questions.first().prompt,
+            status = if (answered) "SUCCESS" else "TERMINATED", output = if (answered) output else "",
+            interactionType = "dsh", questionnaire = q.copy(title = L.agent.dshTranscript.question))
     }
 
     private fun questionnaireOf(q: Question): ChoiceQuestionnaire? {

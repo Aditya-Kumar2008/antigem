@@ -2848,18 +2848,22 @@ fun ChatScreen(
                                             ) {
                                                 if (feedItem.message.isStreaming) {
                                                     LiveSummarizingCard(
-                                                        modelName = summarizingModelName,
+                                                        // (an agent compacting its own chat: its name)
+                                                        modelName = summarizingModelName.ifBlank { if (ai.antigem.ui.dsh.isDshChatOnScreen()) L.common.deepseekHarness else "AI" },
                                                         pendingQueuedMessage = pendingQueuedUserMessage
                                                     )
                                                 } else {
                                                     // an Antigravity checkpoint is the hub's own summary: read only, with its caption
                                                     val agyCheckpoint = isAgyChat && feedItem.message.id.startsWith("checkpoint_")
+                                                    // only the app's own summary of an Antigravity chat can be edited or removed here: every
+                                                    // other agent keeps its summary itself (an edit here would change nothing it sees)
+                                                    val appOwned = isAgyChat && !agyCheckpoint
                                                     ActiveContextSummaryCard(
                                                         summaryText = feedItem.message.content,
-                                                        onEditSummary = if (agyCheckpoint) null else ({ viewModel.updateSummaryMessage(feedItem.message.id, it) }),
-                                                        onDeleteSummary = if (agyCheckpoint) null else ({ viewModel.deleteSummaryMessage(feedItem.message.id) }),
+                                                        onEditSummary = if (!appOwned) null else ({ viewModel.updateSummaryMessage(feedItem.message.id, it) }),
+                                                        onDeleteSummary = if (!appOwned) null else ({ viewModel.deleteSummaryMessage(feedItem.message.id) }),
                                                         caption = if (agyCheckpoint) feedItem.message.rawContent else null,
-                                                        markdown = agyCheckpoint
+                                                        markdown = !appOwned
                                                     )
                                                 }
                                             }

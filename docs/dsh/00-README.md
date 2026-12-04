@@ -20,9 +20,9 @@ Read in this order:
 
 1. **Pinned dsh version.** The bridge installs one version we tested. A new dsh version is adopted only after it was
    tested on the phone (the Android fixes touch dsh internals).
-2. **Permissions on Android: full access only** at first, like the old branch. Android has no sandbox backend for dsh
-   (no bubblewrap, the phone kernel has no Landlock), so dsh almost never asks for approval. An app-side "Ask before
-   running" mode is a later, optional phase (04-chat.md § Approvals).
+2. **Permissions on Android:** Android has no sandbox backend for dsh (no bubblewrap, no Landlock), so dsh itself
+   almost never asks. Changed 2026-12-04: the app's own approval modes (Ask first / Auto-accept edits / Full access)
+   gate tool calls in the companion plugin (04-chat.md § Approvals).
 3. **Providers:** a built-in list (DeepSeek, OpenRouter, OpenAI, Anthropic, Google, …) plus **custom OpenAI-compatible
    providers** (base URL + key + models), so keys like Sail work.
 4. **First release: normal arm64 and the Ubuntu chroot build.** x86_64 later (needs its own test).
@@ -171,6 +171,36 @@ Read in this order:
        is shared with plan reviews, so (2) covers its UI.
   - Test leftovers on the phone: `~/dsh-p2test/picture.png`, `hello.txt`, skill `~/.dsh/skills/say-hello`, MCP server
     `network_mcp` in dsh's settings, new dsh test chats. Nothing committed.
+- 2026-12-04 (evening): **fixes after the user's phone test, all phone-tested on `ai.antidev`** (bridge pushed by hand
+  and in the debug APK):
+  - `/compact`, `/plan`, `/goal`, skills, subagents (and bash/file tools) were missing in app chats while **browser
+    access is on**: dsh's web bundle moves them into agent presets, which only its web UI mounts. The companion plugin
+    now mounts the chat's preset (or dsh's default) on `agent/created` for chats the SDK opens. With the web bundle on,
+    approval and question requests were also held for browser pages; the plugin re-sends them without the chat's scope
+    for app chats, so they reach the app.
+  - **Approval modes** (replaces "full access only"): Ask first (default) / Auto-accept edits / Full access, per chat,
+    the last pick is the default for new chats; Settings → DeepSeek Harness → Permissions sets the default. Bridge
+    `approvals.go` (`antigem/approvals.json`, `GET/POST /api/dsh/approvals`), the plugin's `tools/pre-execute` gate
+    answers "ask" and dsh's own approval request reaches the app. "Always allow <tool> in this chat" (allow list per
+    chat). Reads/searches/todos/questions never ask. dsh pins subagents to policy "never": a subagent's gated call is
+    denied with a clear reason and the main agent asks instead.
+  - Chat UI: Code/Plan picker chip (was a toggle), Approvals chip, the context chip opens the same Context window dialog
+    as the other agents (breakdown + Compact now with confirmation), live "Summarizing context…" card and Stop while
+    compacting (Stop cancels dsh's compaction; shown as one "Compaction stopped." line), "Starting DeepSeek Harness…"
+    line under the prompt while dsh starts (stays until the model answers, at most 10 s after the start), answered
+    `ask_user_question` keeps its Q/A card, "Keep planning" no longer counts as a failed step, a reply's duration counts
+    from the turn start (the first step's thinking was missing), Browser dialog shows its progress in the button.
+  - Plugins page: the bridge keeps the last plugin list (`antigem/plugins-list.json`, per dsh version + profile) and
+    answers it at once with `cached: true` while dsh starts in the background; the page reads the live list when dsh runs.
+  - Shared (all agents): summary cards of agents that keep their own summary (Claude, Codex, OpenCode, dsh, On-device)
+    are read-only (Edit/Delete only changed the app's Antigravity list, so they did nothing there); a streaming summary
+    message shows the summarizing card; adding a skill from GitHub failed to parse `"replaced": null` (app + bridge
+    fixed); agent order everywhere: … Codex, DeepSeek Harness, On-device (enum order).
+  - Not tested by me: picture "From Files" flicker, Jarvis on dsh (Jarvis off), "Show earlier messages" (no 40+ turn
+    chat), backup restore, real phone browser.
+- 2026-12-04: x86_64 build and Ubuntu chroot runtime: DeepSeek Harness is greyed out in the agents picker (Settings →
+  Agents and the first-run screen, `AgentSelector`); tapping it explains it comes in a future version (added only if
+  users ask on GitHub). One already on can still be turned off. The bridge's own x86_64 install refusal stays.
 - Later: install speed (6 min is too long). Ideas to measure on the phone: a pinned lockfile + `npm ci` (skips
   resolving ~670 packages), pnpm with `node-linker=hoisted`, or the bridge downloading the pinned tarballs in
   parallel and unpacking them itself.

@@ -170,6 +170,12 @@ func (a *AgentSkills) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			replyErr(w, err)
 			return
 		}
+		if installed == nil {
+			installed = []string{}
+		}
+		if replaced == nil {
+			replaced = []string{} // a list for the app, also when nothing was replaced
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "installed": installed, "replaced": replaced})
 	case "/update":
 		if err := a.update(body.Agent, body.ID); err != nil {

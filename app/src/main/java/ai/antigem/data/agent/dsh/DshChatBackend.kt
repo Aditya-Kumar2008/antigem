@@ -6,6 +6,7 @@ import ai.antigem.data.agent.AgentChatBackend
 import ai.antigem.data.agent.ChatSessionStore
 import ai.antigem.data.agent.claude.isBridgeUnreachable
 import ai.antigem.data.agent.opencode.a
+import ai.antigem.data.agent.opencode.bool
 import ai.antigem.data.agent.opencode.long
 import ai.antigem.data.agent.opencode.o
 import ai.antigem.data.agent.opencode.obj
@@ -149,9 +150,32 @@ class DshChatBackend(
     private val _todos = MutableStateFlow<List<Pair<String, String>>>(emptyList())
     /** The chat's newest todo list: (text, pending | in_progress | completed). */
     val todos: StateFlow<List<Pair<String, String>>> = _todos.asStateFlow()
-    private val _contextUse = MutableStateFlow(0L to 0L)
-    /** Context use of the chat's last model request: (tokens, window); 0 when unknown. */
-    val contextUse: StateFlow<Pair<Long, Long>> = _contextUse.asStateFlow()
+    private val _contextInfo = MutableStateFlow(DshTranscript.ContextInfo())
+    /** What filled the context in the chat's last model request (tokens 0 when unknown). */
+    val contextInfo: StateFlow<DshTranscript.ContextInfo> = _contextInfo.asStateFlow()
+
+    private val _approvals = MutableStateFlow(DshApprovals())
+    /** What every chat may do before it asks (the bridge's approvals.json). */
+    val approvals: StateFlow<DshApprovals> = _approvals.asStateFlow()
+    private val _approvalMode = MutableStateFlow(DshApprovals.ASK)
+    /** The approval mode of the chat on screen ([DshApprovals.ASK], [DshApprovals.EDITS], [DshApprovals.FULL]). */
+    val approvalMode: StateFlow<String> = _approvalMode.asStateFlow()
+
+    /** The bridge is starting dsh (10–30 s): the prompt waiting for it says so. */
+    @Volatile private var serverStarting = false
+    /** dsh just started: the line stays until the model answers, at most until then (its first request is slow too). */
+    @Volatile private var startLineUntil = 0L
+
+    /** dsh is up (or did not start): the starting line stays for a few more seconds unless the model answers first. */
+    private fun serverStarted() {
+        if (!serverStarting) return
+        serverStarting = false
+        startLineUntil = System.currentTimeMillis() + START_LINE_LINGER_MS
+        backendScope.launch(worker) {
+            delay(START_LINE_LINGER_MS + 50)
+            emitNow()
+        }
+    }
 
     private val _slashCommands = MutableStateFlow(BUILTIN_COMMANDS)
     /** dsh's commands and the app's, for the "/" menu of a dsh chat. */
@@ -226,6 +250,7 @@ class DshChatBackend(
             if (_status.value?.installed == true) {
                 settings.load()
                 refreshSkills()
+                refreshApprovals()
             }
             while (isActive) {
                 refreshSessions()
@@ -282,6 +307,7 @@ class DshChatBackend(
         backendScope.launch {
             refreshStatus(showProgress = true)
             settings.load()
+            refreshApprovals()
             refreshSessions()
             if (_status.value?.running == true) refreshModelsNow(start = false)
         }
@@ -610,7 +636,8 @@ class DshChatBackend(
         )
         _planMode.value = false
         _todos.value = emptyList()
-        _contextUse.value = 0L to 0L
+        _contextInfo.value = DshTranscript.ContextInfo()
+        _approvalMode.value = _approvals.value.default
         wantedId = id
         _conversationError.value = null
         _isLoadingConversation.value = false
@@ -637,7 +664,8 @@ class DshChatBackend(
         if (conv.modelId.isNotBlank()) { _selectedModelId.value = conv.modelId; syncEfforts() }
         _planMode.value = false
         _todos.value = emptyList()
-        _contextUse.value = 0L to 0L
+        _contextInfo.value = DshTranscript.ContextInfo()
+        _approvalMode.value = _approvals.value.modeOf(id)
         wantedId = id
         _conversationError.value = null
         _isLoadingConversation.value = true
@@ -740,6 +768,7 @@ class DshChatBackend(
         store.attachments.value = emptyList()
         val text = content.trim()
         val command = commandOf(text)
+        if (command != null && _status.value?.running != true) _toasts.tryEmit(L.agent.dshChatBackend.startingFirst)
         val title = if (command == null && (conv.title == "New Chat" || conv.title.isBlank())) {
             val first = ai.antigem.data.remote.PromptExpansion.collapse(text.ifBlank { L.agent.dshChatBackend.attachment }).lines().firstOrNull { it.isNotBlank() } ?: L.agent.dshChatBackend.chat
             first.take(40) + if (first.length > 40) "..." else ""
@@ -773,12 +802,16 @@ class DshChatBackend(
         val clientId = "agm_" + UUID.randomUUID()
         // every picture that goes to the model shows at once (a file by path too, when it carries its shrunk copy)
         val images = atts.filter { it.isImage && (!it.base64.isNullOrBlank() || !it.localUri.isNullOrBlank()) }
+        // dsh is not running: the bridge starts it for this message (10–30 s), which the chat says
+        val coldStart = _status.value?.running != true
+        if (coldStart) { serverStarting = true; startLineUntil = 0L }
         if (command == null) {
             transcript.addLocalPrompt(clientId, text, atts.filter { !it.reference && it !in images }.map { it.name }, images)
             _isStreaming.value = true
             emitNow()
         }
         if (!ensureCreated(conv)) {
+            if (coldStart) { serverStarting = false; startLineUntil = 0L }
             if (command == null) fail(clientId, L.agent.dshChatBackend.couldNotStartTheDeepseekHarness, null)
             return
         }
@@ -807,10 +840,25 @@ class DshChatBackend(
         }
         // project checkpoint (when on): the files right before dsh gets the message
         val checkpoint = if (command == null) ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurn(AgentKind.DSH, id, conv.workspaceUri, clientId, text) else null
-        val r = client.rpc("session/query", buildJsonObject {
-            put("sessionId", id)
-            put("contentBlocks", JsonArray(blocks))
-        })
+        val compacting = isCompact(command) && attachedId == id
+        if (compacting) {
+            transcript.compactPending = true
+            emitNow()
+        }
+        val r = try {
+            client.rpc("session/query", buildJsonObject {
+                put("sessionId", id)
+                put("contentBlocks", JsonArray(blocks))
+            })
+        } finally {
+            if (compacting) transcript.compactPending = false
+            if (coldStart) serverStarted()
+        }
+        // messages written while it compacted (or was stopped) go out now
+        if (compacting && !transcript.isTurnActive) {
+            emitNow()
+            drainQueue(id)
+        }
         r.onFailure { e ->
             if (command == null) fail(clientId, L.agent.dshChatBackend.deepseekHarnessDidNotTakeThe, e)
             else _toasts.tryEmit(L.agent.dshChatBackend.commandFailedMessage(command, e.message))
@@ -821,7 +869,8 @@ class DshChatBackend(
             "command" -> {
                 val result = res.o("execution").o("result")
                 val msg = result.str("text")?.trim().orEmpty()
-                if (result.str("kind") == "error") _toasts.tryEmit(msg.ifBlank { "$command failed" }.take(300))
+                // (stopped by the user: the chat says so, no toast)
+                if (result.str("kind") == "error") { if (!(compacting && msg.contains("cancelled", true))) _toasts.tryEmit(msg.ifBlank { "$command failed" }.take(300)) }
                 else if (msg.isNotBlank()) _toasts.tryEmit(msg.take(300))
                 if (command == null) transcript.removeLocalPrompt(clientId)
             }
@@ -853,6 +902,9 @@ class DshChatBackend(
             }
         }
         synchronized(known) { known.add(conv.id) }
+        // the chat keeps the approval mode it was started with (a later default does not change it)
+        val mode = _approvalMode.value
+        client.setApprovals(sessionId = conv.id, mode = mode).onSuccess { _approvals.value = it }
         scheduleRefresh()
         return true
     }
@@ -981,6 +1033,7 @@ class DshChatBackend(
     fun setPlanMode(on: Boolean) {
         val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.DSH } ?: return
         _planMode.value = on
+        if (_status.value?.running != true) _toasts.tryEmit(L.agent.dshChatBackend.startingFirst)
         backendScope.launch(worker) { send(conv, if (on) "/plan" else "/plan off", emptyList(), if (on) "/plan" else "/plan off") }
     }
 
@@ -989,7 +1042,49 @@ class DshChatBackend(
         val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.DSH } ?: return
         backendScope.launch(worker) {
             if (conv.id !in knownSnapshot()) { _toasts.tryEmit(L.agent.dshChatBackend.nothingToCompactYet); return@launch }
+            if (_status.value?.running != true) _toasts.tryEmit(L.agent.dshChatBackend.startingFirst)
             send(conv, "/compact", emptyList(), "/compact")
+        }
+    }
+
+    /** Whether [command] ("/compact …") is dsh's compaction (the chat shows the summarizing card while it runs). */
+    private fun isCompact(command: String?) = command?.substringBefore(' ')?.substringBefore('\n')?.lowercase() == "/compact"
+
+    /** Reads what the chats may do before they ask (approvals.json on the bridge). */
+    fun refreshApprovals() {
+        backendScope.launch {
+            client.approvals().onSuccess { a ->
+                _approvals.value = a
+                val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.DSH }
+                _approvalMode.value = if (conv == null || conv.id !in knownSnapshot()) a.default else a.modeOf(conv.id)
+            }
+        }
+    }
+
+    /**
+     * The approval mode of the chat on screen (applies to its next tool call, also while it replies); it is also the
+     * mode new chats start with.
+     */
+    fun setApprovalMode(mode: String) {
+        if (mode !in DshApprovals.MODES) return
+        _approvalMode.value = mode
+        val conv = store.currentConversation.value?.takeIf { it.agent == AgentKind.DSH }
+        backendScope.launch {
+            val known = conv != null && conv.id in knownSnapshot()
+            client.setApprovals(sessionId = if (known) conv!!.id else null, mode = if (known) mode else null,
+                default = if (rememberChoices) mode else null)
+                .onSuccess { _approvals.value = it }
+                .onFailure { _toasts.tryEmit(L.agent.dshChatBackend.couldNotChangeApprovals(it.message)) }
+        }
+    }
+
+    /** The mode new chats start with (Settings → DeepSeek Harness → Permissions). */
+    fun setDefaultApprovalMode(mode: String) {
+        if (mode !in DshApprovals.MODES) return
+        backendScope.launch {
+            client.setApprovals(default = mode)
+                .onSuccess { _approvals.value = it }
+                .onFailure { _toasts.tryEmit(L.agent.dshChatBackend.couldNotChangeApprovals(it.message)) }
         }
     }
 
@@ -1052,6 +1147,34 @@ class DshChatBackend(
                 answer(p, planAnswer(review, label, null))
             } else answer(p, buildJsonObject { put("outcome", "allowed-once") })
         }
+    }
+
+    /** Allows the action and every later use of the same tool in that chat (its subagents included). */
+    fun allowAlways(key: String) {
+        backendScope.launch(worker) {
+            val p = pendingAll[key] ?: return@launch
+            val tool = p.toolName
+            val chat = p.sessionId?.let { rootChatOf(it) }
+            if (tool.isNotBlank() && chat != null) {
+                client.setApprovals(sessionId = chat, allowTool = tool)
+                    .onSuccess { _approvals.value = it }
+                    .onFailure { _toasts.tryEmit(L.agent.dshChatBackend.couldNotChangeApprovals(it.message)) }
+            }
+            answer(p, buildJsonObject { put("outcome", "allowed-once") })
+        }
+    }
+
+    /** The chat a subagent's chat belongs to (its own id for a chat that is no subagent's). */
+    private fun rootChatOf(id: String): String {
+        var cur = id
+        repeat(16) {
+            val parent = lastServerList.firstOrNull { it.id == cur }?.parentConversationId
+                ?: localConversations[cur]?.parentConversationId
+                ?: (if (cur != attachedId && cur in transcript.childIds()) attachedId else null)
+                ?: return cur
+            cur = parent
+        }
+        return cur
     }
 
     /** A plan review's answer: [label] picked, [note] sent along (dsh gives it to the model with "Keep planning"). */
@@ -1197,6 +1320,8 @@ class DshChatBackend(
                 }
                 val next = st.long("next_seq") ?: 0L
                 val bufStart = st.long("buffer_start") ?: 0L
+                val starting = f.str("event") == "starting" || (f.str("event") != "spawned" && f.str("event") != "exited" && st.bool("starting") == true)
+                if (starting) { serverStarting = true; startLineUntil = 0L } else serverStarted()
                 when (f.str("event")) {
                     "attached" -> {
                         val since = lastSeq + 1
@@ -1234,7 +1359,8 @@ class DshChatBackend(
                         return
                     }
                     pendingAll[key] = p
-                    if (p.sessionId == attachedId) emitNow()
+                    // (a subagent's request shows in its parent chat)
+                    emitNow()
                 } else {
                     handleNotification(method, params, key)
                 }
@@ -1312,7 +1438,7 @@ class DshChatBackend(
     private fun refreshFacts(type: String? = null) {
         if (type == null || type == "plan/mode") transcript.planMode()?.let { _planMode.value = it }
         if (type == null || type == "todo/write") _todos.value = transcript.todos().orEmpty()
-        if (type == null || type == "assistant/message" || type == "request/context" || type == "compaction/end") _contextUse.value = transcript.contextUse()
+        if (type == null || type == "assistant/message" || type == "request/context" || type == "compaction/end") _contextInfo.value = transcript.contextInfo()
     }
 
     private fun applyTitle(id: String, title: String, force: Boolean = false) {
@@ -1352,7 +1478,9 @@ class DshChatBackend(
         // a chat opened before the one now wanted: nothing of it goes on screen
         if (wantedId != null && wantedId != id) return
         if (loadingHistory) return
-        val mine = pendingAll.values.filter { it.sessionId == id }
+        // a subagent's questions and approvals are answered in its parent chat
+        val mine = pendingAll.values.filter { p -> p.sessionId == id || (p.sessionId != null && rootChatOf(p.sessionId) == id) }
+        transcript.startLine = if (serverStarting || System.currentTimeMillis() < startLineUntil) L.agent.dshTranscript.startingDsh else null
         // a plan review is approved in the approval panel (the plan shows as markdown there)
         val approvals = mine.filter { !it.isQuestion || it.isPlanReview }
         val awaiting = approvals.mapNotNull { it.callId }.toSet()
@@ -1376,6 +1504,8 @@ class DshChatBackend(
 
     companion object {
         private const val TAG = "DshBackend"
+        /** How long the starting line stays after dsh started, unless the model answers first. */
+        private const val START_LINE_LINGER_MS = 10_000L
         /** Turns read when a chat opens (older ones: [loadOlderHistory]). */
         private const val TAIL_TURNS = 40
 
