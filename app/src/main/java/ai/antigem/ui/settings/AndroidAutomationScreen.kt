@@ -168,12 +168,15 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
             if (!accessReady) OutlinedButton(onClick = onOpenAdbConnect) { Text(L.settings.androidAutomation.openAdbConnect) }
         }
 
+        // 4. Virtual screen (Android 11+): apps the AI opens run on a hidden second screen
+        if (ai.antigem.data.vscreen.VScreen.isSupported()) ai.antigem.ui.vscreen.VScreenSettingsCard(cardBg, cardBorder, accessReady)
+
         // Next step
         Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(L.settings.androidAutomation.thenAddTheMcp, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 Hint(L.settings.androidAutomation.inSettingsMcpServersAntigravityOr)
-                Text(AndroidAutomation.tools().let { t -> (0 until t.length()).joinToString(" · ") { t.getJSONObject(it).getString("name").removePrefix("android_") } },
+                Text(AndroidAutomation.tools(context).let { t -> (0 until t.length()).joinToString(" · ") { t.getJSONObject(it).getString("name").removePrefix("android_") } },
                     fontFamily = FontFamily.Monospace, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
             }
         }

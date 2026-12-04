@@ -323,6 +323,7 @@ private fun ShizukuSection(cardBg: Color, cardBorder: BorderStroke) {
     }
     val (icon, tint, title, subtitle) = when {
         !status.installed -> Quad(Icons.Outlined.Download, Amber, L.settings.adbConnect.shizukuNotInstalled, L.settings.adbConnect.installItBelowToGetStarted)
+        status.appOff -> Quad(Icons.Outlined.PowerSettingsNew, Amber, L.settings.adbConnect.shizukuAppOff, L.settings.adbConnect.shizukuAppOffHint)
         !status.running -> Quad(Icons.Outlined.PowerSettingsNew, Amber, L.settings.adbConnect.shizukuNotRunning, L.settings.adbConnect.startItInTheShizukuApp)
         status.tooOld -> Quad(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error, L.settings.adbConnect.shizukuTooOld, L.settings.adbConnect.updateShizukuV11OrNewer)
         !status.granted -> Quad(Icons.Outlined.Lock, Amber, L.settings.adbConnect.permissionNeeded, L.settings.adbConnect.allowAntigemBelow)
@@ -338,7 +339,9 @@ private fun ShizukuSection(cardBg: Color, cardBorder: BorderStroke) {
     }
     StepCard(2, L.settings.adbConnect.startShizuku, if (status.running) L.common.running else null, cardBg, cardBorder) {
         Hint(L.settings.adbConnect.inTheShizukuAppStartIt)
-        if (status.installed && !status.running) OutlinedButton(onClick = { ShizukuShell.openShizuku(context) }) { Text(L.settings.adbConnect.openShizuku) }
+        if (status.installed && !status.running) OutlinedButton(onClick = { ShizukuShell.openShizuku(context) }) {
+            Text(if (status.appOff) L.settings.adbConnect.openShizukuAppInfo else L.settings.adbConnect.openShizuku)
+        }
     }
     StepCard(3, L.settings.adbConnect.allowAntigem, if (status.granted) L.common.allowed else null, cardBg, cardBorder) {
         Hint(L.settings.adbConnect.shizukuAsksYouOnceWhetherAntigem)

@@ -26,13 +26,33 @@ class AutomationAccessibilityService : AccessibilityService() {
     @Volatile var foregroundClass: String? = null
         private set
 
+    /**
+     * The same per display other than the phone's own (the virtual screen, docs/vscreen). Android tells an event's
+     * display only from Android 13; before that every event counts for every display.
+     */
+    private val lastEventAtOn = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val foregroundOn = java.util.concurrent.ConcurrentHashMap<Int, String>()
+
+    fun lastEventAt(displayId: Int): Long =
+        if (displayId == Display.DEFAULT_DISPLAY || Build.VERSION.SDK_INT < 33) lastEventAt else lastEventAtOn[displayId] ?: 0L
+
+    fun foregroundPackage(displayId: Int): String? =
+        if (displayId == Display.DEFAULT_DISPLAY) foregroundPackage else foregroundOn[displayId]
+
     override fun onServiceConnected() {
         instance = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        lastEventAt = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        val display = if (Build.VERSION.SDK_INT >= 33) event.displayId else Display.DEFAULT_DISPLAY
+        if (display != Display.DEFAULT_DISPLAY && display >= 0) {
+            lastEventAtOn[display] = now
+            if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) event.packageName?.toString()?.let { foregroundOn[display] = it }
+            return
+        }
+        lastEventAt = now
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.let { foregroundPackage = it }
             event.className?.toString()?.let { foregroundClass = it }
@@ -51,27 +71,29 @@ class AutomationAccessibilityService : AccessibilityService() {
         return super.onUnbind(intent)
     }
 
-    suspend fun gesture(path: Path, durationMs: Long): Boolean = suspendCancellableCoroutine { cont ->
+    suspend fun gesture(path: Path, durationMs: Long, displayId: Int = Display.DEFAULT_DISPLAY): Boolean = suspendCancellableCoroutine { cont ->
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(1, 60_000))
-        val dispatched = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), object : GestureResultCallback() {
+        val builder = GestureDescription.Builder().addStroke(stroke)
+        if (displayId != Display.DEFAULT_DISPLAY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) builder.setDisplayId(displayId)
+        val dispatched = dispatchGesture(builder.build(), object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(true) }
             override fun onCancelled(gestureDescription: GestureDescription?) { if (cont.isActive) cont.resume(false) }
         }, null)
         if (!dispatched && cont.isActive) cont.resume(false)
     }
 
-    /** Waits until no screen change has arrived for [quietMs], at most [maxMs]. */
-    suspend fun awaitIdle(quietMs: Long = 350, maxMs: Long = 2_000) {
+    /** Waits until no screen change has arrived on [displayId] for [quietMs], at most [maxMs]. */
+    suspend fun awaitIdle(quietMs: Long = 350, maxMs: Long = 2_000, displayId: Int = Display.DEFAULT_DISPLAY) {
         val start = System.currentTimeMillis()
         delay(quietMs)
-        while (System.currentTimeMillis() - lastEventAt < quietMs && System.currentTimeMillis() - start < maxMs) delay(80)
+        while (System.currentTimeMillis() - lastEventAt(displayId) < quietMs && System.currentTimeMillis() - start < maxMs) delay(80)
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
-    suspend fun screenshot(): Result<Bitmap> {
+    suspend fun screenshot(displayId: Int = Display.DEFAULT_DISPLAY): Result<Bitmap> {
         repeat(3) { attempt ->
             val result = suspendCancellableCoroutine<Result<Bitmap>> { cont ->
-                takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+                takeScreenshot(displayId, mainExecutor, object : TakeScreenshotCallback {
                     override fun onSuccess(screenshot: ScreenshotResult) {
                         val buffer = screenshot.hardwareBuffer
                         val bitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)

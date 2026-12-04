@@ -92,6 +92,9 @@
 
 # Shizuku starts this class by name (from this APK) in a process of its own
 -keep class ai.antigem.data.adb.DeviceShellService { <init>(...); }
+# The virtual screen helper: Shizuku starts the service by name, app_process the main class (docs/vscreen)
+-keep class ai.antigem.data.vscreen.VScreenService { <init>(...); }
+-keep class ai.antigem.data.vscreen.VScreenMain { public static void main(java.lang.String[]); }
 
 # Keep CREATOR on every Parcelable, so view states saved by library or system views
 # (e.g. androidx ViewPager$SavedState) can be read back when the activity is recreated

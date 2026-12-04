@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -195,6 +196,20 @@ sealed class MarkdownBlock {
     @androidx.compose.runtime.Immutable
     object HorizontalRule : MarkdownBlock()
 }
+
+/**
+ * Plain text blocks, whose text may join the selection container around a reply. Every other block (tool cards, media,
+ * diagrams, web views) keeps its own gestures and is drawn outside it: a dialog such a block opens would otherwise join
+ * the container in the main window, and a double-tap on the dialog's text crashed ("layouts are not part of the same
+ * hierarchy"). Code and details blocks have selection containers of their own.
+ */
+val MarkdownBlock.isSelectableText: Boolean
+    get() = when (this) {
+        is MarkdownBlock.Paragraph, is MarkdownBlock.Header, is MarkdownBlock.Bullet,
+        is MarkdownBlock.Numbered, is MarkdownBlock.Task, is MarkdownBlock.Blockquote,
+        is MarkdownBlock.Alert, is MarkdownBlock.Table -> true
+        else -> false
+    }
 
 @Composable
 fun MarkdownBlockView(
@@ -557,14 +572,18 @@ fun MarkdownContent(
 
     Column(modifier = modifier.fillMaxWidth()) {
         blocks.forEach { block ->
-            MarkdownBlockView(
-                block = block,
-                onApproveTool = onApproveTool,
-                onRejectTool = onRejectTool,
-                onTerminateTool = onTerminateTool,
-                onSubmitChoices = onSubmitChoices,
-                onSkipChoices = onSkipChoices
-            )
+            val blockView: @Composable () -> Unit = {
+                MarkdownBlockView(
+                    block = block,
+                    onApproveTool = onApproveTool,
+                    onRejectTool = onRejectTool,
+                    onTerminateTool = onTerminateTool,
+                    onSubmitChoices = onSubmitChoices,
+                    onSkipChoices = onSkipChoices
+                )
+            }
+            // only text blocks join a selection container around this content (see isSelectableText)
+            if (block.isSelectableText) blockView() else DisableSelection { blockView() }
         }
     }
 }

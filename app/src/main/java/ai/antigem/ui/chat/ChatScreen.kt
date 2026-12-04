@@ -113,6 +113,7 @@ import ai.antigem.ui.models.ThinkingSelectorBottomSheet
 import ai.antigem.ui.settings.SettingsDialog
 import ai.antigem.ui.components.MarkdownBlock
 import ai.antigem.ui.components.MarkdownBlockView
+import ai.antigem.ui.components.isSelectableText
 import ai.antigem.ui.components.parseMarkdownBlocks
 import ai.antigem.ui.components.UserMessageBubble
 import ai.antigem.ui.components.AssistantMessageFooter
@@ -2940,12 +2941,7 @@ fun ChatScreen(
                                                 // Text is selectable per block: each list item has its own selection container, so a
                                                 // selection never outlives the item when it scrolls away (one container spanning many
                                                 // items crashed). Interactive blocks (tool cards, web views, media) keep their own gestures.
-                                                val selectable = when (feedItem.block) {
-                                                    is MarkdownBlock.Paragraph, is MarkdownBlock.Header, is MarkdownBlock.Bullet,
-                                                    is MarkdownBlock.Numbered, is MarkdownBlock.Task, is MarkdownBlock.Blockquote,
-                                                    is MarkdownBlock.Alert, is MarkdownBlock.Table -> true
-                                                    else -> false
-                                                }
+                                                val selectable = feedItem.block.isSelectableText
                                                 CompositionLocalProvider(ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key) {
                                                     if (selectable) SelectionContainer { blockView() } else blockView()
                                                 }

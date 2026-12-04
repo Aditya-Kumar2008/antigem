@@ -216,6 +216,21 @@
 
         <!-- "Interceptor": the Network Interceptor's page in its own window (own task), also the source of its
              picture-in-picture window when AntiGem may not draw over other apps -->
+        <!-- The virtual screen's live preview (docs/vscreen/04-preview-ui.md) -->
+        <activity
+            android:name="ai.antigem.ui.vscreen.VScreenActivity"
+            android:exported="false"
+            android:label="@string/app_name"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.vscreen"
+            android:theme="@style/Theme.Gemini"
+            android:resizeableActivity="true"
+            android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+        <receiver
+            android:name="ai.antigem.data.vscreen.VScreenStopReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".InterceptorActivity"
             android:exported="false"
@@ -544,6 +559,15 @@
             android:authorities="${applicationId}.shizuku"
             android:multiprocess="false"
             android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
+        <!-- Virtual screen (docs/vscreen): its helper, started through ADB or su, hands its binder in here. Shell and
+             root only (they hold INTERACT_ACROSS_USERS_FULL); the provider also checks the uid and a one-time token. -->
+        <provider
+            android:name="ai.antigem.data.vscreen.VScreenBinderProvider"
+            android:authorities="${applicationId}.vscreen"
+            android:multiprocess="false"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 

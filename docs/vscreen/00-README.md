@@ -63,4 +63,39 @@ It's an exception to the "logic in the bridge" rule, for the same reason `androi
 
 ## Status
 
-- 2026-12-04: plan written. No code yet. Phase 0 (spike) is next; see 05-phases.md.
+- 2026-12-04: plan written.
+- 2026-12-04: built (Phases 1–4; Phase 5 = Android 11–13 emulators not done) and tested on the phone (OnePlus, Android 16,
+  `ai.antidev`) in **Root** mode. Decisions 1–6 taken as proposed.
+
+### Phase 0 results (Android 16, scrcpy + adb)
+
+`am start --display N`, `input -d N tap/keyevent` and `am display move-stack <task> <display>` (both ways) all work;
+the display has its own focus; removing the display closes its apps (DESTROY_CONTENT_ON_REMOVAL).
+
+### Found while building (differences from the plan)
+
+- **The display's own power group sleeps.** With `OWN_DISPLAY_GROUP` the display sleeps after the phone's screen
+  timeout when nothing touches it (power state OFF, black frames, apps stop drawing). The helper holds a per-display
+  `SCREEN_BRIGHT` wake lock (`PowerManager.newWakeLock(flags, tag, displayId)`, hidden, 12+) while the display exists.
+  The phone's own screen still turns off normally. The idle stop limits the cost.
+- **Top focus.** Without more flags, using the virtual screen makes it Android's "top focused display": the active
+  window (and `rootInActiveWindow`) moves there, so `screen: "main"` read the virtual screen. On 15+ the helper sets
+  `VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED` (1 << 16, value read from the phone's framework.jar). Main-screen
+  tools also read display 0's own windows while the virtual screen runs (`AndroidAutomation.mainRoot`).
+- **Helper threads.** The fake ActivityThread and the display must be made on a Looper thread: the helper does them
+  on its main thread (`VScreenService.onMain`, `VScreenHidden.warmUp`).
+- **Accessibility sees display N** (`getWindowsOnAllDisplays`), but a new window shows up a moment after the start:
+  launches wait for the app's window.
+- The preview is its own activity (`ui/vscreen/VScreenActivity`), not a nav route.
+
+### Phone test (Root mode)
+
+Passed: start (trusted, keyboard hidden), launch on N while the user's screen stays put, UI tree, screenshot, element
+and coordinate taps, typing into the focused field (no keyboard on the phone), Back, Enter, scroll, swipe, wait_for,
+`home` refused, `screen: "main"`, move_app both ways, status, notification, preview (live picture, touch passthrough,
+Back, Apps sheet launch, To my screen, Stop with confirm), display stays on past the screen timeout, AntiGem killed →
+helper removes the display and exits, Stop → display, helper, apps and notification gone.
+
+Not tested yet: Shizuku mode (the phone had a leftover Shizuku server the Shizuku app didn't know about, so
+AntiGem couldn't get permission), ADB mode (adb not set up in the debug app), idle stop, rotation with a landscape app,
+the Watch link on chat tool cards, Android 11–13.

@@ -40,6 +40,11 @@ object ShizukuShell {
 
     data class Status(
         val installed: Boolean = false,
+        /**
+         * The Shizuku app is installed but frozen, disabled, suspended or hidden: Shizuku counts as off then, even when
+         * a Shizuku server process still answers (a leftover one keeps running when the app is frozen).
+         */
+        val appOff: Boolean = false,
         /** Shizuku's service is running (its binder answers). */
         val running: Boolean = false,
         /** Shizuku older than v11: its API is not supported. */
@@ -80,17 +85,41 @@ object ShizukuShell {
         refresh()
     }
 
-    fun isInstalled(context: Context = appContext): Boolean =
-        runCatching { context.packageManager.getPackageInfo(PACKAGE, 0); true }.getOrDefault(false)
+    fun isInstalled(context: Context = appContext): Boolean = appState(context) != AppState.MISSING
+
+    private enum class AppState { MISSING, OFF, ON }
+
+    /** Whether the Shizuku app is installed for this user, and turned on (not frozen, disabled, suspended or hidden). */
+    @Suppress("DEPRECATION")
+    private fun appState(context: Context): AppState {
+        val pm = context.packageManager
+        // hidden (frozen by "hide") apps are only found with MATCH_UNINSTALLED_PACKAGES
+        val info = runCatching { pm.getApplicationInfo(PACKAGE, PackageManager.MATCH_UNINSTALLED_PACKAGES) }.getOrNull() ?: return AppState.MISSING
+        if (info.flags and android.content.pm.ApplicationInfo.FLAG_INSTALLED == 0) return AppState.MISSING
+        val hidden = runCatching { pm.getApplicationInfo(PACKAGE, 0) }.isFailure
+        val setting = runCatching { pm.getApplicationEnabledSetting(PACKAGE) }.getOrDefault(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
+        val disabled = !info.enabled || setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED ||
+            setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER || setting == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED
+        val suspended = info.flags and android.content.pm.ApplicationInfo.FLAG_SUSPENDED != 0
+        return if (hidden || disabled || suspended) AppState.OFF else AppState.ON
+    }
 
     fun refresh(denied: Boolean? = null) {
         if (!::appContext.isInitialized) return
-        val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        val app = appState(appContext)
+        val appOff = app == AppState.OFF
+        if (appOff && !_status.value.appOff) {
+            // turned off while our helpers run: stop them too
+            stopHelper()
+            stopVScreenHelper()
+        }
+        val running = !appOff && runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         val tooOld = running && runCatching { Shizuku.isPreV11() }.getOrDefault(false)
         val usable = running && !tooOld
         val granted = usable && runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
         _status.value = Status(
-            installed = isInstalled(),
+            installed = app != AppState.MISSING,
+            appOff = appOff,
             running = running,
             tooOld = tooOld,
             granted = granted,
@@ -110,10 +139,13 @@ object ShizukuShell {
             .onFailure { Log.w(TAG, "requestPermission: ${it.message}") }.getOrDefault(false)
     }
 
-    /** Opens the Shizuku app, or its download page when it isn't installed. */
+    /** Opens the Shizuku app; its App info when it is turned off (to turn it on), its download page when it isn't installed. */
     fun openShizuku(context: Context) {
-        val launch = context.packageManager.getLaunchIntentForPackage(PACKAGE)
-        val intent = launch ?: Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_URL))
+        val intent = when (appState(context)) {
+            AppState.ON -> context.packageManager.getLaunchIntentForPackage(PACKAGE)
+            AppState.OFF -> Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", PACKAGE, null))
+            AppState.MISSING -> null
+        } ?: Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_URL))
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
@@ -123,6 +155,7 @@ object ShizukuShell {
         val s = _status.value
         return when {
             !s.installed -> "Shizuku is not installed. Install it (${DOWNLOAD_URL}), start it, then grant AntiGem in AntiGem → Settings → ADB Connect → Shizuku."
+            s.appOff -> "The Shizuku app is frozen or turned off. Ask the user to turn it back on (unfreeze it) and start Shizuku, or to pick ADB or Root in AntiGem → Settings → ADB Connect."
             !s.running -> "Shizuku is not running. Open the Shizuku app and start it (after every reboot unless the phone is rooted)."
             s.tooOld -> "This Shizuku is too old (before v11). Update Shizuku."
             !s.granted -> "AntiGem has no Shizuku permission yet. Open AntiGem → Settings → ADB Connect → Shizuku and tap Grant."
@@ -132,12 +165,14 @@ object ShizukuShell {
 
     // ---------------- the helper service ----------------
 
-    private fun serviceArgs(): Shizuku.UserServiceArgs {
+    private fun serviceArgs(): Shizuku.UserServiceArgs = userServiceArgs(DeviceShellService::class.java.name, "device_shell")
+
+    private fun userServiceArgs(className: String, tag: String): Shizuku.UserServiceArgs {
         // a new APK (update or debug install) must replace a helper still running the old code
         val updated = runCatching { appContext.packageManager.getPackageInfo(appContext.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        return Shizuku.UserServiceArgs(ComponentName(appContext.packageName, DeviceShellService::class.java.name))
-            .tag("device_shell")
-            .processNameSuffix("device_shell")
+        return Shizuku.UserServiceArgs(ComponentName(appContext.packageName, className))
+            .tag(tag)
+            .processNameSuffix(tag)
             .daemon(false)
             .debuggable(BuildConfig.DEBUG)
             .version(((updated / 1000) % Int.MAX_VALUE).toInt())
@@ -145,29 +180,66 @@ object ShizukuShell {
 
     /** The running helper, started (and waited for) when needed. */
     private suspend fun helper(): IBinder = bindLock.withLock {
+        notReadyMessage()?.let { throw IllegalStateException(it) }
         service?.takeIf { it.pingBinder() }?.let { return it }
+        bindUserService(serviceArgs(), "AntiGem's helper", { connection = it }, { service = it })
+    }
+
+    /**
+     * Binds a user service of this APK through Shizuku and waits (20 s) for its binder. [onConnection] gets the
+     * connection (for unbinding), [onService] the binder and null when it disconnects.
+     */
+    private suspend fun bindUserService(
+        args: Shizuku.UserServiceArgs,
+        what: String,
+        onConnection: (ServiceConnection) -> Unit,
+        onService: (IBinder?) -> Unit
+    ): IBinder {
         notReadyMessage()?.let { throw IllegalStateException(it) }
         val binder = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine<IBinder> { cont ->
                 val conn = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                         if (binder == null || !binder.pingBinder()) return
-                        service = binder
+                        onService(binder)
                         if (cont.isActive) cont.resume(binder)
                     }
                     override fun onServiceDisconnected(name: ComponentName?) {
-                        service = null
+                        onService(null)
                     }
                 }
-                connection = conn
+                onConnection(conn)
                 // Shizuku delivers the connection on the main thread; binding from it too keeps the order simple
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    runCatching { Shizuku.bindUserService(serviceArgs(), conn) }
+                    runCatching { Shizuku.bindUserService(args, conn) }
                         .onFailure { e -> if (cont.isActive) cont.resumeWith(Result.failure(IllegalStateException("Shizuku: ${e.message}"))) }
                 }
             }
         }
-        binder ?: throw IllegalStateException("Shizuku didn't start AntiGem's helper within 20 seconds. Restart Shizuku and try again.")
+        return binder ?: throw IllegalStateException("Shizuku didn't start $what within 20 seconds. Restart Shizuku and try again.")
+    }
+
+    // ---------------- the virtual screen helper (docs/vscreen) ----------------
+
+    private val vscreenLock = Mutex()
+    @Volatile private var vscreenService: IBinder? = null
+    private var vscreenConnection: ServiceConnection? = null
+
+    private fun vscreenArgs() = userServiceArgs(ai.antigem.data.vscreen.VScreenService::class.java.name, "vscreen")
+
+    /** Starts the virtual screen helper ([ai.antigem.data.vscreen.VScreenService]) through Shizuku. */
+    suspend fun bindVScreenHelper(): IBinder = vscreenLock.withLock {
+        notReadyMessage()?.let { throw IllegalStateException(it) }
+        vscreenService?.takeIf { it.pingBinder() }?.let { return it }
+        bindUserService(vscreenArgs(), "the virtual screen helper", { vscreenConnection = it }, { vscreenService = it })
+    }
+
+    /** Stops the virtual screen helper's process (Shizuku asks it to destroy itself). */
+    fun stopVScreenHelper() {
+        val conn = vscreenConnection ?: return
+        vscreenConnection = null
+        vscreenService = null
+        runCatching { Shizuku.unbindUserService(vscreenArgs(), conn, true) }
     }
 
     /** Stops the helper process (it is started again by the next command). */
