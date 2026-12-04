@@ -11,8 +11,8 @@ file is what was built.
   models.dev/Ollama hooks, attention answers), agent `dsh` in `pkg/attention`, one exported helper in
   `pkg/opencode/capabilities.go`, new go.mod dependency `github.com/klauspost/compress`.
   `go vet` + `go test ./pkg/dsh/ ./pkg/opencode/` pass. Nothing committed (part staged by the user).
-- **App: nothing yet.** Next: phase 4 (client, backend, transcript, `AgentKind.DSH` everywhere the compiler wants it),
-  then phase 5 (screens), phase 6 (shared features). See 06-phases.md for the phone checklist.
+- **App: phases 4 and 5 written, `:app:compileDebugKotlin` passes, not phone-tested yet** (2026-12-04, see 00-README
+  status). Next: phone checklist (06-phases.md), then phase 6 (shared features).
 
 ## Bridge API the app calls (`/api/dsh/…`, same auth header as the other agents)
 
