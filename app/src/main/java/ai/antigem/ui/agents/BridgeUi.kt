@@ -77,7 +77,9 @@ fun BridgeVersionDialog() {
         else -> L.agents.bridgeUi.theIdeBridgeWhereIsVersion2(where, b, BridgeInfo.appVersion)
     }
     AlertDialog(
+        // only its buttons (or Back) close it: a tap outside does not
         onDismissRequest = { BridgeInfo.snooze(b) },
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         title = { Text(L.agents.bridgeUi.updateTheIdeBridge, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.semantics { heading() }) },
         text = { Text(text, fontSize = 13.sp, lineHeight = 18.sp) },
         confirmButton = {

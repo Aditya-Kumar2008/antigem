@@ -72,7 +72,8 @@ fun AppUpdateDialog(
         },
         properties = DialogProperties(
             dismissOnBackPress = !updateInfo.isCritical && downloadState !is DownloadState.Downloading,
-            dismissOnClickOutside = !updateInfo.isCritical && downloadState !is DownloadState.Downloading
+            // only its buttons (or Back) close it: a stray tap outside must not hide an update
+            dismissOnClickOutside = false
         )
     ) {
         Surface(

@@ -199,7 +199,8 @@ fun IncomingShareDialog(
             )
         }
 
-        ShareStep.Choose -> Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // a stray tap outside must not drop the share (it would have to be shared again): its buttons or Back close it
+        ShareStep.Choose -> Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,

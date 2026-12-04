@@ -16,7 +16,9 @@ import ai.antigem.i18n.L
 @Composable
 fun SettingsResetNoticeDialog(onDismiss: () -> Unit) {
     AlertDialog(
+        // shown once: only OK (or Back) closes it, a stray tap outside must not hide it for good
         onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = false),
         title = { Text(L.components.settingsResetNotice.settingsWereReset) },
         text = { Text(L.components.settingsResetNotice.antigemsSettingsFileOnThisPhone) },
         confirmButton = {
