@@ -281,6 +281,25 @@ func ollamaRoot(base string) string {
 	return base
 }
 
+// OllamaModelCaps is ollamaCaps for other agents' custom providers (DeepSeek Harness): what an Ollama server says each
+// model can do, or nil when the endpoint does not look like Ollama. Ollama's context is left unknown (see ollamaCaps).
+func OllamaModelCaps(ctx context.Context, base, key string, entries []map[string]interface{}, nativeList bool) map[string]ModelCaps {
+	if !looksLikeOllama(base, entries, nativeList) {
+		return nil
+	}
+	ids := make([]string, 0, len(entries))
+	for _, d := range entries {
+		if id := strOf(d["id"]); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	out := map[string]ModelCaps{}
+	for id, c := range ollamaCaps(ctx, base, key, ids) {
+		out[id] = ModelCaps{Images: c.Images, Reasoning: c.Reasoning, Tools: c.Tools, Detected: "ollama"}
+	}
+	return out
+}
+
 // looksLikeOllama: Ollama's /v1/models says owned_by "library" for its own models; its default port is 11434.
 func looksLikeOllama(base string, entries []map[string]interface{}, nativeList bool) bool {
 	if nativeList {
