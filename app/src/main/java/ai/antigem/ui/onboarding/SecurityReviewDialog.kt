@@ -1,13 +1,14 @@
 package ai.antigem.ui.onboarding
 
+import ai.antigem.i18n.L
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.QuotaGreen
+import ai.antigem.theme.QuotaRed
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +18,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,14 +34,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.GppBad
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -69,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,134 +92,84 @@ private data class SecurityQuestion(
     val options: List<SecurityOption>
 )
 
-private val SECURITY_QUESTIONS: List<SecurityQuestion> = listOf(
-    SecurityQuestion(
-        topic = "Destructive Actions",
-        question = "What can an AI coding agent do inside your workspace?",
-        options = listOf(
-            SecurityOption(
-                text = "Only suggest text — it can never touch my files or run commands.",
-                isCorrect = false
+/**
+ * The quiz, built on every read so the texts follow a language switch. Options are listed with the right one first
+ * (A); the screen always shows them shuffled. Keep the three options of a question about the same length in English,
+ * so the longest or most careful-sounding one is not a giveaway.
+ */
+private val securityQuestions: List<SecurityQuestion>
+    get() {
+        val t = L.onboarding.securityReview
+        return listOf(
+            SecurityQuestion(
+                topic = t.q1Topic,
+                question = t.q1Question,
+                options = listOf(
+                    SecurityOption(t.q1OptionA, isCorrect = true),
+                    SecurityOption(t.q1OptionB, isCorrect = false),
+                    SecurityOption(t.q1OptionC, isCorrect = false)
+                )
             ),
-            SecurityOption(
-                text = "Edit/delete files and run terminal commands, so I must review actions and keep git/backups.",
-                isCorrect = true
+            SecurityQuestion(
+                topic = t.q2Topic,
+                question = t.q2Question,
+                options = listOf(
+                    SecurityOption(t.q2OptionA, isCorrect = true),
+                    SecurityOption(t.q2OptionB, isCorrect = false),
+                    SecurityOption(t.q2OptionC, isCorrect = false)
+                )
             ),
-            SecurityOption(
-                text = "Automatically undo any mistake it makes, even without git.",
-                isCorrect = false
+            SecurityQuestion(
+                topic = t.q3Topic,
+                question = t.q3Question,
+                options = listOf(
+                    SecurityOption(t.q3OptionA, isCorrect = true),
+                    SecurityOption(t.q3OptionB, isCorrect = false),
+                    SecurityOption(t.q3OptionC, isCorrect = false)
+                )
+            ),
+            SecurityQuestion(
+                topic = t.q4Topic,
+                question = t.q4Question,
+                options = listOf(
+                    SecurityOption(t.q4OptionA, isCorrect = true),
+                    SecurityOption(t.q4OptionB, isCorrect = false),
+                    SecurityOption(t.q4OptionC, isCorrect = false)
+                )
+            ),
+            SecurityQuestion(
+                topic = t.q5Topic,
+                question = t.q5Question,
+                options = listOf(
+                    SecurityOption(t.q5OptionA, isCorrect = true),
+                    SecurityOption(t.q5OptionB, isCorrect = false),
+                    SecurityOption(t.q5OptionC, isCorrect = false)
+                )
+            ),
+            SecurityQuestion(
+                topic = t.q6Topic,
+                question = t.q6Question,
+                options = listOf(
+                    SecurityOption(t.q6OptionA, isCorrect = true),
+                    SecurityOption(t.q6OptionB, isCorrect = false),
+                    SecurityOption(t.q6OptionC, isCorrect = false)
+                )
+            ),
+            SecurityQuestion(
+                topic = t.q7Topic,
+                question = t.q7Question,
+                options = listOf(
+                    SecurityOption(t.q7OptionA, isCorrect = true),
+                    SecurityOption(t.q7OptionB, isCorrect = false),
+                    SecurityOption(t.q7OptionC, isCorrect = false)
+                )
             )
         )
-    ),
-    SecurityQuestion(
-        topic = "Data & Privacy",
-        question = "Where do your prompts, code snippets, and files go when you chat with an AI?",
-        options = listOf(
-            SecurityOption(
-                text = "Everything always stays 100% offline on my phone, no matter which model I use.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "They are sent to the AI provider/model I choose, so I shouldn't blindly share passwords, keys, or private data.",
-                isCorrect = true
-            ),
-            SecurityOption(
-                text = "AntiGem's servers store and train on all of my private code.",
-                isCorrect = false
-            )
-        )
-    ),
-    SecurityQuestion(
-        topic = "MCP & Plugins",
-        question = "What should you know before installing a third-party MCP server or plugin?",
-        options = listOf(
-            SecurityOption(
-                text = "MCP servers are just UI themes and cannot access files or run code.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "Every MCP server and plugin on GitHub is automatically verified as safe.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "It can run tools and access my workspace or data with granted permissions, so I should only install ones I trust.",
-                isCorrect = true
-            )
-        )
-    ),
-    SecurityQuestion(
-        topic = "AI Responsibility",
-        question = "AI models can hallucinate, introduce bugs, or break working code. Who is responsible for verifying the output?",
-        options = listOf(
-            SecurityOption(
-                text = "The AI agent — if it says \"done\", the code is guaranteed to be safe and correct.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "Me — I need to review diffs, test changes, and never blindly trust AI output.",
-                isCorrect = true
-            ),
-            SecurityOption(
-                text = "The app automatically blocks every bug before it can be written.",
-                isCorrect = false
-            )
-        )
-    ),
-    SecurityQuestion(
-        topic = "Device Data Loss",
-        question = "If an AI agent hallucinates a wrong path or destructive command (like rm -rf), what is the worst that can happen?",
-        options = listOf(
-            SecurityOption(
-                text = "Nothing serious — the AI will always double-check and stop itself before deleting important files.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "Only temporary cache files can ever be deleted; personal files are always protected automatically.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "It can permanently wipe my project and even other accessible files/storage on my phone, so I must review commands carefully and never auto-approve blindly.",
-                isCorrect = true
-            )
-        )
-    ),
-    SecurityQuestion(
-        topic = "Third-Party APIs",
-        question = "What is the risk of using an unknown or \"free\" third-party API provider/proxy with your coding agent?",
-        options = listOf(
-            SecurityOption(
-                text = "There is no risk as long as the model name looks familiar (like Claude or GPT).",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "They can log, store, or steal everything sent in the chat (code, .env secrets, files) — and even return malicious commands — so I should only use trusted providers.",
-                isCorrect = true
-            ),
-            SecurityOption(
-                text = "AntiGem encrypts my prompts so third-party API providers cannot read them.",
-                isCorrect = false
-            )
-        )
-    ),
-    SecurityQuestion(
-        topic = "Prompt Injection",
-        question = "What can happen if you ask an AI agent to read an untrusted GitHub repo, file, shared chat, or web page?",
-        options = listOf(
-            SecurityOption(
-                text = "Hidden instructions inside that file or page can trick the AI into running malicious commands or leaking secrets (prompt injection), so I must still review tool actions.",
-                isCorrect = true
-            ),
-            SecurityOption(
-                text = "AI agents can always tell the difference between my instructions and text inside a file or web page.",
-                isCorrect = false
-            ),
-            SecurityOption(
-                text = "Reading files or web pages is 100% safe and can never influence what commands the AI runs.",
-                isCorrect = false
-            )
-        )
-    )
-)
+    }
+
+/** A fresh random order of the options of every question (indexes into [SecurityQuestion.options]). */
+private fun shuffledOptionOrder(questions: List<SecurityQuestion>): List<List<Int>> =
+    questions.map { it.options.indices.shuffled() }
 
 private sealed interface SecurityReviewStage {
     data object Intro : SecurityReviewStage
@@ -226,7 +179,7 @@ private sealed interface SecurityReviewStage {
 
 /**
  * Full-screen, non-dismissible security review shown once after setup/update/startup dialogs finish.
- * Only calls [onComplete] when the user passes all 7 questions or explicitly confirms skipping security.
+ * Only calls [onComplete] when the user passes every question or explicitly confirms skipping security.
  * If the app is closed before that, it stays uncompleted and starts again from the intro next launch.
  */
 @Composable
@@ -234,11 +187,11 @@ fun SecurityReviewDialog(
     onComplete: () -> Unit
 ) {
     val context = LocalContext.current
+    val questions = securityQuestions
     var stage by remember { mutableStateOf<SecurityReviewStage>(SecurityReviewStage.Intro) }
     var attempt by remember { mutableIntStateOf(0) }
-    var shuffledOptions by remember(attempt) {
-        mutableStateOf(SECURITY_QUESTIONS.map { it.options.shuffled() })
-    }
+    // a new order for every attempt (set in startQuiz); kept as indexes so the texts can follow a language switch
+    var optionOrder by remember { mutableStateOf(shuffledOptionOrder(questions)) }
     var selectedOptionIdx by remember { mutableStateOf<Int?>(null) }
     var wrongCount by remember { mutableIntStateOf(0) }
     var showNeglectConfirm by remember { mutableStateOf(false) }
@@ -254,7 +207,7 @@ fun SecurityReviewDialog(
 
     val startQuiz: () -> Unit = {
         attempt += 1
-        shuffledOptions = SECURITY_QUESTIONS.map { it.options.shuffled() }
+        optionOrder = shuffledOptionOrder(questions)
         selectedOptionIdx = null
         wrongCount = 0
         stage = SecurityReviewStage.Quiz(attempt = attempt, index = 0)
@@ -273,7 +226,7 @@ fun SecurityReviewDialog(
         BackHandler(enabled = true) {}
 
         val accent = when (val s = stage) {
-            is SecurityReviewStage.Result -> if (s.wrongCount == 0) QuotaGreen else Color(0xFFE05A47)
+            is SecurityReviewStage.Result -> if (s.wrongCount == 0) QuotaGreen else QuotaRed
             else -> ClaudeTerracotta
         }
 
@@ -314,6 +267,7 @@ fun SecurityReviewDialog(
                         SecurityReviewStage.Intro -> {
                             SecurityIntroContent(
                                 accent = ClaudeTerracotta,
+                                questionCount = questions.size,
                                 onStartQuiz = startQuiz,
                                 onSkipRequested = { showNeglectConfirm = true }
                             )
@@ -321,11 +275,11 @@ fun SecurityReviewDialog(
 
                         is SecurityReviewStage.Quiz -> {
                             val idx = currentStage.index
-                            val q = SECURITY_QUESTIONS[idx]
-                            val options = shuffledOptions[idx]
+                            val q = questions[idx]
+                            val options = optionOrder[idx].map { q.options[it] }
                             SecurityQuestionContent(
                                 index = idx,
-                                total = SECURITY_QUESTIONS.size,
+                                total = questions.size,
                                 accent = ClaudeTerracotta,
                                 question = q,
                                 options = options,
@@ -337,12 +291,12 @@ fun SecurityReviewDialog(
                                     val nextWrong = if (isRight) wrongCount else wrongCount + 1
                                     wrongCount = nextWrong
                                     selectedOptionIdx = null
-                                    if (idx + 1 < SECURITY_QUESTIONS.size) {
+                                    if (idx + 1 < questions.size) {
                                         stage = SecurityReviewStage.Quiz(attempt = currentStage.attempt, index = idx + 1)
                                     } else {
                                         stage = SecurityReviewStage.Result(
                                             wrongCount = nextWrong,
-                                            total = SECURITY_QUESTIONS.size
+                                            total = questions.size
                                         )
                                     }
                                 }
@@ -371,20 +325,20 @@ fun SecurityReviewDialog(
                     Icon(
                         imageVector = Icons.Outlined.WarningAmber,
                         contentDescription = null,
-                        tint = Color(0xFFE05A47),
+                        tint = QuotaRed,
                         modifier = Modifier.size(28.dp)
                     )
                 },
                 title = {
                     Text(
-                        text = "Proceed without security check?",
+                        text = L.onboarding.securityReview.skipConfirmTitle,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                 },
                 text = {
                     Text(
-                        text = "Are you sure you want to neglect security and proceed anyway? AntiGem gives AI agents real terminal, file, and network access — misusing it can cause permanent data loss, leaked credentials, or privacy risks.",
+                        text = L.onboarding.securityReview.skipConfirmText,
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
@@ -397,7 +351,7 @@ fun SecurityReviewDialog(
                             contentColor = Color.White
                         )
                     ) {
-                        Text("Go Back")
+                        Text(L.onboarding.securityReview.goBack)
                     }
                 },
                 dismissButton = {
@@ -408,7 +362,7 @@ fun SecurityReviewDialog(
                         }
                     ) {
                         Text(
-                            text = "Yes, proceed anyway",
+                            text = L.onboarding.securityReview.proceedAnyway,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                         )
                     }
@@ -421,6 +375,7 @@ fun SecurityReviewDialog(
 @Composable
 private fun SecurityIntroContent(
     accent: Color,
+    questionCount: Int,
     onStartQuiz: () -> Unit,
     onSkipRequested: () -> Unit
 ) {
@@ -459,7 +414,7 @@ private fun SecurityIntroContent(
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                text = "Security Review",
+                text = L.onboarding.securityReview.title,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -467,7 +422,7 @@ private fun SecurityIntroContent(
             )
             Spacer(Modifier.height(10.dp))
             Text(
-                text = "AntiGem may be the most powerful — and most dangerous — app installed on your phone.",
+                text = L.onboarding.securityReview.introLead,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 lineHeight = 22.sp,
@@ -476,7 +431,7 @@ private fun SecurityIntroContent(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "AI agents here can run real shell commands, edit or delete files, connect to third-party APIs, and run MCP tools. Before continuing, take a quick 7-question check to make sure you know how to protect your files, privacy, and device.",
+                text = L.onboarding.securityReview.introBody(questionCount),
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
@@ -493,13 +448,13 @@ private fun SecurityIntroContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "What this quick check covers",
+                        text = L.onboarding.securityReview.coversTitle,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "• Destructive commands & phone storage loss\n• Data privacy, secrets & unknown free APIs\n• Untrusted MCP servers, plugins & prompt injection",
+                        text = L.onboarding.securityReview.coversList,
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
@@ -523,12 +478,13 @@ private fun SecurityIntroContent(
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
             ) {
                 Text(
-                    text = "Proceed — Test My Security Knowledge",
+                    text = L.onboarding.securityReview.startQuiz,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -537,7 +493,7 @@ private fun SecurityIntroContent(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "I don't care — skip security review",
+                    text = L.onboarding.securityReview.skipReview,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                 )
@@ -557,12 +513,6 @@ private fun SecurityQuestionContent(
     onSelectOption: (Int) -> Unit,
     onNext: () -> Unit
 ) {
-    val progress by animateFloatAsState(
-        targetValue = (index + 1).toFloat() / total.toFloat(),
-        animationSpec = tween(300, easing = FastOutSlowInEasing),
-        label = "quiz_progress"
-    )
-
     Column(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -580,7 +530,7 @@ private fun SecurityQuestionContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "QUESTION ${index + 1} OF $total",
+                    text = L.onboarding.securityReview.questionProgress(index + 1, total),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp,
@@ -618,8 +568,6 @@ private fun SecurityQuestionContent(
                     )
                 }
             }
-            // keep animated progress referenced for smooth composition tracking
-            if (progress < 0f) Spacer(Modifier.height(0.dp))
         }
 
         // Question & options
@@ -661,13 +609,14 @@ private fun SecurityQuestionContent(
                                 color = borderColor,
                                 shape = RoundedCornerShape(16.dp)
                             )
-                            .clickable { onSelectOption(optionIdx) }
+                            // the whole row is one radio item for TalkBack ("selected, radio button"), the radio only draws
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelectOption(optionIdx) }
                             .padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         RadioButton(
                             selected = selected,
-                            onClick = { onSelectOption(optionIdx) },
+                            onClick = null,
                             colors = RadioButtonDefaults.colors(
                                 selectedColor = accent,
                                 unselectedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
@@ -705,12 +654,13 @@ private fun SecurityQuestionContent(
                 colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .heightIn(min = 52.dp)
             ) {
                 Text(
-                    text = if (isLast) "See Results" else "Next Question",
+                    text = if (isLast) L.onboarding.securityReview.seeResults else L.onboarding.securityReview.nextQuestion,
                     fontSize = 15.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(
@@ -734,7 +684,7 @@ private fun SecurityResultContent(
 ) {
     val passed = wrongCount == 0
     val correctCount = total - wrongCount
-    val accent = if (passed) QuotaGreen else Color(0xFFE05A47)
+    val accent = if (passed) QuotaGreen else QuotaRed
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -771,7 +721,7 @@ private fun SecurityResultContent(
             }
             Spacer(Modifier.height(20.dp))
             Text(
-                text = if (passed) "Security Check Passed" else "Security Check Not Passed",
+                text = if (passed) L.onboarding.securityReview.passedTitle else L.onboarding.securityReview.failedTitle,
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -799,9 +749,9 @@ private fun SecurityResultContent(
                     }
                     Text(
                         text = if (passed) {
-                            "$correctCount / $total Correct"
+                            L.onboarding.securityReview.scorePassed(correctCount, total)
                         } else {
-                            "$wrongCount Wrong • $correctCount / $total Correct"
+                            L.onboarding.securityReview.scoreFailed(wrongCount, correctCount, total)
                         },
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -813,9 +763,9 @@ private fun SecurityResultContent(
             Spacer(Modifier.height(16.dp))
             Text(
                 text = if (passed) {
-                    "You answered every security question correctly. Stay careful with shell commands, API providers, MCP servers, and backups while using AntiGem."
+                    L.onboarding.securityReview.passedBody
                 } else {
-                    "You missed $wrongCount of $total questions. It looks like you don't yet have a solid grasp of AI agent security risks. We strongly suggest stopping here and reading the Safety Guide before using this app."
+                    L.onboarding.securityReview.failedBody(wrongCount, total)
                 },
                 fontSize = 14.5.sp,
                 lineHeight = 22.sp,
@@ -840,12 +790,13 @@ private fun SecurityResultContent(
                     colors = ButtonDefaults.buttonColors(containerColor = QuotaGreen, contentColor = Color.White),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                 ) {
                     Text(
-                        text = "Continue to AntiGem",
+                        text = L.onboarding.securityReview.continueToApp,
                         fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -854,13 +805,13 @@ private fun SecurityResultContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MenuBook,
+                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Read Full Safety Guide (English / हिन्दी)",
+                        text = L.onboarding.securityReview.readGuide,
                         fontSize = 13.sp
                     )
                 }
@@ -871,18 +822,19 @@ private fun SecurityResultContent(
                     colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta, contentColor = Color.White),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MenuBook,
+                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Learn About AI Security",
+                        text = L.onboarding.securityReview.learnSecurity,
                         fontSize = 15.5.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -892,7 +844,7 @@ private fun SecurityResultContent(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -901,9 +853,10 @@ private fun SecurityResultContent(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "I've Read It — Retake Quiz",
+                        text = L.onboarding.securityReview.retakeQuiz,
                         fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -912,7 +865,7 @@ private fun SecurityResultContent(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Ignore warning & proceed anyway",
+                        text = L.onboarding.securityReview.ignoreWarning,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                     )
