@@ -7,5 +7,7 @@ enum class AgentKind {
     OPENCODE,
     CODEX,
     /** On-device models run by the app itself (LiteRT-LM): plain chat, no tools (data/agent/local). */
-    LOCAL
+    LOCAL,
+    /** DeepSeek Harness (npm @deepseek-ai/dsh), run by the bridge: any provider, custom ones included (data/agent/dsh). */
+    DSH
 }

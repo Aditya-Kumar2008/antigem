@@ -92,6 +92,85 @@ Read in this order:
   steps, waiting approvals / questions (with options) / plan reviews, done / error / stopped with the last answer,
   answers from outside the chat. Phone-tested (question answered through `/api/attention/answer`). App side in
   07-app-handoff.md.
+- 2026-12-04: **phases 4 and 5 (app) written; `:app:compileDebugKotlin` passes; main flow phone-tested on
+  `ai.antidev`** (debug build installed, dsh turned on as an agent, Sail / DeepSeek V4.1 Flash, folder `~/dsh-p2test`):
+  new dsh chat from the agent picker; a ls / read / grep / python3 / edit / todo prompt → 9 right cards (exit codes,
+  edit diff), answer, token footer, "Context 1%" and "To-dos 5/5" chips; dsh started when typing began, not at chat
+  open; `sleep 40` + Stop → turn ended, bridge `running_jobs` 0, no `sleep` process left; app killed and reopened →
+  chat list from the bridge, history identical; question tool → docked card, "Tea" answered, reply continued;
+  `/settings` → DeepSeek Harness pages (Install & server, Providers with the Sail editor, compat Default / On / Off
+  showing Sail's saved values); Browser chip → "turn on" offer (not turned on). Found and fixed after the test (compiled,
+  not re-tested on the phone): dsh's fallback chat title was the app's hidden context block (now sent after the typed
+  text as a second text block); a listed chat with an unusable title showed as "New Chat" (now "DeepSeek Harness
+  chat"); a stopped command's card said "Failed" (now stopped). Not tried: image, plan review, subagent, `/compact`,
+  model switch mid-chat, MCP, plugins install, browser access on, approvals.
+  - `data/agent/dsh/`: `DshBridgeClient` (every `/api/dsh/…` route, typed config / providers / MCP / sessions /
+    transcript), `DshSettings` (config, keys, custom providers, MCP, browser access, plugin progress), `DshPreferences`
+    (new-chat model "provider/model" + effort; the bridge's default route is not touched by chat picks, it would
+    restart dsh), `DshTranscript` (log + live events by seq → messages and tool cards per 04-chat.md; unchanged
+    replies reused by fingerprint, tool arguments parsed once), `DshChatBackend` (chat list from `/sessions`, newest
+    40 turns from `/transcript?tail`, `loadOlderHistory()` for older pages, catch-up with `after_seq`, send with
+    folder + model set first, app-side queue with "Send now" = steer, Stop = `/cancel`, questions incl. plan review,
+    approvals, `/compact` `/plan` `/goal` `/permission` as dsh commands, `/model` `/settings` `/mcp` `/new` as app
+    commands). dsh starts when a dsh chat is opened or typed in, not when the app starts.
+  - `AgentKind.DSH` in every compiler place and in 05-app-wiring.md's list: ChatViewModel (6-way `byAgent`, all
+    if/else chains incl. approve / reject / choices / terminate / queue / edit / retry), ChatScreen (capture-free
+    helpers in `ui/dsh/DshChatUi.kt`; the main content lambda stays at 254 of 255 slots), `--no-dsh` bridge flag,
+    AttentionHub (`dsh` agent, questions with options and plan reviews answerable outside the chat: banner, pet,
+    notification show Approve / Keep planning), home action "DeepSeek Harness chat", accounts sheet, status dot,
+    Troubleshoot section, prompt navigator, sidebar colours. Subagent chats are listed under their parent (like
+    Codex) and open from their card.
+  - `ui/dsh/`: controls strip (plan, reasoning, context meter → compact, to-dos, Browser chip → open in the app's
+    browser / your browser / copy link, offering to turn browser access on or to restart), model sheet (by provider,
+    search, image / reasoning marks), settings: Install & server (install with the 6 min / 1.1 GB warning, update,
+    remove, start / restart / stop, Node / ripgrep, idle stop, logs), Providers (built-in keys, custom provider
+    editor with fetch / test, per-model efforts, Default / On / Off compat switches, the Anthropic "Adaptive
+    thinking" switch, default route), MCP (presets like Codex's, REA), Plugins (dsh's plugin manager, live install
+    log), Browser access, Permissions (full access explained).
+  - Jarvis: dsh chats can be read, stopped, re-modelled and written to while on screen; Jarvis tasks and its own
+    chat on dsh are refused for now (phase 6). Not done (phase 6): backups, EGM, skills install, Jarvis skill,
+    "load older turns" on scroll (the backend has it; the chat UI has no such hook for any agent).
+  - i18n: 477 new keys appended to en.json (untranslated); a few small fragments stay English (Node "not found").
+- 2026-12-04 (later): **the remaining pieces built, the untried cases tested on `ai.antidev`.** Compiles; the last debug
+  build is installed on the phone and the bundled bridge runs (Settings showed "Update the IDE bridge" → Restart server).
+  - Built: Jarvis on dsh (tasks with their own backend, Jarvis's own chat on dsh, dsh in every Jarvis tool's agent list,
+    models / efforts / stop / read, dsh approvals in Jarvis's permission list, Jarvis settings offer dsh with its MCP
+    setup step, Jarvis skill at `~/.dsh/skills`); skills (bridge `agentskills.go`: agent `dsh` = `$DSH_HOME/skills`,
+    turned-off skills moved to `~/.antigem/disabled-skills/dsh` like AGY; Settings → DeepSeek Harness → Skills page;
+    skills in dsh's "/" menu; a "/skill" message goes alone, dsh runs it as its own command); chat backups
+    (`.dsh`, `.local/share/dsh/config.json` + `meta.json`, plugin `node_modules` left out; both scripts + ChatBackups);
+    EGM names dsh's `subagent` tool; "Show earlier messages" chip at the top of a long dsh chat (40 turns load first);
+    pet maker offers dsh; memory history names dsh; debug report lists dsh processes; all new texts in en.json.
+  - Fixed after phone findings: `"logs": null` from a fresh bridge made dsh show "unavailable" (client now reads nulls
+    as defaults); dsh's fallback chat title was the hidden context block (typed text now sent first); a listed chat
+    with an unusable title showed as "New Chat"; a stopped command's card said "Failed"; a picture attached "From
+    Files" showed only after dsh logged the message (now at once, and kept when the message is confirmed); a bare
+    `@deepseek-ai/…` plugin name installed npm's newest version (fails "made for another version": now pinned to the
+    installed dsh); `/permission` removed (not a command on Android: dsh mounts its presets only with a sandbox);
+    `/goal` no longer runs on a tap; plan reviews moved from the question card to the approval panel (plan as
+    markdown, Approve / Keep planning + note); model picker shows "OpenRouter" (not "openrouter").
+  - Phone-tested OK: picture (model described it; picture shown in the chat, kept after reopening), title from the
+    typed text, `/plan <task>` → plan review → Approve → file written, subagent (card, "finished" notice, "Open
+    subagent chat"), `/compact` (summary card), model switch to an OpenRouter free model and back (dividers),
+    reasoning High reaching dsh, MCP preset `network_mcp` (card "MCP: network_mcp · net_status", answer), skills
+    (`/say-hello` in the menu and run; Skills page lists it; off / on moves the folder), plugin install from the
+    official list (live pnpm log) and remove, browser access on → dsh's page in the app's browser on this chat → off
+    again, dsh-only backup on the phone (360 KB, no `node_modules`).
+  - **To test next (installed build has all fixes above):**
+    1. Picture "From Files" shows in the bubble right when sent (the last screenshot showed it at once: confirm it
+       stays when dsh's copy arrives, no flicker).
+    2. Plan review in the approval panel: `/plan <task>` → panel with the plan rendered → "Keep planning" with a note
+       (model revises) → Approve.
+    3. Plugins: type `@deepseek-ai/dsh-subagent-codex` (bare name) → Install works (pinned to 0.2.2-rc.5) → Remove.
+    4. Model picker chips say "OpenRouter"; `/` menu has no `/permission`; tapping `/goal` only inserts it.
+    5. Jarvis on dsh: Jarvis is turned off on the phone (needs the user's OK to turn on): a task with agent `dsh`
+       (`jarvis_task_start`), Jarvis's own chat on dsh, Jarvis MCP step for dsh in Settings → Jarvis.
+    6. "Show earlier messages": needs a dsh chat with more than 40 turns (none on the phone yet).
+    7. Restore of a dsh backup (`restore_chats --agents dsh`), and Settings → Chat backups listing dsh.
+    8. Approvals: can't be produced on Android (no sandbox: dsh's bash and tools never escalate); the panel path
+       is shared with plan reviews, so (2) covers its UI.
+  - Test leftovers on the phone: `~/dsh-p2test/picture.png`, `hello.txt`, skill `~/.dsh/skills/say-hello`, MCP server
+    `network_mcp` in dsh's settings, new dsh test chats. Nothing committed.
 - Later: install speed (6 min is too long). Ideas to measure on the phone: a pinned lockfile + `npm ci` (skips
   resolving ~670 packages), pnpm with `node-linker=hoisted`, or the bridge downloading the pinned tarballs in
   parallel and unpacking them itself.
@@ -99,5 +178,5 @@ Read in this order:
 
 ## Next
 
-Bridge phases 1–3 plus providers, MCP, plugins and browser access are done. Next: phase 4 (app backend) and phase 5
-(screens), starting from [07-app-handoff.md](07-app-handoff.md).
+Bridge and app phases 4–6 are written, compile and are mostly phone-tested. Next: the "To test next" list in the
+2026-12-04 (later) status entry above, then phase 7 (chroot) and 8 (x86_64).

@@ -11,8 +11,9 @@ file is what was built.
   models.dev/Ollama hooks, attention answers), agent `dsh` in `pkg/attention`, one exported helper in
   `pkg/opencode/capabilities.go`, new go.mod dependency `github.com/klauspost/compress`.
   `go vet` + `go test ./pkg/dsh/ ./pkg/opencode/` pass. Nothing committed (part staged by the user).
-- **App: phases 4 and 5 written, `:app:compileDebugKotlin` passes, not phone-tested yet** (2026-12-04, see 00-README
-  status). Next: phone checklist (06-phases.md), then phase 6 (shared features).
+- **App: phases 4–6 written, compile, installed on `ai.antidev` and mostly phone-tested** (2026-12-04; 00-README
+  status lists what passed and the "To test next" items). Bridge also changed: `pkg/plugins/agentskills.go` (dsh
+  skills), `pkg/memory/history.go` + `store.go` (dsh name), `pkg/handlers/debug_report.go` (dsh processes).
 
 ## Bridge API the app calls (`/api/dsh/…`, same auth header as the other agents)
 

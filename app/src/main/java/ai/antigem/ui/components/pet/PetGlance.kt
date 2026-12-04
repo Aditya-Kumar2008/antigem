@@ -140,8 +140,8 @@ private fun GlanceCard(
                 Spacer(Modifier.height(8.dp))
                 if (AttentionHub.canAnswerOutside(c, item)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)) {
-                        if (item.kind == AttentionHub.APPROVAL) {
-                            Pill(L.attention.notifier.deny, Color(0xFFF1F0F7), InkText) { onAnswer(c, item, "deny", null) }
+                        if (AttentionHub.isYesNo(item)) {
+                            Pill(if (item.kind == AttentionHub.PLAN) L.attention.agentNotifier.keepPlanning else L.attention.notifier.deny, Color(0xFFF1F0F7), InkText) { onAnswer(c, item, "deny", null) }
                             Pill(L.attention.notifier.approve, Ink, Color.White) { onAnswer(c, item, "approve", null) }
                         } else {
                             item.options.take(3).forEach { o -> Pill(o, Ink, Color.White) { onAnswer(c, item, "answer", o) } }

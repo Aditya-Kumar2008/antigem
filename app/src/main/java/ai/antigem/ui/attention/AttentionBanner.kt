@@ -114,8 +114,8 @@ private fun BannerCard(b: AgentNotifier.Banner) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 val item = b.item
                 if (b.canAnswer && item != null) {
-                    if (item.kind == AttentionHub.APPROVAL) {
-                        TextButton(onClick = { act("deny") }) { Text(L.attention.notifier.deny) }
+                    if (AttentionHub.isYesNo(item)) {
+                        TextButton(onClick = { act("deny") }) { Text(if (item.kind == AttentionHub.PLAN) L.attention.agentNotifier.keepPlanning else L.attention.notifier.deny) }
                         FilledTonalButton(onClick = { act("approve") }) { Text(L.attention.notifier.approve) }
                     } else {
                         item.options.take(3).forEach { o ->

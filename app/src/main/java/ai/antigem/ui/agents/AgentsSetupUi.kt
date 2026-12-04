@@ -89,6 +89,11 @@ private val AGENT_OPTIONS get() = listOf(
         AgentKind.LOCAL,
         L.common.onDevice,
         L.agents.setupUi.chatWithAModelThatRuns
+    ),
+    AgentOption(
+        AgentKind.DSH,
+        L.common.deepseekHarness,
+        L.agents.setupUi.deepseeksCodingAgentAnyProviderOr
     )
 )
 

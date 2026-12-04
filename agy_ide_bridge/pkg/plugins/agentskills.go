@@ -20,11 +20,11 @@ import (
 )
 
 // AgentSkills serves /api/agent-skills/…: the skills each agent loads from its own user folder (Claude Code,
-// Codex, Antigravity, OpenCode), added from GitHub repositories, and Antigravity plugins installed from GitHub
+// Codex, Antigravity, OpenCode, DeepSeek Harness), added from GitHub repositories, and Antigravity plugins installed from GitHub
 // with agy's own installer. Repositories are downloaded file by file (or as one archive when the GitHub API is
 // out of requests), so git is not needed.
 //
-//	GET  /?agent=claude|codex|agy|opencode       → {dir, skills:[{id, name, description, path, kind, source?}]}
+//	GET  /?agent=claude|codex|agy|opencode|dsh   → {dir, skills:[{id, name, description, path, kind, source?}]}
 //	POST /inspect {source, agent?}               → {repo, ref, subpath, skills:[{path, id, name, description, exists, same_source}], plugin_kinds}
 //	POST /install {agent, source, paths, replace} → {installed:[id], replaced:[id]}   (paths empty = every skill found)
 //	POST /update  {agent, id}                    → {id}   (downloads it again from where it came from)
@@ -113,6 +113,12 @@ func (a *AgentSkills) skillsDir(agent string) (string, error) {
 			return filepath.Join(d, "opencode", "skills"), nil
 		}
 		return filepath.Join(a.home, ".config", "opencode", "skills"), nil
+	case "dsh":
+		// dsh-skill-filesystem's user root (<dshHome>/skills); it watches the folder, so no restart is needed
+		if d := os.Getenv("DSH_HOME"); d != "" {
+			return filepath.Join(d, "skills"), nil
+		}
+		return filepath.Join(a.home, ".dsh", "skills"), nil
 	}
 	return "", fmt.Errorf("Unknown agent %q", agent)
 }
@@ -290,7 +296,7 @@ func (a *AgentSkills) remove(ctx context.Context, agent, id string) error {
 		}
 	}
 	target := filepath.Join(dir, id)
-	if agent == "agy" && a.agyOff(id) {
+	if movesSkillsAside(agent) && a.skillOff(agent, id) {
 		target = filepath.Join(a.offDir(agent), id) // a turned-off skill waits outside the skills folder
 	}
 	a.mu.Lock()
@@ -328,14 +334,14 @@ func (a *AgentSkills) update(agent, id string) (err error) {
 	if !folderPattern.MatchString(id) {
 		return fmt.Errorf("Invalid skill name: %s", id)
 	}
-	// a turned-off Antigravity skill is updated in the skills folder, then moved aside again
-	off := agent == "agy" && a.agyOff(id)
+	// a turned-off Antigravity / dsh skill is updated in the skills folder, then moved aside again
+	off := movesSkillsAside(agent) && a.skillOff(agent, id)
 	if off {
-		if err := a.moveAgySkill(id, true); err != nil {
+		if err := a.moveSkillAside(agent, id, true); err != nil {
 			return err
 		}
 		defer func() {
-			if err2 := a.moveAgySkill(id, false); err == nil {
+			if err2 := a.moveSkillAside(agent, id, false); err == nil {
 				err = err2
 			}
 		}()
@@ -359,9 +365,10 @@ func (a *AgentSkills) update(agent, id string) (err error) {
 //     folder (loaded as <name>@skills-dir) via "enabledPlugins": {"<name>@skills-dir": false}
 //   - Codex: app-server skills/config/write {path: <SKILL.md>, enabled} ([[skills.config]] in config.toml)
 //   - OpenCode: a "skill.use" deny policy in the bridge's OpenCode config (the skill id is its folder name)
-//   - Antigravity has no switch: a turned-off skill is moved to ~/.antigem/disabled-skills/agy/<id> and back
+//   - Antigravity and DeepSeek Harness have no switch: a turned-off skill is moved to
+//     ~/.antigem/disabled-skills/<agent>/<id> and back
 
-// withState fills in Enabled of [skills] (all true from [list]) and adds Antigravity's turned-off skills.
+// withState fills in Enabled of [skills] (all true from [list]) and adds Antigravity's and dsh's turned-off skills.
 func (a *AgentSkills) withState(ctx context.Context, agent string, skills []agentSkill) []agentSkill {
 	switch agent {
 	case "claude":
@@ -394,7 +401,7 @@ func (a *AgentSkills) withState(ctx context.Context, agent string, skills []agen
 				}
 			}
 		}
-	case "agy":
+	case "agy", "dsh":
 		for _, s := range a.list(agent, a.offDir(agent)) {
 			s.Enabled = false
 			skills = append(skills, s)
@@ -449,8 +456,8 @@ func (a *AgentSkills) setEnabled(ctx context.Context, agent, id string, enabled 
 			return fmt.Errorf("%s is not installed", id)
 		}
 		return a.Toggles.OpenCodeSet(ctx, id, enabled)
-	case "agy":
-		return a.moveAgySkill(id, enabled)
+	case "agy", "dsh":
+		return a.moveSkillAside(agent, id, enabled)
 	}
 	return fmt.Errorf("Unknown agent %q", agent)
 }
@@ -608,18 +615,21 @@ func (a *AgentSkills) offDir(agent string) string {
 	return filepath.Join(a.home, ".antigem", "disabled-skills", agent)
 }
 
-func (a *AgentSkills) agyOff(id string) bool {
-	_, err := os.Lstat(filepath.Join(a.offDir("agy"), id))
+// movesSkillsAside: the agent has no skill switch of its own (a turned-off skill is moved out of its folder).
+func movesSkillsAside(agent string) bool { return agent == "agy" || agent == "dsh" }
+
+func (a *AgentSkills) skillOff(agent, id string) bool {
+	_, err := os.Lstat(filepath.Join(a.offDir(agent), id))
 	return err == nil
 }
 
-// moveAgySkill moves an Antigravity skill folder out of its skills folder (off) or back (on).
-func (a *AgentSkills) moveAgySkill(id string, enabled bool) error {
-	dir, err := a.skillsDir("agy")
+// moveSkillAside moves an Antigravity / dsh skill folder out of its skills folder (off) or back (on).
+func (a *AgentSkills) moveSkillAside(agent, id string, enabled bool) error {
+	dir, err := a.skillsDir(agent)
 	if err != nil {
 		return err
 	}
-	on, off := filepath.Join(dir, id), filepath.Join(a.offDir("agy"), id)
+	on, off := filepath.Join(dir, id), filepath.Join(a.offDir(agent), id)
 	from, to := on, off
 	if enabled {
 		from, to = off, on
