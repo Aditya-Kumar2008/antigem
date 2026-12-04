@@ -138,3 +138,26 @@ func TestEffortsAndCatalogEntry(t *testing.T) {
 		t.Fatalf("a model without efforts has no default level: %v", c)
 	}
 }
+
+func TestOfficialClientHeaders(t *testing.T) {
+	m := testManager(t)
+	m.initInfo = json.RawMessage(`{"userAgent":"antigem/0.173.0 (Android 14; aarch64) xterm-256color (antigem; 1.0.0)"}`)
+	ua := m.officialUserAgent()
+	if ua != "codex_cli_rs/0.173.0 (Android 14; aarch64) xterm-256color" {
+		t.Fatalf("user agent %q", ua)
+	}
+	p := Provider{Name: "Relay", Headers: map[string]string{"X-Title": "AntiGem"}}
+	if h := providerHeaders(p, ua); len(h) != 1 {
+		t.Fatalf("switch off adds headers: %v", h)
+	}
+	p.OfficialClient = true
+	h := providerDef(p, ua)["http_headers"].(map[string]string)
+	if h["originator"] != "codex_cli_rs" || h["User-Agent"] != ua || h["X-Title"] != "AntiGem" {
+		t.Fatalf("headers %v", h)
+	}
+	p.Headers = map[string]string{"user-agent": "codex_vscode/0.173.0"}
+	h = providerHeaders(p, ua)
+	if len(h) != 2 || h["user-agent"] != "codex_vscode/0.173.0" || h["originator"] != "codex_cli_rs" {
+		t.Fatalf("hand-set header lost: %v", h)
+	}
+}

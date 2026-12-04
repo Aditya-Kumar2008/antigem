@@ -9994,7 +9994,10 @@
     "attention.glance.stepSearch": "Searching: {value}",
     "attention.glance.stepWeb": "Web: {value}",
     "attention.glance.stepAgent": "Subagent: {value}",
-    "attention.glance.stepTool": "Using {value}"
+    "attention.glance.stepTool": "Using {value}",
+    "codex.providers.officialClient": "Official Codex client identity",
+    "codex.providers.officialClientNote": "Sends codex_cli_rs as the client name (originator and User-Agent) instead of antigem. Turn on for relays that only accept official Codex clients.",
+    "codex.providers.officialClientBadge": "official client"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

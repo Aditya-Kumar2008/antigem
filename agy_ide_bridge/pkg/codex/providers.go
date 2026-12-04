@@ -64,6 +64,9 @@ type Provider struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	// Query is added to every request URL (Azure's api-version, …).
 	Query map[string]string `json:"query_params,omitempty"`
+	// OfficialClient sends the Codex CLI's own client name (originator and User-Agent "codex_cli_rs") to this
+	// provider instead of "antigem", for relays that only let official Codex clients in.
+	OfficialClient bool `json:"official_client,omitempty"`
 	// MaxRetries: 0 = Codex's default, -1 = never retry, otherwise 1..10.
 	MaxRetries int `json:"max_retries,omitempty"`
 	// IdleTimeoutSec ends a reply whose stream sent nothing for this long (0 = Codex's default).
@@ -201,8 +204,59 @@ func (p Provider) model(id string) (ProviderModel, bool) {
 	return ProviderModel{ID: id}, false
 }
 
-// providerDef is the provider as Codex's [model_providers.<id>] table.
-func providerDef(p Provider) map[string]interface{} {
+// officialOriginator is the Codex CLI's own client name.
+const officialOriginator = "codex_cli_rs"
+
+var clientSuffixRe = regexp.MustCompile(` \(antigem; [^)]*\)$`)
+
+// officialUserAgent is the User-Agent the Codex CLI sends itself: app-server's own one (version, OS, terminal) with
+// its "antigem" parts taken out, else one made from `codex --version` (before app-server has started).
+func (m *Manager) officialUserAgent() string {
+	m.mu.Lock()
+	info := m.initInfo
+	m.mu.Unlock()
+	var init struct {
+		UserAgent string `json:"userAgent"`
+	}
+	if len(info) > 0 && json.Unmarshal(info, &init) == nil {
+		if rest, ok := strings.CutPrefix(init.UserAgent, "antigem/"); ok {
+			return officialOriginator + "/" + clientSuffixRe.ReplaceAllString(rest, "")
+		}
+	}
+	version := ""
+	if bin, err := m.ResolveBinary(); err == nil {
+		version = m.Version(bin)
+	}
+	if version == "" {
+		version = "0.0.0"
+	}
+	return officialOriginator + "/" + version
+}
+
+// providerHeaders is p's own headers plus, with OfficialClient on, the Codex CLI's originator and User-Agent (a
+// header of the same name set by hand wins).
+func providerHeaders(p Provider, userAgent string) map[string]string {
+	if !p.OfficialClient {
+		return p.Headers
+	}
+	official := map[string]string{"originator": officialOriginator, "User-Agent": userAgent}
+	out := map[string]string{}
+	for k, v := range p.Headers {
+		out[k] = v
+		for name := range official {
+			if strings.EqualFold(k, name) {
+				delete(official, name)
+			}
+		}
+	}
+	for k, v := range official {
+		out[k] = v
+	}
+	return out
+}
+
+// providerDef is the provider as Codex's [model_providers.<id>] table (userAgent: see providerHeaders).
+func providerDef(p Provider, userAgent string) map[string]interface{} {
 	d := map[string]interface{}{"name": p.Name, "base_url": p.BaseURL, "wire_api": "responses"}
 	switch {
 	case p.APIKey != "":
@@ -210,8 +264,8 @@ func providerDef(p Provider) map[string]interface{} {
 	case p.EnvKey != "":
 		d["env_key"] = p.EnvKey
 	}
-	if len(p.Headers) > 0 {
-		d["http_headers"] = p.Headers
+	if h := providerHeaders(p, userAgent); len(h) > 0 {
+		d["http_headers"] = h
 	}
 	if len(p.Query) > 0 {
 		d["query_params"] = p.Query
@@ -545,8 +599,12 @@ func (m *Manager) rewriteRequest(ctx context.Context, p *process, method string,
 	if raw, ok := cfg["model_providers"]; ok {
 		_ = json.Unmarshal(raw, &provs)
 	}
+	ua := ""
 	for _, pr := range list {
-		def := providerDef(pr)
+		if pr.OfficialClient && ua == "" {
+			ua = m.officialUserAgent()
+		}
+		def := providerDef(pr, ua)
 		provs[providerPrefix+pr.ID] = def
 		if pr.ConfigID != "" {
 			provs[pr.ConfigID] = def
@@ -769,6 +827,9 @@ func (m *Manager) handleProviders(w http.ResponseWriter, r *http.Request, rest s
 		if model == "" && len(p.Models) > 0 {
 			model = p.Models[0].ID
 		}
+		if p.OfficialClient {
+			p.Headers = providerHeaders(p, m.officialUserAgent())
+		}
 		writeJSON(w, http.StatusOK, map[string]interface{}{"success": true, "result": testProvider(r.Context(), p, model)})
 	case id == "_fetch" && r.Method == http.MethodPost:
 		var p Provider
@@ -780,6 +841,9 @@ func (m *Manager) handleProviders(w http.ResponseWriter, r *http.Request, rest s
 		if err := normalizeProvider(&p); err != nil {
 			writeJSON(w, http.StatusOK, map[string]interface{}{"success": false, "error": err.Error()})
 			return
+		}
+		if p.OfficialClient {
+			p.Headers = providerHeaders(p, m.officialUserAgent())
 		}
 		models, err := m.fetchModels(r.Context(), p)
 		if err != nil {

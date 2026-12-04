@@ -38,6 +38,8 @@ data class CodexProvider(
     val env_key: String = "",
     val headers: Map<String, String> = emptyMap(),
     val query_params: Map<String, String> = emptyMap(),
+    /** Send the Codex CLI's client name ("codex_cli_rs") instead of "antigem", for relays that only take official clients. */
+    val official_client: Boolean = false,
     /** 0 = Codex's default, -1 = never retry, otherwise 1..10. */
     val max_retries: Int = 0,
     /** A reply whose stream sends nothing for this long ends (0 = Codex's default). */

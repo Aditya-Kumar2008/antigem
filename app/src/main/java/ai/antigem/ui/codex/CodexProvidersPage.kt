@@ -310,6 +310,7 @@ private fun ProviderCard(
                 else -> Badge(L.codex.providers.noKey)
             }
             if (p.headers.isNotEmpty()) Badge(L.codex.providers.countHeaders(p.headers.size))
+            if (p.official_client) Badge(L.codex.providers.officialClientBadge)
             if (p.query_params.isNotEmpty()) Badge("?" + p.query_params.keys.joinToString("&"))
             if (p.max_retries < 0) Badge(L.codex.providers.noRetries) else if (p.max_retries > 0) Badge(L.codex.providers.retriesValue(p.max_retries))
             if (p.config_id.isNotBlank()) Badge(L.codex.providers.fromConfigToml)
@@ -419,6 +420,7 @@ private fun ProviderEditor(
     var models by remember { mutableStateOf(initial.models) }
     var headers by remember { mutableStateOf(pairsText(initial.headers, ": ")) }
     var query by remember { mutableStateOf(pairsText(initial.query_params, "=")) }
+    var officialClient by remember { mutableStateOf(initial.official_client) }
     // blank = Codex's default, 0 = never retry, 1..10
     var retriesText by remember { mutableStateOf(if (initial.max_retries > 0) initial.max_retries.toString() else if (initial.max_retries < 0) "0" else "") }
     var idleText by remember { mutableStateOf(if (initial.idle_timeout_sec > 0) initial.idle_timeout_sec.toString() else "") }
@@ -451,7 +453,7 @@ private fun ProviderEditor(
         val defCtx = parseTokens(defaultCtxText) ?: return null to L.codex.providers.theContextWindowMustBeANumber
         return initial.copy(
             name = name.trim(), base_url = baseUrl.trim(), api_key = key.trim().ifBlank { null }, env_key = envKey.trim(),
-            headers = h, query_params = q, max_retries = retries, idle_timeout_sec = idle, default_context = defCtx, models = models
+            headers = h, query_params = q, official_client = officialClient, max_retries = retries, idle_timeout_sec = idle, default_context = defCtx, models = models
         ) to null
     }
 
@@ -608,6 +610,13 @@ private fun ProviderEditor(
                             placeholder = { Text("HTTP-Referer: https://example.com\nX-Title: AntiGem") },
                             textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), modifier = Modifier.fillMaxWidth()
                         )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(officialClient, { officialClient = it })) {
+                            Column(Modifier.weight(1f)) {
+                                Text(L.codex.providers.officialClient, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(L.codex.providers.officialClientNote, fontSize = 11.sp, color = muted)
+                            }
+                            Switch(checked = officialClient, onCheckedChange = { officialClient = it }, colors = SwitchDefaults.colors(checkedTrackColor = CodexAccent), modifier = Modifier.mergedIntoRow())
+                        }
                         OutlinedTextField(
                             query, { query = it }, label = { Text(L.codex.providers.queryParametersOnePerLine) }, minLines = 1, maxLines = 4,
                             placeholder = { Text("api-version=2025-04-01-preview") },
