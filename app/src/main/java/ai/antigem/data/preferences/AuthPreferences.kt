@@ -134,6 +134,7 @@ class AuthPreferences(private val context: Context) {
         val HAS_SEEN_TERMINAL_LAUNCHER_ONBOARDING = androidx.datastore.preferences.core.booleanPreferencesKey("has_seen_terminal_launcher_onboarding")
         val IS_GEMMY_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_gemmy_enabled")
         val HAS_SEEN_GEMMY_INTRO = androidx.datastore.preferences.core.booleanPreferencesKey("has_seen_gemmy_intro")
+        val HAS_COMPLETED_SECURITY_REVIEW = androidx.datastore.preferences.core.booleanPreferencesKey("has_completed_security_review")
         val PET_SETTINGS_JSON = stringPreferencesKey("pet_settings_json")
         val TERMINAL_LAUNCHER_STYLE = stringPreferencesKey("terminal_launcher_style") // "ANTITERM" or "TERMUX"
         val IS_TERMINAL_LAUNCHER_ENABLED = androidx.datastore.preferences.core.booleanPreferencesKey("is_terminal_launcher_enabled")
@@ -1550,6 +1551,15 @@ class AuthPreferences(private val context: Context) {
 
     suspend fun setHasSeenGemmyIntro(seen: Boolean) {
         context.dataStore.edit { it[HAS_SEEN_GEMMY_INTRO] = seen }
+    }
+
+    /** The one-time AI security review (passed all 7 questions or explicitly accepted risk). */
+    val hasCompletedSecurityReview: Flow<Boolean> = context.dataStore.data.map {
+        it[HAS_COMPLETED_SECURITY_REVIEW] ?: false
+    }
+
+    suspend fun setHasCompletedSecurityReview(completed: Boolean) {
+        context.dataStore.edit { it[HAS_COMPLETED_SECURITY_REVIEW] = completed }
     }
 
     /** Settings → Pets as JSON (ui.components.pet.PetSettings); "" = all defaults. */

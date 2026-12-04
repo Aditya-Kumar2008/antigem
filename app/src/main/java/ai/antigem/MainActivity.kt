@@ -1155,12 +1155,53 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
 
+                                // Full-screen AI Security Review (shown after setup, onboarding, update, and other startup dialogs)
+                                val hasCompletedSecurityReview by chatViewModel.authPreferences.hasCompletedSecurityReview
+                                    .collectAsState(initial = true)
+                                val hasChosenAgentsForSecurity by chatViewModel.hasChosenAgents.collectAsState()
+                                val isApplyingAgentsForSecurity by chatViewModel.isApplyingAgents.collectAsState()
+                                val hasSeenLauncherForSecurity by chatViewModel.authPreferences.hasSeenTerminalLauncherOnboarding
+                                    .collectAsState(initial = false)
+                                val hasSeenGemmyForSecurity by chatViewModel.authPreferences.hasSeenGemmyIntro
+                                    .collectAsState(initial = false)
+                                var dismissedSecurityForSession by androidx.compose.runtime.saveable.rememberSaveable {
+                                    mutableStateOf(false)
+                                }
+                                val securityReviewNeeded = !hasCompletedSecurityReview && !dismissedSecurityForSession
+                                val securityReviewReady = securityReviewNeeded &&
+                                    hasChosenAgentsForSecurity && !isApplyingAgentsForSecurity &&
+                                    hasSeenLauncherForSecurity && hasSeenGemmyForSecurity &&
+                                    appUpdateCheckDone && pendingUpdateInfo == null &&
+                                    !showBetaOffNotice && !settingsResetNotice &&
+                                    languageUpdateOffer == null &&
+                                    !showNetworkInspectorDialog && !showSwitcherToolsInstall &&
+                                    incomingFiles == null
+                                var showSecurityReview by remember { mutableStateOf(false) }
+                                LaunchedEffect(securityReviewReady) {
+                                    if (securityReviewReady && !showSecurityReview) {
+                                        kotlinx.coroutines.delay(500)
+                                        showSecurityReview = true
+                                    }
+                                }
+                                val securityReviewScope = rememberCoroutineScope()
+                                if (showSecurityReview) {
+                                    ai.antigem.ui.onboarding.SecurityReviewDialog(
+                                        onComplete = {
+                                            showSecurityReview = false
+                                            dismissedSecurityForSession = true
+                                            securityReviewScope.launch {
+                                                chatViewModel.authPreferences.setHasCompletedSecurityReview(true)
+                                            }
+                                        }
+                                    )
+                                }
+
                                 // Themes with a wallpaper are new: told once, the last of the start-up notices, only when no other
                                 // dialog is open (it waits a moment, then shows the wallpaper themes of the side on screen)
                                 ai.antigem.ui.settings.WallpaperThemesIntro(
                                     free = appUpdateCheckDone && pendingUpdateInfo == null && !showBetaOffNotice && !settingsResetNotice &&
                                         languageUpdateOffer == null && !showNetworkInspectorDialog && !showSwitcherToolsInstall &&
-                                        incomingFiles == null
+                                        incomingFiles == null && !securityReviewNeeded && !showSecurityReview
                                 )
                             }
                         }
