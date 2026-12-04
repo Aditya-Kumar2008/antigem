@@ -374,6 +374,7 @@ func main() {
 	fmt.Println("\033[1;36m============================================================\033[0m")
 
 	var hubMgr *hub.HubManager
+	agyWeb := hub.NewWebProxy(hub.DefaultWebProxyDir())
 
 	wsHub := ws.NewHub(cfg)
 	h := handlers.NewHandler(cfg, hubMgr)
@@ -541,6 +542,9 @@ func main() {
 	mux.HandleFunc("/api/agy/cli/install", h.AgyCliInstallHandler)
 	mux.HandleFunc("/api/agy/cli/update", h.AgyCliUpdateHandler)
 	mux.HandleFunc("/api/agy/hub/diag", h.AgyHubDiagHandler)
+	// browser access to agy's own web UI through a cookie-guarded proxy (pkg/hub/webproxy.go)
+	mux.Handle("/api/agy/web", agyWeb)
+	mux.Handle("/api/agy/web/", agyWeb)
 	mux.HandleFunc("/api/agy/step", h.AgyStepHandler)
 	mux.HandleFunc("/api/debug/report", h.DebugReportHandler)
 	mux.HandleFunc("/api/agy/accounts", h.AgyAccountsHandler)
@@ -838,6 +842,7 @@ func main() {
 		hubMgr.SetStopped()
 	}
 	h.HubManager = hubMgr
+	agyWeb.Attach(hubMgr)
 	wsHub.StatusProv = hubMgr
 	wsHub.HubPort = hubPort
 	hubMgr.OnLoginURL = h.HandleLoginURL
@@ -878,6 +883,7 @@ func main() {
 	if dshMgr != nil {
 		dshMgr.StopAll()
 	}
+	agyWeb.Close()
 	if hubMgr != nil {
 		hubMgr.Stop()
 	}

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
@@ -164,6 +165,7 @@ fun AgyControlsStrip(
     var presetSheet by remember { mutableStateOf(false) }
     var levelSheet by remember { mutableStateOf(false) }
     var contextDialog by remember { mutableStateOf(false) }
+    var browserDialog by remember { mutableStateOf(false) }
 
     val model = models.firstOrNull { it.id == selectedId }
     val levels = remember(models, model?.groupKey) {
@@ -175,7 +177,9 @@ fun AgyControlsStrip(
     val maxTokens = model?.contextLimit?.takeIf { it > 0 } ?: usage?.max_context_tokens ?: 0
     // an agy older than AntiGem needs: asks to update it (Settings → Account & CLI), before the strip may leave early
     ai.antigem.ui.agents.AgyUpdateDialog(hubOnline) { viewModel.requestSettingsSection("AGY_CLI") }
-    if (preset == null && (model == null || levels.size < 2) && usage == null && !PromptNav.available) return
+    // Browser chip: agy's own web page for local chats (a cloud chat runs in Google's cloud)
+    val browserChip = !isCloud
+    if (preset == null && (model == null || levels.size < 2) && usage == null && !browserChip && !PromptNav.available) return
 
     Row(
         modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp),
@@ -207,6 +211,14 @@ fun AgyControlsStrip(
                 icon = Icons.Outlined.DataUsage,
                 color = usageColor(fraction),
                 onClick = { contextDialog = true }
+            )
+        }
+        if (browserChip) {
+            ControlChip(
+                text = L.chat.agyChatControls.browser,
+                icon = Icons.Outlined.Language,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
+                onClick = { browserDialog = true }
             )
         }
         PromptsChip()
@@ -258,6 +270,12 @@ fun AgyControlsStrip(
     }
 
     if (contextDialog) AgyContextDialog(usage, maxTokens, onCompact) { contextDialog = false }
+
+    if (browserDialog) {
+        // a chat the hub knows (one with messages) opens at /c/<id>; a new one at the web page's home
+        val cascadeId = viewModel.currentConversation.value?.id?.takeIf { viewModel.messages.value.isNotEmpty() }
+        AgyBrowserDialog(cascadeId) { browserDialog = false }
+    }
 }
 
 /** Signal-style meter: [filled] of [total] bars (decoration: the option's title names the level). */
