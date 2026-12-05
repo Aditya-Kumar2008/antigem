@@ -156,6 +156,94 @@ func TestApplyFixesToEveryCopy(t *testing.T) {
 	}
 }
 
+// fakePnpmInstall is a pnpm layout: each version once in node_modules/.pnpm, linked from its dependents, from the
+// hidden hoist folder and (direct dependencies) from the top of node_modules.
+func fakePnpmInstall(t *testing.T) string {
+	dir := t.TempDir()
+	nm := filepath.Join(dir, "node_modules")
+	store := filepath.Join(nm, ".pnpm")
+	pkg := func(entry, name, version string, files map[string]string) string {
+		p := filepath.Join(store, entry, "node_modules", filepath.FromSlash(name))
+		writeFile(t, filepath.Join(p, "package.json"), `{"version":"`+version+`"}`)
+		for f, c := range files {
+			writeFile(t, filepath.Join(p, filepath.FromSlash(f)), c)
+		}
+		return p
+	}
+	link := func(target, at string) {
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		rel, err := filepath.Rel(filepath.Dir(at), target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(rel, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rb := pkg("node-addon-require-builtin@0.1.10", "node-addon-require-builtin", "0.1.10", map[string]string{"lib/index.js": originalRequireBuiltin})
+	pkg("node-addon-require-builtin@0.1.9", "node-addon-require-builtin", "0.1.9", map[string]string{"lib/index.js": originalRequireBuiltin})
+	link(rb, filepath.Join(store, "@deepseek-ai+dsh-app-boot@1.0.0", "node_modules", "node-addon-require-builtin"))
+	link(rb, filepath.Join(store, "node_modules", "node-addon-require-builtin"))
+	pkg("@deepseek-ai+node-addon-system@0.1.2", "@deepseek-ai/node-addon-system", "0.1.2", map[string]string{"lib/flock.js": originalFlock})
+	pkg("@vscode+ripgrep@1.18.0", "@vscode/ripgrep", "1.18.0", nil)
+	pkg("sharp@0.35.5_@types+node@26.6.11", "sharp", "0.35.5", nil)
+	dsh := pkg("@deepseek-ai+dsh@0.2.2-rc.5_70dd1ebb", "@deepseek-ai/dsh", "0.2.2-rc.5", map[string]string{"lib/bin.js": ""})
+	link(dsh, filepath.Join(nm, "@deepseek-ai", "dsh"))
+	return dir
+}
+
+func TestPnpmLayout(t *testing.T) {
+	dir := fakePnpmInstall(t)
+	if !pnpmInstalled(dir) || pnpmInstalled(fakeInstall(t)) {
+		t.Fatal("pnpmInstalled")
+	}
+	// two versions, each once although three links point at 0.1.10
+	copies := packageCopies(dir, "node-addon-require-builtin")
+	if len(copies) != 2 {
+		t.Fatalf("copies: %v", copies)
+	}
+	for _, f := range androidFixes {
+		cs := packageCopies(dir, f.pkg)
+		if len(cs) == 0 {
+			t.Fatalf("%s not found", f.pkg)
+		}
+		for _, c := range cs {
+			if err := f.apply(c); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, c := range copies {
+		if b, _ := os.ReadFile(filepath.Join(c, "lib", "index.js")); string(b) != requireBuiltinJS {
+			t.Fatalf("%s not replaced", c)
+		}
+	}
+	// the links see the replaced file
+	if b, _ := os.ReadFile(filepath.Join(dir, "node_modules", ".pnpm", "node_modules", "node-addon-require-builtin", "lib", "index.js")); string(b) != requireBuiltinJS {
+		t.Fatal("hoisted link does not see the fix")
+	}
+	if v := firstPackageVersion(dir, "sharp"); v != "0.35.5" {
+		t.Fatalf("sharp version %q", v)
+	}
+	if v := firstPackageVersion(dir, "@deepseek-ai/dsh"); v != "0.2.2-rc.5" {
+		t.Fatalf("dsh version %q", v)
+	}
+	if _, err := os.Stat(binJS(dir)); err != nil {
+		t.Fatalf("bin.js through the top link: %v", err)
+	}
+	rg := filepath.Join(t.TempDir(), "rg")
+	writeFile(t, rg, "#!/bin/sh\n")
+	if err := linkRipgrep(dir, rg); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "node_modules", "@vscode", "ripgrep-android-"+nodeArch(), "package.json"))
+	if !strings.Contains(string(b), `"version": "1.18.0"`) {
+		t.Fatalf("ripgrep stand-in: %s", b)
+	}
+}
+
 func TestChangedOriginalIsRefused(t *testing.T) {
 	dir := fakeInstall(t)
 	path := filepath.Join(dir, "node_modules", "@deepseek-ai", "node-addon-system", "lib", "flock.js")

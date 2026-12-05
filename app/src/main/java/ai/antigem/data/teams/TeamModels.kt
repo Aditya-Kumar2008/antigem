@@ -88,6 +88,7 @@ data class Team(
     val folder: String? = null,
     /** "leads" | "everyone" */
     val reach: String = "leads",
+    val paused: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -106,8 +107,31 @@ data class CompanySettings(
      * for one model ("CLAUDE:claude-opus-4-5"); a model card wins over its agent's card; no card = [FreshCard] defaults.
      */
     val fresh: Map<String, FreshCard> = emptyMap(),
+    /** Everyone paused (Teams ⋮ → Pause all): no member starts work; DMs the user writes still answer. */
+    val paused: Boolean = false,
+    /** Let members work with fewer questions for a while: null (each its own level) | "auto" | "full" (never above a ceiling). */
+    val raiseTo: String? = null,
+    /** Member turns a day for work the user didn't directly ask for (0 = no limit). */
+    val dayTurnCap: Int = 300,
+    /** The day the cap was raised for ("yyyy-MM-dd"): no cap that day. */
+    val capRaisedOn: String? = null,
+    /** "smart" | "needs_you" | "off" (docs/teams/06-notifications.md § Step 5). */
+    val notifyMode: String = "smart",
+    val quiet: QuietHours = QuietHours(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
+)
+
+/** Quiet hours: notifications held, one summary when they end (docs/teams/06-notifications.md § Step 5). */
+@Serializable
+data class QuietHours(
+    val followDnd: Boolean = true,
+    val ownHours: Boolean = false,
+    /** "HH:mm" */
+    val from: String = "23:00",
+    val to: String = "07:00",
+    /** Still tell me when work is blocked on me (Needs you) during quiet hours. */
+    val stillBlocked: Boolean = false
 )
 
 /** One "after X idle, when bigger than Y, start fresh" row. */

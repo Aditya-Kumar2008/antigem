@@ -47,6 +47,7 @@ object TeamTurns {
         val h = healthy(m)
         if (!h.ok) return@withLock TurnReply("failed", "", "${m.name} can't work: ${h.reason}", null, null, 0)
         if (allowGlobal && c.engine.sharedTools(m.agentKind)) c.allowGlobalTools(m.agentKind)
+        c.askGlobalToolsOnce(m.agentKind)
         var old = when {
             newTopic -> null
             topicId != null -> c.db.session(topicId)?.takeIf { !it.archived }
@@ -103,6 +104,7 @@ object TeamTurns {
         }
         val msgs = runCatching { session.messages() }.getOrDefault(emptyList())
         c.afterTurn(m.id, out.status == "done" && out.text.isNotBlank(), out.error)
+        c.countTurn(m.id, userWork = extraNotes == null)
         afterTurn(m, row, setup, if (extraNotes != null) "(a colleague's answer came back: ${extraNotes.take(100)})" else text,
             out.status, out.text, out.error, out.endedAt, msgs)
         TurnReply(out.status, out.text, out.error, sessionId, session.nativeId, out.endedAt - out.startedAt)

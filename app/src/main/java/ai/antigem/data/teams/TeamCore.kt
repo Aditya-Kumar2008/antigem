@@ -88,6 +88,13 @@ object TeamCore {
             runCatching { reload(); refreshHidden() }.onFailure { Log.w(TAG, "load: ${it.message}") }
             ai.antigem.data.teams.mail.Scheduler.start()
             ai.antigem.data.teams.mail.Scheduler.kick()
+            ai.antigem.data.teams.safety.TeamNeeds.reload()
+            ai.antigem.data.teams.safety.Broker.start()
+            // quiet hours end → one summary (docs/teams/06-notifications.md)
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                runCatching { ai.antigem.data.teams.attention.TeamNotifier.tick() }
+            }
         }
     }
 
@@ -153,6 +160,46 @@ object TeamCore {
     }
 
     /** After every member turn: a failure the agent's own state can't see (no credits, signed out, model gone) blocks it a while. */
+    /** Counts one member turn for the daily budget: [userWork] = the user directly asked for it (DMs, rounds, user tasks). */
+    fun countTurn(memberId: String, userWork: Boolean) {
+        db.addUsage(UUID.randomUUID().toString(), memberId, if (userWork) "user" else "free", 0, 0, 0, null)
+    }
+
+    /** Teams ⋮ → Pause all / Resume all: running turns stop and go back to the mailbox; DMs the user writes still answer. */
+    fun setPausedAll(paused: Boolean) {
+        saveCompany(files.readCompany().copy(paused = paused))
+        if (paused) stopRunning { true }
+        ai.antigem.data.teams.mail.Scheduler.kick()
+    }
+
+    fun setTeamPaused(teamId: String, paused: Boolean) {
+        val t = _teams.value.firstOrNull { it.id == teamId } ?: return
+        files.writeTeam(t.copy(paused = paused))
+        reload()
+        if (paused) stopRunning { s -> member(s)?.teams?.contains(teamId) == true }
+        ai.antigem.data.teams.mail.Scheduler.kick()
+    }
+
+    /** A member is paused now: by itself, by a paused team, or everyone. */
+    fun isPaused(m: Member): Boolean = m.paused || _company.value.paused || _teams.value.any { it.paused && it.id in m.teams }
+
+    private fun stopRunning(which: (String) -> Boolean) {
+        db.sessions().filter { turnState[it.id] == 0L && it.place != Place.DM && which(it.memberId) }.forEach { s ->
+            live[s.id]?.let { e -> scope.launch { runCatching { e.stop() } } }
+        }
+    }
+
+    /** Antigravity / DeepSeek Harness members need one global MCP entry: asked once in Needs you (09-safety.md § Agents…). */
+    fun askGlobalToolsOnce(agent: AgentKind) {
+        if (!engine.sharedTools(agent)) return
+        if (files.readCompany().globalTools[agent.name] != null) return
+        ai.antigem.data.teams.safety.TeamNeeds.add(id = "setup-" + agent.name, kind = "setup", memberId = null, taskId = null, chatId = null,
+            itemId = agent.name, tool = "setup",
+            text = "Add the Teams tools to ${MemberHealth.agentName(agent)}? Members on it can then see colleagues, write to them and take tasks. " +
+                "It adds one MCP entry to its settings; other chats are refused by the tools themselves.",
+            why = "for members on ${MemberHealth.agentName(agent)}")
+    }
+
     fun afterTurn(memberId: String, ok: Boolean, error: String?) {
         if (ok) { if (blocked.remove(memberId) != null) bump(); return }
         val e = error ?: return
@@ -211,6 +258,7 @@ object TeamCore {
         )
         files.writeMember(m)
         if (n.soul.isNotBlank()) files.writeMemberFile(m.id, "SOUL.md", n.soul.trim() + "\n")
+        askGlobalToolsOnce(n.agent)
         reload()
         db.addActivity("member", "${m.name} joined", memberId = m.id)
         m
@@ -392,6 +440,12 @@ object TeamCore {
         db.putChat(chat)
         bump()
         chat
+    }
+
+    /** Chat ⋮ → Mute (0 = unmute): no notifications from this chat until then. */
+    fun muteChat(chatId: String, until: Long) {
+        db.chat(chatId)?.let { db.putChat(it.copy(mutedUntil = until)) }
+        bump()
     }
 
     fun deleteChat(chatId: String) {

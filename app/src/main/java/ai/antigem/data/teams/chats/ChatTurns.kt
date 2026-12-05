@@ -114,6 +114,7 @@ object ChatTurns {
         }
         val msgs = runCatching { session.messages() }.getOrDefault(emptyList())
         c.afterTurn(m.id, out.status == "done" && out.text.isNotBlank(), out.error)
+        c.countTurn(m.id, userWork = ai.antigem.data.teams.mail.Scheduler.userWork(letters))
         val lastSeen = shown.lastOrNull()?.seq ?: r0.lastLineSeq
         val text = out.text.trim().removePrefix("[${m.name}]").trim()
         c.db.addLife(m.id, "chat \"${chat.title.take(40)}\"",

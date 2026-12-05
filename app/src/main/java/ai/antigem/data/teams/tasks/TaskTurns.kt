@@ -100,6 +100,7 @@ object TaskTurns {
         }
         val msgs = runCatching { session.messages() }.getOrDefault(emptyList())
         c.afterTurn(m.id, out.status == "done" && out.text.isNotBlank(), out.error)
+        c.countTurn(m.id, userWork = c.db.task(t.rootId)?.requester == "user")
         val evidence = evidenceOf(msgs)
         c.db.putSession(row.copy(setupHash = c.setupFor(m, row.id, TeamTurns.healthy(m), work = true).key, lastTurnAt = out.endedAt,
             lastLifeSeq = c.db.lastLifeSeq(m.id), contextTokens = if (msgs.isNotEmpty()) FreshChats.estimateTokens(msgs) else row.contextTokens))

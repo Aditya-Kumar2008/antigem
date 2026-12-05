@@ -9,8 +9,8 @@ first when picking the work up.
 | 1 · Members & DMs | **done 2026-12-05** (phone-tested; leftovers listed below) |
 | 2 · Teams & chats | **done 2026-12-05** (phone-tested; leftovers listed below) |
 | 3 · Tasks | **done 2026-12-05** (phone-tested; leftovers listed below) |
-| 4 · Needs you, safety, quiet | next |
-| 5 · Growth | not started |
+| 4 · Needs you, safety, quiet | **done 2026-12-05** (phone-tested; leftovers listed below) |
+| 5 · Growth | next |
 | 6 · Routines & background | not started |
 | 7 · Templates, sharing, Jarvis | not started |
 
@@ -247,3 +247,51 @@ first when picking the work up.
 - "Quick" reviewer (another agent's model as checker), artifacts (diff links), due dates: not built.
 - Not phone-tested: Give as task…, Retry / Reassign / Cancel buttons, the race fix above.
 - A user task given from the board to a member in no team has no card chat (its report reaches only the task page).
+
+## Phase 4 · Needs you, safety, quiet (done 2026-12-05)
+
+### Built
+- `safety/Policy` (pure, TeamsPhase4Test): team tools always allowed; "Always allow" keys (`Bash(git push)`, `Tool(x)`);
+  outward actions (git push, gh pr/issue/release create…, publish, docker push, curl POST/PUT/DELETE/--data, ssh/scp/rsync,
+  kubectl/terraform apply, mail, MCP send/post/pay/deploy…) ASK at every level; risky ones (rm -r/-f, sudo, --force,
+  chmod/chown -R, kill, reset --hard, curl|sh, package installs, writes to system paths) ASK at Edit/Auto, run at Full;
+  Talk denies, Read allows reads only.
+- `safety/Broker`: watches `AttentionHub` for members' own (quiet) chats — group seats, side chats, tasks — and answers
+  within the member's level (raised company-wide by "Fewer questions for a while", never above its ceiling), denies
+  below it, turns the rest into Needs-you items; items vanish when the request goes away. DMs the user opened keep the
+  chat's own panel. Every decision is logged in Activity.
+- `safety/TeamNeeds` (`needs` table): approval / question / setup / budget items; Allow once · Always for <member> ·
+  Deny; answers; "Add them / Not now" for the Antigravity / DeepSeek Harness global tools (asked once, when a member on
+  them is made or works); "No limit today / Wait until tomorrow" for the budget.
+- `Budget`: member turns counted in `usage` (place "user" / "free"); the daily cap (default 300) counts only work members
+  started (side chats, member-made tasks, DM answers); user rounds and user-rooted tasks go on. A budget item appears once
+  a day.
+- Pause everyone (Teams ⋮), Pause team (team ⋮), member pause (as before): running non-DM turns stop and their letters
+  wait; DMs the user writes still answer.
+- Claude members at Edit+ run with `acceptEdits` + `permissions.ask` outward rules; OpenCode crew agents get
+  `shell ask` rules for outward prefixes.
+- `TeamNotifier`: notify mode (Smart / Only when work waits on me / Off), per-member Off, per-chat Mute (1 h / 8 h / until
+  unmuted), quiet hours (follow Do Not Disturb, own hours, still tell me when blocked) with ONE "While you were away"
+  summary when they end; level 3 on channel `teams_needs_you` (HIGH) with Open only (risky / outward are approved in
+  the app); while the app is open: no system notifications, the pet gets a DONE / NEEDS_YOU cue and its badge counts
+  Teams items (`AgentNotifier.setTeamWaiting / teamPet`). `HomeLinks.Target.TeamNeeds` opens the list.
+- UI: Needs-you strip on the Teams home (only when something waits) + list dialog; Settings → Teams: Notifications,
+  quiet hours, Daily budget (today's counts), Fewer questions for a while, Always-allowed rules with Remove.
+
+### Phone test (2026-12-05)
+- Task "git init / add / commit / push in ~/teams_push_test" to Raj (Claude): the everyday commands ran without asking;
+  only `git push` became "Needs you · Raj wants to run … for task #7 "Push test", asked by the user"
+  (Allow once / Always for Raj / Deny) → Deny → Raj finished: "the push was declined" (5 commands, 1 failed: commit,
+  no git identity on the phone).
+- Budget cap 1: Lin's side-chat answer used it; Raj passing her answer on waited and "Needs you · Today's team
+  budget …" appeared → "No limit today" → Raj continued ("Lin says 3 + 4 is 7").
+- Quiet hours (own hours ending 12:55), app in background: Raj's level-2 "Hello!" posted no notification; at 12:55:47
+  one "While you were away — 1 updates" (fixed to "1 update"). Phone settings restored (cap 300, no own hours).
+- Unit tests: 24/24 (TeamsPhase4Test 3 new).
+
+### Phase 4 leftovers
+- Pet cues / badge for Teams: wired, not checked on screen (the pet glance panel has no Teams section yet).
+- Antigravity approvals arrive through the hub summaries: the broker answers what AttentionHub shows; not live-tested.
+- Codex members keep the user's Codex approval mode (the broker answers what it asks).
+- Notification Approve action intentionally absent (approve in the app).
+- A parallel session is changing dsh (`pkg/dsh`, `ui/dsh`, en.json dsh keys): Teams' en.json merges keep its lines.

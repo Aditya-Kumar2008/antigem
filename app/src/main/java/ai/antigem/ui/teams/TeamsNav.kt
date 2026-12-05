@@ -46,6 +46,17 @@ object TeamsNav {
 
     fun taskShown() { _task.value = null }
 
+    private val _needs = MutableStateFlow(false)
+    /** Show the Needs-you list (a notification, the pet). */
+    val needs: StateFlow<Boolean> = _needs.asStateFlow()
+
+    fun openNeeds() {
+        _needs.value = true
+        _pageWanted.value = true
+    }
+
+    fun needsShown() { _needs.value = false }
+
     private val _viewing = MutableStateFlow<Set<String>>(emptySet())
     /** Team chats on screen now (no notifications for them). */
     val viewingChats: StateFlow<Set<String>> = _viewing.asStateFlow()

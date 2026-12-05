@@ -217,9 +217,9 @@ private fun DshServerPage(backend: DshChatBackend) {
             if (st != null && !st.installed) {
                 Spacer(Modifier.height(8.dp))
                 val pinned = st.pinned_version.ifBlank { "?" }
-                val size = gb(st.install_size_bytes.takeIf { it > 0 } ?: 1_100_000_000L)
+                val size = gb(st.install_size_bytes.takeIf { it > 0 } ?: 700_000_000L)
                 Text(
-                    "DeepSeek Harness is not installed. The server installs the version the app was tested with ($pinned): it takes about 6 minutes and $size of storage.",
+                    "DeepSeek Harness is not installed. The server installs the version the app was tested with ($pinned): it takes a minute or two and $size of storage.",
                     fontSize = 12.5.sp, lineHeight = 17.sp
                 )
                 if (st.free_bytes > 0) Muted(L.dsh.settings.freeOnTheServerGbNeeds(gb(st.free_bytes), gb(st.install_needed_bytes)))
@@ -319,7 +319,7 @@ private fun DshServerPage(backend: DshChatBackend) {
 
         if (st != null && st.installed && st.custom_bin.isBlank()) ClaudeCard {
             Text(L.dsh.settings.remove, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Muted(L.dsh.settings.freesAboutGbYourChatsStay(gb(st.install_size_bytes.takeIf { it > 0 } ?: 1_100_000_000L)))
+            Muted(L.dsh.settings.freesAboutGbYourChatsStay(gb(st.install_size_bytes.takeIf { it > 0 } ?: 700_000_000L)))
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { confirmRemove = true }, enabled = !jobRunning, shape = RoundedCornerShape(12.dp)) {
                 Text(L.dsh.settings.removeDeepseekHarness, color = MaterialTheme.colorScheme.error)

@@ -4,7 +4,7 @@
 
 | Path | What | Owner |
 |---|---|---|
-| `~/.local/share/dsh/versions/<version>/` | `npm install @deepseek-ai/dsh@<version>` prefix (`node_modules/…/dsh/lib/bin.js`) | bridge installer |
+| `~/.local/share/dsh/versions/<version>/` | `pnpm add @deepseek-ai/dsh@<version>` folder (`node_modules/…/dsh/lib/bin.js`, a link into `node_modules/.pnpm`) | bridge installer |
 | `~/.local/share/dsh/current` → `versions/<version>` | the version in use; switched only after a complete install | bridge installer |
 | `~/.local/share/dsh/antigem/` | files the bridge writes on every start: preload, companion plugin, profile patch, log reader, control socket `ctl.sock` | bridge |
 | `~/.local/share/dsh/config.json` (0600) | provider, model, effort, max tokens, API keys, custom providers, MCP servers | bridge (from the app) |
@@ -16,23 +16,29 @@ Same layout as the old branch, except: no `node-<version>/` and no `lib/` (no gl
 
 ## Requirements (normal Termux environment)
 
-- Termux packages **`nodejs`** (has 26.13.1; dsh 0.2.2 needs ≥ 24.9, 0.2.3 needs ≥ 24.22.3 or ≥ 26.13.1) and
-  **`ripgrep`**. Installed with `pkg install -y nodejs ripgrep` the way Codex is installed
+- Termux packages **`nodejs`** (has 26.13.1; dsh 0.2.2 needs ≥ 24.9, 0.2.3 needs ≥ 24.22.3 or ≥ 26.13.1),
+  **`ripgrep`** and **`pnpm`** (12.22 tested). Installed with `pkg install -y nodejs ripgrep pnpm` the way Codex is installed
   (`agy_ide_bridge/pkg/codex/install.go` `installTermuxPackage`). Mirror 404s happen (see the Termux stale-mirror
   note); show the install log so the user sees what failed.
-- Free space: ~1.5 GB during install (1.1 GB packages + npm cache, deleted at the end), ~2.3 GB while updating
-  (old and new version side by side for a moment).
+- Free space: ~1.5 GB during install (0.67 GB packages + 0.62 GB pnpm store, deleted at the end), more while
+  updating (old and new version side by side for a moment). Off Android, `pnpm` has to be on PATH.
 
 ## Install / update (bridge job, the app polls it)
 
 1. Check `node --version` meets the pinned dsh version's minimum; else `pkg install nodejs`.
-2. `npm install @deepseek-ai/dsh@<PINNED> @img/sharp-wasm32@<sharp version of that dsh> --no-audit --no-fund
-   --omit=dev --loglevel=warn` into `versions/.<version>.partial`, with `npm_config_cache` inside our folder and
-   `npm_config_script_shell=$PREFIX/bin/sh`. npm 12 blocks the install scripts; that is wanted.
-   The sharp version is read from the installed `sharp/package.json` (two-step install if needed).
+2. `pnpm add @deepseek-ai/dsh@<PINNED> @img/sharp-wasm32@<sharp version of that dsh> --ignore-scripts
+   --ignore-workspace` into `versions/.<version>.partial`, with the store and metadata cache inside our folder and the
+   layout settings on the command line (isolated, hidden hoisting, peers installed; on Android
+   `package-import-method=copy`: no hard links in app data). The sharp version is read from the installed sharp's
+   `package.json` (two-step install if needed). ~30 s on the phone's wifi.
+   **Why pnpm, not npm (changed 2026-12-05):** npm hoists one version of a library; 68 dsh 0.2.2 plugins pin zod
+   4.6.6 exactly while the MCP SDK took 4.6.7, so npm nested 67 copies of 4.6.6 (548 MB) and dsh loaded 6,025 files
+   (57 MB) at every start. pnpm keeps each version once: 1,566 files (17 MB), install 0.67 GB instead of 1.1 GB,
+   start about twice as fast. An npm install (status `reinstall_needed`) is reinstalled by "Check / repair"; the app
+   asks for it in a dsh chat (`ui/dsh/DshReinstallDialog.kt`: only its buttons close it, "Later" until the app restarts).
 3. Apply the Android fixes (below) and verify each one (a missing file = refuse the version, keep the old one).
 4. `node --expose-internals --require <preload> bin.js --version` must work.
-5. Rename to `versions/<version>`, switch `current`, delete the previous version and the npm cache.
+5. Rename to `versions/<version>`, switch `current`, delete the previous version and pnpm's store and cache.
 6. Write `~/.local/bin/dsh`. Restart a running dsh on next use.
 
 Remove: stop dsh, delete `~/.local/share/dsh` except `config.json`/`meta.json` (ask), keep `~/.dsh` (chats).
@@ -70,8 +76,9 @@ node --expose-internals --require ~/.local/share/dsh/antigem/preload.cjs \
 ```
 
 Env: `ANTIGEM_DSH_CONTROL=<ctl.sock>`, provider keys (`DEEPSEEK_API_KEY`, `OPENROUTER_API_KEY`, custom ones),
-`DSH_HOME` only if the user moved it, `TMPDIR=$PREFIX/tmp`. Working directory: the workspace (or home). Start takes
-11–16 s on the phone; `initialize` waits for the plugin tree.
+`DSH_HOME` only if the user moved it, `TMPDIR=$PREFIX/tmp`. Working directory: the workspace (or home). Start took
+11–16 s on the phone with the npm install, about half with pnpm; `initialize` waits for the plugin tree (browser
+access adds ~1.4 s, each MCP server ~0.15 s).
 
 ## Ubuntu chroot build
 

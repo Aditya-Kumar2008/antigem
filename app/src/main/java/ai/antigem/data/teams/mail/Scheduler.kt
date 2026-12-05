@@ -56,6 +56,15 @@ object Scheduler {
         c.live[row.id]?.let { s -> c.scope.launch { runCatching { s.stop() } } }
     }
 
+    /** The user directly asked for this: a round they started, or a task whose request came from them. */
+    fun userWork(batch: List<Letter>): Boolean = batch.any { l ->
+        when {
+            l.taskId != null -> c.db.task(l.taskId)?.let { t -> c.db.task(t.rootId)?.requester == "user" } == true
+            l.chatId != null -> l.from == "core" && l.kind == "message" || l.kind == "report"
+            else -> false
+        }
+    }
+
     private fun placeOf(l: Letter) = l.taskId?.let { "t:$it" } ?: l.chatId?.let { "c:$it" } ?: l.replyToSession?.let { "s:$it" } ?: "x"
 
     @Synchronized
@@ -70,13 +79,21 @@ object Scheduler {
             if (running.containsKey(memberId)) continue
             val m = c.member(memberId)
             if (m == null) { c.db.markDelivered(letters.map { it.id }); continue }
-            if (m.paused) continue
+            if (c.isPaused(m)) continue
             if (!MemberHealth.check(c.vm, m).ok) continue
             val lock = c.memberLocks.getOrPut(m.id) { Mutex() }
             if (lock.isLocked) continue // busy in a DM: answers when free
             val first = letters.minWith(compareBy({ it.priority }, { it.createdAt }))
             val place = placeOf(first)
             val batch = letters.filter { placeOf(it) == place }
+            // the daily budget: work the user didn't directly ask for waits (docs/teams/09-safety.md § Budgets)
+            if (!userWork(batch) && ai.antigem.data.teams.safety.Budget.exhausted()) {
+                ai.antigem.data.teams.safety.TeamNeeds.add(id = "budget-" + ai.antigem.data.teams.safety.Budget.today(), kind = "budget",
+                    memberId = null, taskId = null, chatId = null, itemId = "", tool = "budget",
+                    text = "Today's team budget (${c.company.value.dayTurnCap} member turns) is used. Work members started waits until tomorrow; your own chats still answer.",
+                    why = "the daily budget in Teams settings")
+                continue
+            }
             first.chatId?.let { runningChat[m.id] = it }
             running[m.id] = c.scope.launch {
                 try {

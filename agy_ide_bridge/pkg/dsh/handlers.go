@@ -138,6 +138,9 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"version":              version,
 		"pinned_version":       pinnedDshVersion,
 		"update_available":     m.BinPath == "" && version != "" && version != pinnedDshVersion,
+		// installed with npm (before 2026-12-05): the app asks the user to reinstall; the install job (Check & repair)
+		// installs it again with pnpm
+		"reinstall_needed":     m.BinPath == "" && version != "" && !pnpmInstalled(m.l.versionDir(version)),
 		"custom_bin":           m.BinPath,
 		"min_node_version":     minNodeVersion,
 		"install_size_bytes":   installedSize,

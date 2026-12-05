@@ -67,6 +67,7 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
                 }
                 Switch(checked = company.showTeamChatsInList, onCheckedChange = { TeamCore.saveCompany(company.copy(showTeamChatsInList = it)) })
             }
+            SafetySettings()
             Text(L.teams.settings.freshChats, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             Text(
                 L.teams.settings.aiProvidersKeepAChatsStart,
@@ -195,4 +196,73 @@ private fun NumberField(label: String, value: Int, modifier: Modifier = Modifier
         label = { Text(label) }, singleLine = true, modifier = modifier,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
     )
+}
+
+
+/** Notifications, quiet hours, the daily budget, access for everyone, "Always allow" rules (docs/teams/06 § Step 5, 09). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SafetySettings() {
+    val company by TeamCore.company.collectAsState()
+    val version by TeamCore.version.collectAsState()
+    fun save(c: ai.antigem.data.teams.CompanySettings) = TeamCore.saveCompany(c)
+    Text(L.teams.settings.notifications, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("smart" to L.teams.settings.smart, "needs_you" to L.teams.settings.onlyWhenWorkWaitsOnMe, "off" to L.teams.settings.off).forEach { (k, label) ->
+            FilterChip(selected = company.notifyMode == k, onClick = { save(company.copy(notifyMode = k)) }, label = { Text(label) })
+        }
+    }
+    Text(L.teams.settings.smartRepliesAndResultsYouAsked,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val q = company.quiet
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(L.teams.settings.quietWhileDoNotDisturbIs, modifier = Modifier.weight(1f))
+        Switch(checked = q.followDnd, onCheckedChange = { save(company.copy(quiet = q.copy(followDnd = it))) })
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(L.teams.settings.myOwnQuietHours, modifier = Modifier.weight(1f))
+        Switch(checked = q.ownHours, onCheckedChange = { save(company.copy(quiet = q.copy(ownHours = it))) })
+    }
+    if (q.ownHours) Row {
+        OutlinedTextField(value = q.from, onValueChange = { v -> if (Regex("\\d{0,2}:?\\d{0,2}").matches(v)) save(company.copy(quiet = q.copy(from = v))) },
+            label = { Text(L.teams.settings.fromHhMm) }, singleLine = true, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        OutlinedTextField(value = q.to, onValueChange = { v -> if (Regex("\\d{0,2}:?\\d{0,2}").matches(v)) save(company.copy(quiet = q.copy(to = v))) },
+            label = { Text(L.teams.settings.toHhMm) }, singleLine = true, modifier = Modifier.weight(1f))
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(L.teams.settings.stillTellMeWhenWorkWaits)
+            Text(L.teams.settings.duringQuietHoursEverythingElseWaits, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = q.stillBlocked, onCheckedChange = { save(company.copy(quiet = q.copy(stillBlocked = it))) })
+    }
+
+    Text(L.teams.settings.dailyBudget, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+    val used = remember(version) { runCatching { ai.antigem.data.teams.safety.Budget.usedToday() }.getOrDefault(0 to 0) }
+    Text(L.teams.settings.todayFirstMemberTurnsSecondOf(used.first, used.second),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    NumberField(L.teams.settings.turnsADayForWorkMembers, company.dayTurnCap, Modifier.fillMaxWidth()) { save(company.copy(dayTurnCap = it.coerceAtLeast(0))) }
+    Text("When it is used, members stop starting work on their own (handing out, side chats, routines); your own chats and tasks go on.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    Text(L.teams.settings.fewerQuestionsForAWhile, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(null to L.teams.settings.eachMembersOwnLevel, "auto" to L.teams.settings.autoForEveryone, "full" to L.teams.settings.fullForEveryone).forEach { (k, label) ->
+            FilterChip(selected = company.raiseTo == k, onClick = { save(company.copy(raiseTo = k)) }, label = { Text(label) })
+        }
+    }
+    Text(L.teams.settings.neverAboveAMembersHighestLevel,
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val rules = remember(version) { if (TeamCore.attached) TeamCore.db.allowRules() else emptyList() }
+    if (rules.isNotEmpty()) {
+        Text(L.teams.settings.alwaysAllowed, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+        rules.forEach { (mid, key) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${TeamCore.member(mid)?.name ?: "?"} · $key", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { TeamCore.db.removeAllow(mid, key); TeamCore.bump() }) { Text(L.teams.settings.remove) }
+            }
+        }
+    }
 }

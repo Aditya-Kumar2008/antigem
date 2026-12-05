@@ -51,6 +51,8 @@ data class DshStatus(
     val version: String = "",
     val pinned_version: String = "",
     val update_available: Boolean = false,
+    /** dsh was installed with npm (before 2026-12-05): ask the user to reinstall it, the "update" job does it with pnpm. */
+    val reinstall_needed: Boolean = false,
     /** The bridge runs a dsh given with --dsh-bin (installed by hand, not by the app). */
     val custom_bin: String = "",
     val min_node_version: String = "",

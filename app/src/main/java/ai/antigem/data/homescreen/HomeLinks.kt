@@ -63,6 +63,8 @@ object HomeLinks {
         data class RunEntry(val id: String) : Target
         /** A Teams chat (group, team chat, side chat). */
         data class TeamChat(val id: String) : Target
+        /** Teams' Needs-you list. */
+        data object TeamNeeds : Target
         data object TerminalWindow : Target
         data object VoiceCall : Target
         data object Jarvis : Target
@@ -85,6 +87,7 @@ object HomeLinks {
                 .apply { if (target.chroot) appendQueryParameter("rt", "chroot") }
             is Target.RunEntry -> b.authority("run").appendPath(target.id)
             is Target.TeamChat -> b.authority("team").appendPath(target.id)
+            Target.TeamNeeds -> b.authority("team-needs")
             Target.TerminalWindow -> b.authority("terminal-window")
             Target.VoiceCall -> b.authority("voice")
             Target.Jarvis -> b.authority("jarvis")
@@ -116,6 +119,7 @@ object HomeLinks {
                 )
                 "run" -> Target.RunEntry(seg.getOrNull(0) ?: return null)
                 "team" -> Target.TeamChat(seg.getOrNull(0) ?: return null)
+                "team-needs" -> Target.TeamNeeds
                 "terminal-window" -> Target.TerminalWindow
                 "voice" -> Target.VoiceCall
                 "jarvis" -> Target.Jarvis

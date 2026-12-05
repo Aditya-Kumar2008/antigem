@@ -263,7 +263,7 @@ object ChatEngine {
     /** Why [memberId] can't answer now (null: it can; busy elsewhere still can, it answers when free). */
     fun unavailable(memberId: String): String? {
         val m = c.member(memberId) ?: return "deleted"
-        if (m.paused) return "paused"
+        if (c.isPaused(m)) return "paused"
         val h = MemberHealth.check(c.vm, m)
         return if (h.ok) null else h.reason
     }

@@ -70,6 +70,8 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
             s.folder?.let { b.setWorkspaceOfNewChat(it) }
             s.model.takeIf { it.isNotBlank() }?.let { b.selectModel(it) }
             s.effort.takeIf { it.isNotBlank() }?.let { b.setEffort(it) }
+            // edits run, everything else asks and the team's broker decides by the member's level (09-safety.md)
+            if (s.access != Access.TALK && s.access != Access.READ) b.setPermissionMode("acceptEdits")
             b.teamSetup = claudeSetup(s)
             ClaudeSession(b, id)
         }
@@ -167,7 +169,9 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
             Access.READ -> listOf("Read", "Grep", "Glob", "WebSearch", "WebFetch", "TodoWrite")
             else -> null
         },
-        allowed_tools = listOf("mcp__$MCP_NAME")
+        allowed_tools = listOf("mcp__$MCP_NAME"),
+        // outward commands ask even in auto modes: the broker sends them to Needs you
+        ask_tools = ai.antigem.data.teams.safety.Policy.CLAUDE_ASK_RULES
     )
 
     /** Codex: developer instructions + its own MCP server whose tools are approved without asking. */
@@ -193,6 +197,10 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
                 listOf("read", "glob", "grep", "webfetch", "websearch", "skill").forEach { add(rule(it, "allow")) }
             }
             add(rule("${OPENCODE_SERVER}_*", "allow"))
+            // outward commands ask (last match wins): the broker sends them to Needs you
+            ai.antigem.data.teams.safety.Policy.OPENCODE_ASK_PREFIXES.forEach { p ->
+                add(buildJsonObject { put("action", "shell"); put("resource", "$p*"); put("effect", "ask") })
+            }
         }
         val change = buildJsonObject {
             put("agents", buildJsonObject {

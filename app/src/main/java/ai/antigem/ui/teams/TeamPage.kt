@@ -87,6 +87,8 @@ fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.team.more) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text(L.teams.team.editTeam) }, onClick = { menu = false; edit = true })
+                DropdownMenuItem(text = { Text(if (team.paused) L.teams.team.resumeTeam else L.teams.team.pauseTeam) },
+                    onClick = { menu = false; TeamCore.setTeamPaused(team.id, !team.paused) })
                 DropdownMenuItem(text = { Text(L.teams.team.deleteTeam) }, onClick = { menu = false; confirmDelete = true })
             }
         }

@@ -172,8 +172,16 @@ private fun TeamsHome(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.screen.more) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(L.teams.screen.settings) }, onClick = { menu = false; onSettings() })
+                    val company by TeamCore.company.collectAsState()
+                    DropdownMenuItem(text = { Text(if (company.paused) L.teams.screen.resumeEveryone else L.teams.screen.pauseEveryone) },
+                        onClick = { menu = false; TeamCore.setPausedAll(!company.paused) })
                 }
             }
+            var needsOpen by remember { mutableStateOf(false) }
+            val needsWanted by TeamsNav.needs.collectAsState()
+            LaunchedEffect(needsWanted) { if (needsWanted) { needsOpen = true; TeamsNav.needsShown() } }
+            NeedsStrip { needsOpen = true }
+            if (needsOpen) NeedsDialog { needsOpen = false }
             TabRow(selectedTabIndex = pager.currentPage) {
                 listOf(L.teams.screen.people, L.teams.screen.chats, L.teams.screen.tasks, L.teams.screen.activity).forEachIndexed { i, label ->
                     Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })

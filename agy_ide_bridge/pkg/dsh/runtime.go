@@ -1,7 +1,6 @@
 package dsh
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -75,23 +74,21 @@ func (m *Manager) ripgrepBin() string {
 	return bin
 }
 
-// npmCommand runs npm with node's own copy of it (no shebang or PATH lookup needed), else `npm` on PATH.
-func (m *Manager) npmCommand(ctx context.Context, node string, args ...string) (*exec.Cmd, error) {
-	if real, err := filepath.EvalSymlinks(node); err == nil {
-		cli := filepath.Join(filepath.Dir(filepath.Dir(real)), "lib", "node_modules", "npm", "bin", "npm-cli.js")
-		if _, err := os.Stat(cli); err == nil {
-			cmd := exec.CommandContext(ctx, node, append([]string{cli}, args...)...)
-			cmd.Env = m.env()
-			return cmd, nil
+// pnpmBin is the pnpm that installs dsh: Termux's package on Android (installed with nodejs), else `pnpm` on PATH
+// ("" when there is none). dsh's own plugin manager needs pnpm too.
+func (m *Manager) pnpmBin() string {
+	if p := m.termuxPrefix(); p != "" {
+		bin := filepath.Join(p, "bin", "pnpm")
+		if fi, err := os.Stat(bin); err == nil && !fi.IsDir() {
+			return bin
 		}
+		return ""
 	}
-	npm, err := exec.LookPath("npm")
+	bin, err := exec.LookPath("pnpm")
 	if err != nil {
-		return nil, fmt.Errorf("npm was not found next to %s or on PATH", node)
+		return ""
 	}
-	cmd := exec.CommandContext(ctx, npm, args...)
-	cmd.Env = m.env()
-	return cmd, nil
+	return bin
 }
 
 // dshArgs is how Node starts dsh: internals exposed (the Android replacement of node-addon-require-builtin needs
@@ -321,7 +318,9 @@ const { createRequire } = require("module");
 const { pathToFileURL } = require("url");
 const { execFileSync } = require("child_process");
 const dir = path.resolve(process.argv[2]);
-const req = createRequire(path.join(dir, "package.json"));
+// resolve from dsh's real folder, as dsh does: pnpm links only dsh at the top of node_modules (the rest sits in
+// node_modules/.pnpm), npm puts everything there
+const req = createRequire(fs.realpathSync(path.join(dir, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js")));
 const tmp = fs.mkdtempSync(path.join(dir, ".antigem-check-"));
 const say = (name, ok, detail) => process.stdout.write(JSON.stringify({ name, ok, detail: String(detail == null ? "" : detail).slice(0, 600) }) + "\n");
 async function check(name, fn) {

@@ -32,10 +32,11 @@ const (
 	// minNodeVersion is the pinned dsh's engines.node.
 	minNodeVersion = "24.9.0"
 
-	// installSpaceNeeded: the packages (~1.1 GB) plus npm's cache while installing.
+	// installSpaceNeeded: the packages (~0.7 GB) plus pnpm's store while installing (Android copies files out of the
+	// store: no hard links in app data).
 	installSpaceNeeded = 1500 << 20
-	// installedSize is what stays on disk after an install.
-	installedSize = 1100 << 20
+	// installedSize is what stays on disk after an install (measured 0.67 GB for 0.2.2-rc.5 on the phone).
+	installedSize = 700 << 20
 )
 
 // installJob is the one install / update / remove that can run at a time; the app polls it.
@@ -80,7 +81,12 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	if err := m.writeRuntimeFiles(); err != nil {
 		return err
 	}
-	if cur := m.l.installedVersion(); cur == pinnedDshVersion {
+	pnpm := m.pnpmBin()
+	if pnpm == "" {
+		return errors.New("pnpm was not found: DeepSeek Harness is installed with pnpm (npm install -g pnpm)")
+	}
+	cur := m.l.installedVersion()
+	if cur == pinnedDshVersion && pnpmInstalled(m.l.versionDir(cur)) {
 		j.logf("DeepSeek Harness %s is installed; checking it again.", cur)
 		dir := m.l.versionDir(cur)
 		if m.android() {
@@ -93,6 +99,9 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 		}
 		m.afterInstall(j, node)
 		return nil
+	} else if cur == pinnedDshVersion {
+		j.logf("DeepSeek Harness %s was installed with npm, which keeps a copy of a library under every package that "+
+			"pins another version of it (slower start, more storage): installing it again with pnpm.", cur)
 	} else if cur != "" {
 		j.logf("Installed: DeepSeek Harness %s. Installing %s, the version AntiGem supports.", cur, pinnedDshVersion)
 	}
@@ -111,6 +120,8 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 			_ = os.RemoveAll(stage)
 		}
 		_ = os.RemoveAll(m.l.npmCache())
+		_ = os.RemoveAll(m.l.pnpmStore())
+		_ = os.RemoveAll(m.l.pnpmCache())
 	}()
 	if err := os.WriteFile(filepath.Join(stage, "package.json"), []byte(`{"name":"antigem-dsh","private":true}`+"\n"), 0o644); err != nil {
 		return err
@@ -119,18 +130,18 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 	if m.android() {
 		pkgs = append(pkgs, "@img/sharp-wasm32@"+pinnedSharpVersion)
 	}
-	j.logf("Installing DeepSeek Harness %s with npm: about %d MB in ~660 packages, a few minutes on a phone…", pinnedDshVersion, installedSize>>20)
-	if err := m.npmInstall(ctx, j, node, stage, pkgs...); err != nil {
+	j.logf("Installing DeepSeek Harness %s with pnpm: about %d MB in ~610 packages…", pinnedDshVersion, installedSize>>20)
+	if err := m.pnpmAdd(ctx, j, pnpm, stage, pkgs...); err != nil {
 		return err
 	}
 	if _, err := os.Stat(binJS(stage)); err != nil {
-		return errors.New("npm finished, but dsh is missing from the install")
+		return errors.New("pnpm finished, but dsh is missing from the install")
 	}
 	if m.android() {
 		// the WebAssembly sharp has to match the sharp dsh uses
-		if v := packageVersion(filepath.Join(stage, "node_modules", "sharp")); v != "" && v != pinnedSharpVersion {
+		if v := firstPackageVersion(stage, "sharp"); v != "" && v != pinnedSharpVersion {
 			j.logf("dsh uses sharp %s: adding its WebAssembly build.", v)
-			if err := m.npmInstall(ctx, j, node, stage, "@img/sharp-wasm32@"+v); err != nil {
+			if err := m.pnpmAdd(ctx, j, pnpm, stage, "@img/sharp-wasm32@"+v); err != nil {
 				return err
 			}
 		}
@@ -142,6 +153,10 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 		return err
 	}
 	final := m.l.versionDir(pinnedDshVersion)
+	if m.l.installedVersion() == pinnedDshVersion {
+		// the folder in use is replaced (an npm install of this version redone with pnpm)
+		m.Stop()
+	}
 	_ = os.RemoveAll(final)
 	if err := os.Rename(stage, final); err != nil {
 		return err
@@ -157,7 +172,7 @@ func (m *Manager) install(ctx context.Context, j *installJob) error {
 }
 
 // ensureNode finds the Node.js dsh runs on and checks its version. On Android it installs Termux's nodejs (missing
-// or too old) and ripgrep first.
+// or too old), ripgrep and pnpm first.
 func (m *Manager) ensureNode(ctx context.Context, j *installJob) (string, error) {
 	if m.android() {
 		if err := m.ensureTermuxPackages(ctx, j); err != nil {
@@ -176,7 +191,7 @@ func (m *Manager) ensureNode(ctx context.Context, j *installJob) (string, error)
 	return node, nil
 }
 
-// ensureTermuxPackages installs Termux's nodejs and ripgrep when they are missing (or Node.js is too old).
+// ensureTermuxPackages installs Termux's nodejs, ripgrep and pnpm when they are missing (or Node.js is too old).
 func (m *Manager) ensureTermuxPackages(ctx context.Context, j *installJob) error {
 	var need []string
 	if node := m.nodeBin(); node == "" || !versionAtLeast(m.toolVersion(node), minNodeVersion) {
@@ -184,6 +199,9 @@ func (m *Manager) ensureTermuxPackages(ctx context.Context, j *installJob) error
 	}
 	if m.ripgrepBin() == "" {
 		need = append(need, "ripgrep")
+	}
+	if m.pnpmBin() == "" {
+		need = append(need, "pnpm")
 	}
 	if len(need) == 0 {
 		return nil
@@ -204,20 +222,36 @@ func (m *Manager) ensureTermuxPackages(ctx context.Context, j *installJob) error
 	return nil
 }
 
-// npmInstall installs packages into dir. Install scripts are not run: none is needed (npm 12 blocks them anyway,
-// and the ones in dsh's tree build things Android has no use for).
-func (m *Manager) npmInstall(ctx context.Context, j *installJob, node, dir string, pkgs ...string) error {
-	args := append([]string{"install"}, pkgs...)
-	args = append(args, "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", "--no-update-notifier", "--no-progress", "--loglevel=warn")
-	cmd, err := m.npmCommand(ctx, node, args...)
-	if err != nil {
-		return err
+// pnpmAdd installs packages into dir with pnpm, as dsh's own repository does. pnpm keeps each package version once
+// (node_modules/.pnpm) and links it to every package that uses it. npm can hoist only one version of a library: dsh
+// 0.2.2's 68 plugins pin zod 4.6.6 exactly, the MCP SDK takes the newer 4.6.7, so npm nested 67 copies of 4.6.6
+// (half the disk, and dsh loaded 6,000 files at every start instead of 1,600).
+//
+// The layout settings are on the command line, so the user's own pnpm config cannot change what was tested; the
+// store and metadata cache are in our folder and deleted after the install. Install scripts are not run: none is
+// needed, and the ones in dsh's tree build things Android has no use for.
+func (m *Manager) pnpmAdd(ctx context.Context, j *installJob, pnpm, dir string, pkgs ...string) error {
+	args := append([]string{"add"}, pkgs...)
+	args = append(args, "--ignore-scripts", "--ignore-workspace", "--reporter=append-only",
+		"--config.store-dir="+m.l.pnpmStore(), "--config.cache-dir="+m.l.pnpmCache(),
+		"--config.node-linker=isolated", "--config.hoist=true",
+		"--config.auto-install-peers=true", "--config.strict-peer-dependencies=false")
+	if m.android() {
+		// Android refuses hard links in app data (SELinux); pnpm would find that out and copy anyway
+		args = append(args, "--config.package-import-method=copy")
 	}
-	cmd.Env = append(cmd.Env, "npm_config_cache="+m.l.npmCache())
+	cmd := exec.CommandContext(ctx, pnpm, args...)
+	cmd.Env = m.env()
 	if err := m.runCmdLogged(j, cmd, dir); err != nil {
-		return fmt.Errorf("npm install failed: %w", err)
+		return fmt.Errorf("pnpm install failed: %w", err)
 	}
 	return nil
+}
+
+// pnpmInstalled reports whether a version folder was installed with pnpm (installs before 2026-12-05 used npm).
+func pnpmInstalled(dir string) bool {
+	fi, err := os.Stat(filepath.Join(dir, "node_modules", ".pnpm"))
+	return err == nil && fi.IsDir()
 }
 
 // checkSpace refuses an install that would fill the disk halfway through.
@@ -296,7 +330,7 @@ func (m *Manager) remove(j *installJob, deleteSettings bool) error {
 			return err
 		}
 	}
-	paths := []string{m.l.current(), m.l.current() + ".new", m.l.versionsDir(), m.l.npmCache(), m.l.rtDir()}
+	paths := []string{m.l.current(), m.l.current() + ".new", m.l.versionsDir(), m.l.npmCache(), m.l.pnpmStore(), m.l.pnpmCache(), m.l.rtDir()}
 	if deleteSettings {
 		paths = append(paths, m.l.configFile(), m.l.metaFile())
 	}
@@ -313,7 +347,7 @@ func (m *Manager) remove(j *installJob, deleteSettings bool) error {
 		}
 	}
 	if m.android() {
-		j.logf("Termux's nodejs and ripgrep packages stay installed (other tools may use them).")
+		j.logf("Termux's nodejs, ripgrep and pnpm packages stay installed (other tools may use them).")
 	}
 	return nil
 }
@@ -454,21 +488,31 @@ func exportedNames(js string) []string {
 	return out
 }
 
-// packageCopies finds every installed copy of a package in an npm prefix (npm may nest a second version under a
-// dependent), from npm's own record of the tree.
+// packageCopies finds every installed copy of a package (real folders, each once): pnpm keeps each version in
+// node_modules/.pnpm/<name@version…>/node_modules/<name>; npm (installs before pnpm) may nest a second version under a
+// dependent, which its own record of the tree lists.
 func packageCopies(dir, pkg string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(p string) {
-		if seen[p] {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil || seen[real] {
 			return
 		}
-		if fi, err := os.Stat(filepath.Join(p, "package.json")); err == nil && !fi.IsDir() {
-			seen[p] = true
-			out = append(out, p)
+		if fi, err := os.Stat(filepath.Join(real, "package.json")); err == nil && !fi.IsDir() {
+			seen[real] = true
+			out = append(out, real)
 		}
 	}
 	add(filepath.Join(dir, "node_modules", filepath.FromSlash(pkg)))
+	store := filepath.Join(dir, "node_modules", ".pnpm")
+	if entries, err := os.ReadDir(store); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && e.Name() != "node_modules" {
+				add(filepath.Join(store, e.Name(), "node_modules", filepath.FromSlash(pkg)))
+			}
+		}
+	}
 	var lock struct {
 		Packages map[string]json.RawMessage `json:"packages"`
 	}
@@ -485,6 +529,14 @@ func packageCopies(dir, pkg string) []string {
 		}
 	}
 	return out
+}
+
+// firstPackageVersion is the version of the first installed copy of a package ("" when there is none).
+func firstPackageVersion(dir, pkg string) string {
+	if copies := packageCopies(dir, pkg); len(copies) > 0 {
+		return packageVersion(copies[0])
+	}
+	return ""
 }
 
 // packageVersion is the version in a package folder's package.json ("" when unreadable).
@@ -511,11 +563,12 @@ func nodeArch() string {
 }
 
 // linkRipgrep adds the package @vscode/ripgrep looks for on this platform (`@vscode/ripgrep-android-<arch>`, which
-// npm has no build of) with bin/rg linked to Termux's ripgrep (rg).
+// npm has no build of) with bin/rg linked to Termux's ripgrep (rg). It goes at the top of node_modules, where
+// @vscode/ripgrep's require.resolve reaches it from its own folder in both layouts.
 func linkRipgrep(dir, rg string) error {
 	name := "ripgrep-android-" + nodeArch()
 	pkgDir := filepath.Join(dir, "node_modules", "@vscode", name)
-	version := packageVersion(filepath.Join(dir, "node_modules", "@vscode", "ripgrep"))
+	version := firstPackageVersion(dir, "@vscode/ripgrep")
 	if version == "" {
 		version = "0.0.0"
 	}

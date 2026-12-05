@@ -688,10 +688,13 @@ fun dshChatOnScreenNow(): Boolean =
 fun dshStateOnScreen(): DshState =
     ai.antigem.ui.chat.ChatViewModelHolder.peek()?.dshBackend?.state?.collectAsState()?.value ?: DshState.CHECKING
 
-/** The dsh chat's controls strip, for the chat screen. */
+/** The dsh chat's controls strip, for the chat screen (with the question to reinstall an npm install of dsh). */
 @Composable
 fun DshControlsStripOnScreen() {
-    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.dshBackend?.let { DshControlsStrip(it) }
+    ai.antigem.ui.chat.ChatViewModelHolder.peek()?.dshBackend?.let {
+        DshControlsStrip(it)
+        DshReinstallDialog(it)
+    }
 }
 
 /** dsh's model picker, for the chat screen. */

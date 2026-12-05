@@ -15,12 +15,13 @@ import (
 // layout is where the bridge keeps DeepSeek Harness. Everything the bridge owns lives under ~/.local/share/dsh; dsh's
 // own data (chats, attachments, skills) stays in ~/.dsh and is never touched by install, update or remove.
 //
-//	versions/<version>/      `npm install @deepseek-ai/dsh@<version>` prefix (only one version is kept)
+//	versions/<version>/      `pnpm add @deepseek-ai/dsh@<version>` folder (only one version is kept)
 //	versions/.<v>.partial/   an install in progress, renamed into place only when it is complete and checked
 //	current -> versions/<v>  the version in use
 //	antigem/                 files the bridge writes for dsh: preload with the Android fixes, install check,
 //	                         companion plugin, profile patch, control socket
-//	npm-cache/               npm's cache while installing (deleted afterwards)
+//	pnpm-store/, pnpm-cache/ pnpm's package store and metadata cache while installing (deleted afterwards)
+//	npm-cache/               npm's cache of installs made before pnpm (deleted on the next install)
 //	config.json              provider, model, API keys (0600), custom providers, MCP servers
 type layout struct{ root string }
 
@@ -30,6 +31,8 @@ func (l layout) stageDir(v string) string   { return filepath.Join(l.root, "vers
 func (l layout) current() string            { return filepath.Join(l.root, "current") }
 func (l layout) rtDir() string              { return filepath.Join(l.root, "antigem") }
 func (l layout) npmCache() string           { return filepath.Join(l.root, "npm-cache") }
+func (l layout) pnpmStore() string          { return filepath.Join(l.root, "pnpm-store") }
+func (l layout) pnpmCache() string          { return filepath.Join(l.root, "pnpm-cache") }
 func (l layout) preload() string            { return filepath.Join(l.rtDir(), "preload.cjs") }
 func (l layout) checkScript() string        { return filepath.Join(l.rtDir(), "antigem-check.cjs") }
 func (l layout) configFile() string         { return filepath.Join(l.root, "config.json") }

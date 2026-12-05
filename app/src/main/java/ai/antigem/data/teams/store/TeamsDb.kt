@@ -198,6 +198,51 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         doneAt = c.getColumnIndexOrThrow("doneAt").let { i -> if (c.isNull(i)) null else c.getLong(i) }, updatedAt = c.long("updatedAt")
     )
 
+    // ------------------------------------------------------------------ needs you, allow rules, usage (Phase 4)
+
+    fun putNeed(id: String, kind: String, memberId: String?, taskId: String?, chatId: String?, payload: String, level: Int) {
+        writableDatabase.insertWithOnConflict("needs", null, ContentValues().apply {
+            put("id", id); put("kind", kind); put("memberId", memberId); put("taskId", taskId); put("chatId", chatId)
+            put("payload", payload); put("level", level); put("createdAt", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /** Open needs: (id, kind, memberId, taskId, chatId, payload, level, createdAt). */
+    fun openNeeds(): List<Array<Any?>> =
+        readableDatabase.rawQuery("SELECT id, kind, memberId, taskId, chatId, payload, level, createdAt FROM needs WHERE resolvedAt IS NULL ORDER BY createdAt", null).use { c ->
+            generateSequence { if (c.moveToNext()) arrayOf<Any?>(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6), c.getLong(7)) else null }.toList()
+        }
+
+    fun resolveNeed(id: String) {
+        writableDatabase.update("needs", ContentValues().apply { put("resolvedAt", System.currentTimeMillis()) }, "id = ?", arrayOf(id))
+    }
+
+    fun addAllow(memberId: String, key: String) {
+        writableDatabase.insertWithOnConflict("allow", null, ContentValues().apply {
+            put("memberId", memberId); put("key", key); put("createdAt", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    fun allowKeys(memberId: String): Set<String> =
+        readableDatabase.rawQuery("SELECT key FROM allow WHERE memberId = ?", arrayOf(memberId)).use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(0) else null }.toSet()
+        }
+
+    fun allowRules(): List<Pair<String, String>> =
+        readableDatabase.rawQuery("SELECT memberId, key FROM allow ORDER BY createdAt", null).use { c ->
+            generateSequence { if (c.moveToNext()) c.getString(0) to c.getString(1) else null }.toList()
+        }
+
+    fun removeAllow(memberId: String, key: String) {
+        writableDatabase.delete("allow", "memberId = ? AND key = ?", arrayOf(memberId, key))
+    }
+
+    /** Member turns since [since] (all, and those not the user's own work: place != dm). */
+    fun turnsSince(since: Long): Pair<Int, Int> =
+        readableDatabase.rawQuery("SELECT COUNT(*), SUM(CASE WHEN place = 'free' THEN 1 ELSE 0 END) FROM usage WHERE at >= ?", arrayOf(since.toString())).use { c ->
+            if (c.moveToNext()) c.getInt(0) to c.getInt(1) else 0 to 0
+        }
+
     // ------------------------------------------------------------------ letters (docs/teams/02-runtime.md § Letters)
 
     fun addLetter(l: ai.antigem.data.teams.Letter) {

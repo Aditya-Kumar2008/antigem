@@ -42,11 +42,50 @@ object TeamNotifier {
     private val posts = ArrayDeque<Long>()
     @Volatile private var folded = 0
 
+    /** Held during quiet hours: (updates, needs you); one summary when they end. */
+    @Volatile private var heldUpdates = 0
+    @Volatile private var heldNeeds = 0
+    @Volatile private var wasQuiet = false
+
+    /** Quiet now: Android's Do Not Disturb (when followed) or the user's own hours. */
+    fun isQuiet(): Boolean {
+        val app = runCatching { TeamCore.app }.getOrNull() ?: return false
+        val q = TeamCore.company.value.quiet
+        if (q.followDnd) {
+            val nm = app.getSystemService(NotificationManager::class.java)
+            if (nm != null && nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return true
+        }
+        if (!q.ownHours) return false
+        fun mins(s: String) = s.split(":").let { (it.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (it.getOrNull(1)?.toIntOrNull() ?: 0) }
+        val cal = java.util.Calendar.getInstance()
+        val now = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val from = mins(q.from); val to = mins(q.to)
+        return if (from <= to) now in from until to else now >= from || now < to
+    }
+
+    /** Called every minute by the core: quiet hours ended → one summary of what was held. */
+    fun tick() {
+        val quiet = isQuiet()
+        if (wasQuiet && !quiet && (heldUpdates > 0 || heldNeeds > 0)) {
+            val app = runCatching { TeamCore.app }.getOrNull()
+            if (app != null) postAwaySummary(app)
+            heldUpdates = 0; heldNeeds = 0
+        }
+        wasQuiet = quiet
+    }
+
     fun onLine(chat: TeamChat, m: Member, text: String, level: Int, seq: Long) {
         if (level < 2 || chat.kind == ChatKind.SIDE) return
         if (chat.notifyMode == "off" || chat.mutedUntil > System.currentTimeMillis()) return
-        // the app is open: the chat's dot (and later the pet) shows it, never a system notification (06 § Being-there rule)
-        if (AttentionHub.appVisible.value) return
+        val mode = TeamCore.company.value.notifyMode
+        if (mode != "smart") return
+        if (TeamCore.member(m.id)?.notify == "off") return
+        // the app is open: the chat's dot and the pet show it, never a system notification (06 § Being-there rule)
+        if (AttentionHub.appVisible.value) {
+            ai.antigem.data.attention.AgentNotifier.teamPet(ai.antigem.data.attention.AgentNotifier.PetCue.DONE, "${m.name}: ${text.take(60)}")
+            return
+        }
+        if (isQuiet()) { heldUpdates++; return }
         val app = runCatching { TeamCore.app }.getOrNull() ?: return
         val nm = NotificationManagerCompat.from(app)
         if (!nm.areNotificationsEnabled()) return
@@ -122,7 +161,75 @@ object TeamNotifier {
             .setAuthenticationRequired(true).build()
     }
 
+    // ------------------------------------------------------------------ needs you (level 3)
+
+    private const val CH_NEEDS = "teams_needs_you"
+    private const val ID_NEEDS = 7804
+
+    fun onNeeds(item: ai.antigem.data.teams.safety.TeamNeeds.Item) {
+        val name = item.memberId?.let { TeamCore.member(it)?.name } ?: L.teams.teamNotifier.teams
+        ai.antigem.data.attention.AgentNotifier.teamPet(ai.antigem.data.attention.AgentNotifier.PetCue.NEEDS_YOU, L.teams.teamNotifier.nameNeedsYou(name))
+        if (TeamCore.company.value.notifyMode == "off") return
+        if (AttentionHub.appVisible.value) return
+        if (isQuiet() && !TeamCore.company.value.quiet.stillBlocked) { heldNeeds++; return }
+        val app = runCatching { TeamCore.app }.getOrNull() ?: return
+        val nm = NotificationManagerCompat.from(app)
+        if (!nm.areNotificationsEnabled()) return
+        ensureChannel(app)
+        val open = PendingIntent.getActivity(app, ("needs|${item.id}").hashCode(), HomeLinks.intent(app, HomeLinks.Target.TeamNeeds),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val what = when (item.kind) {
+            "approval" -> L.teams.teamNotifier.nameWantsToRunValue(name, item.text.take(140))
+            "question" -> "$name asks: ${item.text.take(140)}"
+            else -> item.text.take(160)
+        }
+        val n = NotificationCompat.Builder(app, CH_NEEDS)
+            .setSmallIcon(R.drawable.ic_notif_attention)
+            .setContentTitle(L.teams.teamNotifier.nameNeedsYou(name))
+            .setContentText(what)
+            .setSubText(item.why.take(80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$what\n${item.why}"))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setGroup(GROUP)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            // risky or outward: approved inside the app only (docs/teams/09-safety.md)
+            .addAction(0, L.teams.teamNotifier.open, open)
+            .build()
+        runCatching { nm.notify("team-needs:" + item.id, ID_NEEDS, n) }
+    }
+
+    fun clearNeeds(id: String) {
+        val app = runCatching { TeamCore.app }.getOrNull() ?: return
+        runCatching { NotificationManagerCompat.from(app).cancel("team-needs:$id", ID_NEEDS) }
+    }
+
+    private fun postAwaySummary(app: android.content.Context) {
+        if (!NotificationManagerCompat.from(app).areNotificationsEnabled()) return
+        ensureChannel(app)
+        val open = PendingIntent.getActivity(app, "team|away".hashCode(), HomeLinks.intent(app, HomeLinks.Target.TeamNeeds),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val text = listOfNotNull(heldUpdates.takeIf { it > 0 }?.let { L.teams.teamNotifier.countUpdates(it) }, heldNeeds.takeIf { it > 0 }?.let { L.teams.teamNotifier.valueNeedYou(it) }).joinToString(", ")
+        val n = NotificationCompat.Builder(app, CH_MESSAGES)
+            .setSmallIcon(R.drawable.ic_home_check)
+            .setContentTitle(L.teams.teamNotifier.whileYouWereAway)
+            .setContentText(text)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setGroup(GROUP)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify("team:away", ID, n) }
+    }
+
     private fun ensureChannel(app: android.content.Context) {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val sys = app.getSystemService(NotificationManager::class.java)
+            if (sys != null && sys.getNotificationChannel(CH_NEEDS) == null) {
+                sys.createNotificationChannel(NotificationChannel(CH_NEEDS, "Teams · needs you", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = L.teams.teamNotifier.aMembersWorkWaitsForYour
+                })
+            }
+        }
         if (Build.VERSION.SDK_INT < 26) return
         val sys = app.getSystemService(NotificationManager::class.java) ?: return
         if (sys.getNotificationChannel(CH_MESSAGES) == null) {

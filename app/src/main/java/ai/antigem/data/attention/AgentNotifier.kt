@@ -145,8 +145,21 @@ object AgentNotifier {
     val petEvents: SharedFlow<PetEvent> = _petEvents.asSharedFlow()
 
     private val _waitingChats = MutableStateFlow(0)
-    /** How many chats wait for the user (an approval or an answer): the pets' badge. */
+    /** How many chats wait for the user (an approval or an answer): the pets' badge. Teams' Needs-you items count too. */
     val waitingChats: StateFlow<Int> = _waitingChats.asStateFlow()
+    @Volatile private var genericWaiting = 0
+    @Volatile private var teamWaiting = 0
+
+    /** Teams (docs/teams/07-pets.md § 2): its Needs-you count joins the pet's badge. */
+    fun setTeamWaiting(n: Int) {
+        teamWaiting = n
+        _waitingChats.value = genericWaiting + teamWaiting
+    }
+
+    /** Teams' news for the pet (a reply or result for the user while the app is open, something that needs the user). */
+    fun teamPet(cue: PetCue, line: String) {
+        _petEvents.tryEmit(PetEvent(cue, line))
+    }
 
     /**
      * The chat a double-tap on the pet opens: the one waiting for the user the longest, else the one working that
@@ -242,7 +255,8 @@ object AgentNotifier {
         endSeen.keys.retainAll(now.keys)
         prev = now
         updateWorkingLine(now)
-        _waitingChats.value = now.values.count { it.isWaiting && eligible(it) }
+        genericWaiting = now.values.count { it.isWaiting && eligible(it) }
+        _waitingChats.value = genericWaiting + teamWaiting
     }
 
     private fun key(chat: String, item: String) = chat + "\u0000" + item
