@@ -25,6 +25,8 @@ body:
     attributes:
       label: Confirm all of these (required)
       options:
+        - label: I read the [issue guide](https://github.com/antigem/antigem/blob/standalone/ISSUE_GUIDE.md). I understand that an issue without the details it asks for, or with no reply to a question for 7 days, is closed.
+          required: true
         - label: I searched the [existing issues](https://github.com/antigem/antigem/issues?q=is%3Aissue) and this has not been asked yet.
           required: true
         - label: I have **personally used** what I am asking for (on PC, in another app or in AntiGem's terminal), for real work, not only read about it.
