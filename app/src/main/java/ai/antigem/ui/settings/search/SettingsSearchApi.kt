@@ -87,12 +87,17 @@ fun Modifier.searchTarget(section: SettingsSection, title: String): Modifier {
         val flash = remember { Animatable(0f) }
         // the row's height, from its last draw (a plain holder: drawing must not change state)
         val height = remember { floatArrayOf(0f) }
+        val talkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
+        val view = androidx.compose.ui.platform.LocalView.current
         LaunchedEffect(t.token) {
             // after the page's slide-in, so the scroll isn't lost in the transition
             delay(320)
             // the row with some room above and below, close to the middle instead of at an edge
             val h = height[0]
             runCatching { requester.bringIntoView(Rect(0f, -h * 1.5f, 1f, h * 2.5f)) }
+            // TalkBack: the flash isn't seen, so the row's name is said (it is now in the middle of the screen)
+            @Suppress("DEPRECATION")
+            if (talkBackOn) view.announceForAccessibility(title)
             repeat(2) {
                 flash.animateTo(1f, tween(220))
                 flash.animateTo(0f, tween(380))

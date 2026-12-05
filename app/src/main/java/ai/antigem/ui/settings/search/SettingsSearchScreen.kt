@@ -61,6 +61,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -206,6 +208,20 @@ internal fun SettingsSearchScreen(
         keyboard?.show()
     }
 
+    // TalkBack only: the results' count (or "nothing found") is said once typing pauses, since the list changes silently
+    val talkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
+    val view = LocalView.current
+    if (talkBackOn) {
+        LaunchedEffect(query, index) {
+            if (query.isBlank() || index == null) return@LaunchedEffect
+            kotlinx.coroutines.delay(700)
+            @Suppress("DEPRECATION")
+            view.announceForAccessibility(
+                if (hits.isEmpty()) L.settings.search.nothingFoundForQuery(query.trim()) else L.settings.search.countResults(hits.size)
+            )
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         // the field
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,7 +240,11 @@ internal fun SettingsSearchScreen(
                 Icon(Icons.Outlined.Search, null, tint = onSurface.copy(alpha = 0.6f), modifier = Modifier.size(19.dp))
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.weight(1f).heightIn(min = 46.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text(L.settings.search.searchSettings, fontSize = 15.sp, color = onSurface.copy(alpha = 0.45f))
+                    // the field itself is named "Search settings": the placeholder isn't read a second time
+                    if (query.isEmpty()) Text(
+                        L.settings.search.searchSettings, fontSize = 15.sp, color = onSurface.copy(alpha = 0.45f),
+                        modifier = Modifier.clearAndSetSemantics { }
+                    )
                     BasicTextField(
                         value = query,
                         onValueChange = onQueryChange,
@@ -416,7 +436,9 @@ private fun ResultRow(hit: SettingsHit, showTop: Boolean, onOpen: (SettingsIndex
         when {
             isSwitch && v is Boolean -> Switch(
                 checked = v,
-                onCheckedChange = { on -> scope.launch { JarvisMcp.searchSet(jarvis!!, on.toString()); refresh++ } }
+                onCheckedChange = { on -> scope.launch { JarvisMcp.searchSet(jarvis!!, on.toString()); refresh++ } },
+                // TalkBack: "Vibrate when a chat finishes, Switch, On" instead of a bare "Switch"
+                modifier = Modifier.semantics { contentDescription = e.title }
             )
             else -> {
                 shownValue(v)?.let {

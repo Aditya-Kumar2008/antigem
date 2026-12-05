@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -514,6 +515,9 @@ fun SettingsDialog(
         }
     }
 
+    val searchTalkBackOn = ai.antigem.ui.components.rememberTalkBackOn()
+    val searchView = androidx.compose.ui.platform.LocalView.current
+
     /** Opens a search result: its page (and sub-page), then the row scrolls into view and flashes. */
     fun openSearchResult(e: ai.antigem.ui.settings.search.SettingsIndexEntry) {
         leave {
@@ -526,8 +530,11 @@ fun SettingsDialog(
                 else -> Unit
             }
             val nav = ai.antigem.ui.settings.search.SettingsSearchNav
-            nav.target = if (e.kind == ai.antigem.ui.settings.search.SettingsIndexEntry.Kind.PAGE) null
-                else ai.antigem.ui.settings.search.SearchTarget(e.section, e.title, System.nanoTime())
+            val isPage = e.kind == ai.antigem.ui.settings.search.SettingsIndexEntry.Kind.PAGE
+            nav.target = if (isPage) null else ai.antigem.ui.settings.search.SearchTarget(e.section, e.title, System.nanoTime())
+            // TalkBack: a page opened from search says its name (a row says its own once it is scrolled to)
+            @Suppress("DEPRECATION")
+            if (isPage && searchTalkBackOn) searchView.announceForAccessibility(e.title)
             searchOpen = false
             currentSection = e.section
             searchReturn = e.section
@@ -561,6 +568,8 @@ fun SettingsDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+                // under the search screen: TalkBack can't wander into the page it covers
+                .then(if (searchOpen) Modifier.clearAndSetSemantics { } else Modifier)
         ) {
             // Top App Bar
             TopAppBar(
