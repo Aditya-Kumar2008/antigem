@@ -223,7 +223,7 @@ class NetcapVpnService : VpnService() {
         // a tap opens the Network page (in the main app, or the Interceptor window when that was used last)
         val open = PendingIntent.getActivity(this, 0, ai.antigem.ui.netcap.NetFloating.openIntent(this), pendingFlags())
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_antigem)
             .setContentTitle(if (paused) L.netcap.ui.notifPaused else if (rootMode) L.netcap.service.capturingRoot else L.netcap.service.capturing)
             .setContentText(L.netcap.service.status(list.joinToString(", ").ifEmpty { "…" }, flows))
             .setOngoing(true)

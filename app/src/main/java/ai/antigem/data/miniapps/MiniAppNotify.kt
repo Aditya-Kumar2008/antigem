@@ -229,7 +229,7 @@ object MiniAppNotify {
 
         // small icon: the app's own monochrome glyph if it has one, else AntiGem's
         val small = p.optString("smallIcon").takeIf { it.isNotBlank() }?.let { bitmap(context, app, it, 96) }
-        if (small != null) b.setSmallIcon(IconCompat.createWithBitmap(small)) else b.setSmallIcon(R.mipmap.ic_launcher)
+        if (small != null) b.setSmallIcon(IconCompat.createWithBitmap(small)) else b.setSmallIcon(R.drawable.ic_notif_antigem)
         val large = p.optString("icon").let { if (it.isBlank()) MiniApps.iconBitmap(app, 128) else bitmap(context, app, it, 256) }
         if (large != null) b.setLargeIcon(large)
         if (color != null) { b.color = color; b.setColorized(p.optBoolean("colorized")) }

@@ -64,7 +64,7 @@ object NetcapPausedNotice {
         val open = PendingIntent.getActivity(context, 33, ai.antigem.ui.netcap.NetFloating.openIntent(context, pausedId = first.id), flags)
         val title = if (first.phase == "response") L.netcap.ui.pausedResponse else L.netcap.ui.pausedRequest
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_antigem)
             .setContentTitle(if (count > 1) L.netcap.ui.pausedNoticeMany(count) else title)
             .setContentText("${first.method} ${first.url}".trim())
             .setStyle(NotificationCompat.BigTextStyle().bigText("${first.method} ${first.url}".trim() +

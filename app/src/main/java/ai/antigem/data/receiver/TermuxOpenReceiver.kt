@@ -204,7 +204,7 @@ open class TermuxOpenReceiver : BroadcastReceiver() {
                     }
 
                     val notif = NotificationCompat.Builder(context, CHANNEL_ID)
-                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setSmallIcon(R.drawable.ic_notif_antigem)
                         .setContentTitle(title)
                         .setContentText(description)
                         .setContentIntent(pendingIntent)

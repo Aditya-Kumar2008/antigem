@@ -47,7 +47,7 @@ object VScreenNotice {
         val stop = PendingIntent.getBroadcast(context, 42, Intent(context, VScreenStopReceiver::class.java).setAction(ACTION_STOP), flags)
         val text = app?.let { appLabel(context, it) }?.let { L.vscreen.notice.inFront(it) } ?: L.vscreen.notice.noApp
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notif_antigem)
             .setContentTitle(L.vscreen.notice.title)
             .setContentText(text)
             .setOngoing(true)

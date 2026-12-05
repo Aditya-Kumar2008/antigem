@@ -102,7 +102,7 @@ class MiniAppBackgroundWorker(context: Context, params: WorkerParameters) : Coro
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("mini_apps_background") == null)
             nm.createNotificationChannel(NotificationChannel("mini_apps_background", "Mini app background tasks", NotificationManager.IMPORTANCE_MIN))
         val n = NotificationCompat.Builder(applicationContext, "mini_apps_background")
-            .setSmallIcon(R.mipmap.ic_launcher).setContentTitle(L.miniapps.miniAppBackgroundWorker.miniAppTask).setContentText(inputData.getString("task").orEmpty())
+            .setSmallIcon(R.drawable.ic_notif_antigem).setContentTitle(L.miniapps.miniAppBackgroundWorker.miniAppTask).setContentText(inputData.getString("task").orEmpty())
             .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).build()
         return ForegroundInfo(0x6d1a, n)
     }
