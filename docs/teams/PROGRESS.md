@@ -465,3 +465,20 @@ first when picking the work up.
 - Health reasons (MemberHealth) and Growth history labels are still English (also read by agents).
 - Test data on the phone: team Review pair (Ben, Vera), task #14.
 
+## After Phase 7 (2026-12-05, user: "add those worth adding")
+- **AntiGem's own notification** gets "Teams: 2 working · 1 needs you" while members work or something waits on the
+  user (`TeamCore.statusLine`, observed in `AntiGemService.observeTeams`; only the text changes, only when it differs;
+  nothing shown when Teams is idle).
+- **Member chats in the chat list** show the member's face and "Raj · <title>" (`TeamCore.memberOfListedChat`, an
+  in-memory map refreshed with the hidden-chat gate; other chats unchanged). Fixes the Phase 1 leftover "drawer rows
+  of member DMs show the agent icon".
+- Not done on purpose: Startup template, removing Jarvis' own teams (user's call later).
+- Phone-tested: the chat list shows "Raj · Lin's Nepal capital question" / "Mia · Continue WebSockets chat" with their
+  faces, other chats unchanged; AntiGem's notification read "Teams: 1 working · 0 sessions" while Raj worked on #15 and
+  "0 sessions" after. Faces under 30 dp were cut off (the pet is drawn at a fixed size) → `FaceArt` zooms out below
+  30 dp to keep the 30 dp framing (faces of 30 dp and more unchanged).
+- Test data: task #15 (Raj).
+- **Settings → Teams** (user, 2026-12-05): a Teams row in the app's Settings just above Jarvis, opening the same
+  settings as Teams ⋮ → Settings (`TeamsSettingsContent`, shared by both; `SettingsSection.TEAMS` in SettingsDialog).
+  Phone-checked: row above Jarvis, page opens with the Settings header.
+

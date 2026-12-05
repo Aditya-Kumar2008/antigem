@@ -71,7 +71,8 @@ fun FaceArt(look: MemberLook, size: Dp, name: String) {
         kind = kind,
         look = PetLook(palette = look.colorSet),
         modifier = Modifier.size(size),
-        zoom = 1.25f,
+        // the pet is drawn at a fixed size: small faces (the chat list's 19 dp) zoom out to keep the 30 dp framing
+        zoom = if (size < 30.dp) 1.25f * size.value / 30f else 1.25f,
         interactive = false,
         showBubble = false,
         haptics = false,

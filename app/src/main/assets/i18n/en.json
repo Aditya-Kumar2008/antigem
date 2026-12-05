@@ -11189,7 +11189,17 @@
     "teams.needsUi.nameAsks": "{name} asks",
     "teams.needsUi.aMember": "A member",
     "teams.teamChat.nameHost": "{name} · host",
-    "teams.teamChat.nameWillAnswerWhenFreeState": "{name} will answer when free ({state})"
+    "teams.teamChat.nameWillAnswerWhenFreeState": "{name} will answer when free ({state})",
+    "teams.teamCore.teamsValue": "Teams: {value}",
+    "teams.teamCore.countWorking": {
+      "one": "{count} working",
+      "other": "{count} working"
+    },
+    "teams.teamCore.countNeedYou": {
+      "one": "{count} needs you",
+      "other": "{count} need you"
+    },
+    "settings.dialog.aiMembersAndTeamsNotificationsQuiet": "AI members and teams: notifications, quiet hours, budget, growth, fresh chats"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

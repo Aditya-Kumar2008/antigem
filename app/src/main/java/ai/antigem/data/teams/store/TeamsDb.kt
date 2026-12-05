@@ -96,6 +96,15 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         return all to listed
     }
 
+    /** Native chat id → member id of the DMs the user opened (listed, not archived): the chat list shows their faces. */
+    fun listedMembers(): Map<String, String> {
+        val out = HashMap<String, String>()
+        readableDatabase.rawQuery("SELECT nativeChatId, memberId FROM sessions WHERE listed = 1 AND archived = 0", null).use { c ->
+            while (c.moveToNext()) out[c.getString(0)] = c.getString(1)
+        }
+        return out
+    }
+
     fun deleteSessionsOf(memberId: String) {
         writableDatabase.delete("sessions", "memberId = ?", arrayOf(memberId))
     }

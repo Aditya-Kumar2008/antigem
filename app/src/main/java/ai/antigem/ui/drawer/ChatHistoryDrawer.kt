@@ -1677,6 +1677,8 @@ private fun ChatHistoryItemRow(
     var showRename by remember { mutableStateOf(false) }
     val hasActions = conversationHasActions(conv)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // a Teams member's chat (one the user opened): the member's face and name instead of the agent's chat icon
+    val member = if (isSubagent || isJarvis) null else ai.antigem.data.teams.TeamCore.memberOfListedChat(conv.id)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1745,7 +1747,9 @@ private fun ChatHistoryItemRow(
                 val isCodexChat = conv.agent == ai.antigem.domain.model.AgentKind.CODEX
                 val isLocalChat = conv.agent == ai.antigem.domain.model.AgentKind.LOCAL
                 val isDshChat = conv.agent == ai.antigem.domain.model.AgentKind.DSH
-                if (isJarvis) {
+                if (member != null) {
+                    ai.antigem.ui.teams.MemberFace(member, 19.dp)
+                } else if (isJarvis) {
                     ai.antigem.ui.jarvis.JarvisBotIcon(19.dp, ai.antigem.ui.jarvis.Cyan.copy(alpha = if (isSelected) 1f else 0.85f))
                 } else Icon(
                     // an Antigravity cloud chat (Remote Agents) shows a cloud
@@ -1783,7 +1787,7 @@ private fun ChatHistoryItemRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = displayName,
+                text = if (member != null) "${member.name} · $displayName" else displayName,
                 fontSize = if (isSubagent) 12.8.sp else 13.5.sp,
                 fontWeight = if (isSelected) FontWeight.SemiBold else if (isSubagent) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,

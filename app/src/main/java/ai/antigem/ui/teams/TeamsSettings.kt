@@ -46,9 +46,20 @@ import ai.antigem.i18n.L
 import kotlinx.coroutines.launch
 
 /** Settings → Teams (docs/teams/08-ui.md): fresh chats per agent and per model (02-runtime.md § Fresh chats), the chat list. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        TeamsTopBar(title = L.teams.settings.teamsSettings, onBack = onBack)
+        TeamsSettingsContent(vm, Modifier.weight(1f))
+    }
+}
+
+/** The settings themselves: on the Teams page (Teams ⋮ → Settings) and in the app's Settings → Teams. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier) {
+    // Teams starts with the app's screen; until then there is nothing to set
+    if (!TeamCore.attached) return
     val company by TeamCore.company.collectAsState()
     val enabled by vm.enabledAgents.collectAsState()
     val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
@@ -57,9 +68,7 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
     fun save(key: String, card: FreshCard?) {
         TeamCore.saveCompany(company.copy(fresh = if (card == null) company.fresh - key else company.fresh + (key to card)))
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
-        TeamsTopBar(title = L.teams.settings.teamsSettings, onBack = onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.teams.settings.showTeamChatsInTheChat, style = MaterialTheme.typography.bodyLarge)
@@ -100,7 +109,6 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
                 }) { Text(L.teams.settings.addCard) }
             }
             Spacer(Modifier.height(48.dp))
-        }
     }
 }
 

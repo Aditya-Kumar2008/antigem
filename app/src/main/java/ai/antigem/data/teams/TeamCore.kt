@@ -114,7 +114,27 @@ object TeamCore {
     internal fun refreshHidden() {
         val (all, listed) = db.allNativeIds()
         HiddenChats.set(all, listed, files.readCompany().showTeamChatsInList)
+        listedMembers = db.listedMembers()
         bump()
+    }
+
+    /** Native chat id → member id of the member chats in the chat list (kept in memory: the list asks for every row). */
+    @Volatile
+    private var listedMembers: Map<String, String> = emptyMap()
+
+    /** The member whose DM [nativeId] is, when it is in the chat list (its row shows the member's face and name). */
+    fun memberOfListedChat(nativeId: String): Member? = if (!attached) null else listedMembers[nativeId]?.let { member(it) }
+
+    /** "Teams: 2 working · 1 needs you" for AntiGem's own notification; null while nothing is going on. */
+    fun statusLine(): String? {
+        if (!attached) return null
+        val w = working.size
+        val n = ai.antigem.data.teams.safety.TeamNeeds.items.value.size
+        if (w == 0 && n == 0) return null
+        return ai.antigem.i18n.L.teams.teamCore.teamsValue(listOfNotNull(
+            w.takeIf { it > 0 }?.let { ai.antigem.i18n.L.teams.teamCore.countWorking(it) },
+            n.takeIf { it > 0 }?.let { ai.antigem.i18n.L.teams.teamCore.countNeedYou(it) }
+        ).joinToString(" · "))
     }
 
     fun member(id: String?): Member? = id?.let { k -> _members.value.firstOrNull { it.id == k || it.name.equals(k, true) } }
