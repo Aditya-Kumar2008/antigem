@@ -96,4 +96,4 @@ By contributing, you agree that your contribution is licensed under the [GNU Gen
 
 ## Be kind
 
-Be respectful and patient with everyone: other contributors, people asking for help, and maintainers. Harassment or abuse gets you removed from the project's spaces.
+Be respectful and patient with everyone: other contributors, people asking for help, and maintainers. Harassment or abuse gets you removed from the project's spaces. The full rules, and how to report a problem privately, are in our [Code of Conduct](https://github.com/antigem/.github/blob/main/CODE_OF_CONDUCT.md).
