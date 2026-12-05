@@ -58,6 +58,8 @@ type Source struct {
 	Path string `json:"path"`
 	// Commit is the commit the files were downloaded at (empty when it couldn't be resolved)
 	Commit string `json:"commit,omitempty"`
+	// Upstream is set for a community plugin: the author's repository and the reviewed commit it was installed from
+	Upstream string `json:"upstream,omitempty"`
 }
 
 type root struct {

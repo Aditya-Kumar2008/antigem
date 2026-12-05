@@ -31,6 +31,8 @@ object PetStore {
     private const val MAX_INDEX = 4L * 1024 * 1024
     private val COMMIT = Regex("^[0-9a-f]{40}$")
     private val REPO = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+    /** A file path in a community pet's repository: plain URL-safe names, no "..". */
+    private val COMMUNITY_PATH = Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
 
     /** One place pets come from: a GitHub repository (and branch / folder) or an index.json link. */
     data class Source(
@@ -232,6 +234,11 @@ object PetStore {
         val commit = p.optString("commit").lowercase().takeIf { COMMIT.matches(it) }.orEmpty()
         val preview = p.optString("preview")
         val previewCommit = p.optString("preview_commit").lowercase().takeIf { COMMIT.matches(it) }.orEmpty()
+        // A community pet (antigem_pets community/<id>.json): its files are in its maker's repository, always read at
+        // the reviewed commit (never a branch), and the zip is still checked against sha256 before it is imported.
+        val upstream = p.optString("repo").takeIf { it.isNotEmpty() }
+        if (upstream != null && (!REPO.matches(upstream) || commit.isEmpty() || !COMMUNITY_PATH.matches(zip))) return null
+        fun upstreamUrl(file: String) = "https://raw.githubusercontent.com/$upstream/$commit/$file"
         fun strings(k: String) = p.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } }.orEmpty()
         val authors = p.optJSONArray("authors")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("name")?.takeIf { n -> n.isNotBlank() } } }.orEmpty()
         return Entry(
@@ -247,9 +254,13 @@ object PetStore {
             animations = p.optInt("animations"),
             frames = p.optInt("frames"),
             states = strings("states"),
-            previewUrl = if (preview.isBlank() || preview.contains("..")) "" else s.fileUrl(preview, previewCommit),
-            zipUrl = s.fileUrl(zip, commit),
-            zipFallbackUrl = s.fileUrl(zip, ""),
+            previewUrl = when {
+                preview.isBlank() || preview.contains("..") -> ""
+                upstream != null -> if (COMMUNITY_PATH.matches(preview)) upstreamUrl(preview) else ""
+                else -> s.fileUrl(preview, previewCommit)
+            },
+            zipUrl = if (upstream != null) upstreamUrl(zip) else s.fileUrl(zip, commit),
+            zipFallbackUrl = if (upstream != null) upstreamUrl(zip) else s.fileUrl(zip, ""),
             size = p.optLong("size"),
             sha256 = sha,
             link = p.optString("source").takeIf { it.startsWith("https://") } ?: s.page,

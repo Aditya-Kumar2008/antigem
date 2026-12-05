@@ -133,6 +133,9 @@ private fun RepoPluginRow(repo: PluginRepo, plugin: RepoPlugin, busy: Boolean, o
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text("${plugin.name} · ${PluginVersions.label(plugin.version)}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // a community plugin: made by someone else, reviewed and listed by this repository, installed from theirs
+            if (plugin.owner.isNotBlank()) Text(L.settings.pluginRepositoriesTab.communityByOwnerFromRepo(plugin.owner, plugin.upstream),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (plugin.description.isNotBlank()) Text(plugin.description, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (installed != null) Text(when {
                 comparison == null -> L.settings.pluginRepositoriesTab.installedLabelAsFoldername(PluginVersions.label(installed.version), installed.folderName)

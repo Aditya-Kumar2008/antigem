@@ -125,7 +125,20 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if commit != "" {
 			at.Ref = commit
 		}
-		if err := m.downloadFolder(at, p, pkg, t); err != nil {
+		upstream := ""
+		if strings.HasPrefix(p, "community/") {
+			// a community plugin: from its author's repository at the reviewed commit, every file checked (community.go)
+			entry, err := m.communityEntryAt(at, p)
+			if err != nil {
+				fail(w, err)
+				return
+			}
+			if err := m.downloadCommunity(entry, pkg, t); err != nil {
+				fail(w, err)
+				return
+			}
+			upstream = entry.Source.Repo + "@" + entry.Source.Commit
+		} else if err := m.downloadFolder(at, p, pkg, t); err != nil {
 			fail(w, err)
 			return
 		}
@@ -134,7 +147,7 @@ func (m *Manager) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fail(w, fmt.Errorf("%s in %s has no manifest.json", p, repo.slug()))
 			return
 		}
-		m.respondInstall(w, pkg, req.Folder, req.UpdateID, req.AsNew, &Source{repo.slug(), repo.Ref, p, commit})
+		m.respondInstall(w, pkg, req.Folder, req.UpdateID, req.AsNew, &Source{repo.slug(), repo.Ref, p, commit, upstream})
 	case "/repo/list":
 		var req struct{ Repo string }
 		if !decode(w, r, &req) {

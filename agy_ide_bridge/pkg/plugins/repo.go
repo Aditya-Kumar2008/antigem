@@ -42,6 +42,9 @@ type RepoPlugin struct {
 	Version     string `json:"version"`
 	Description string `json:"description"`
 	IconURL     string `json:"iconUrl"`
+	// Owner and Upstream are set for community plugins (community.go): who made it and the repository it comes from
+	Owner    string `json:"owner,omitempty"`
+	Upstream string `json:"upstream,omitempty"`
 }
 
 type RepoListing struct {
@@ -201,7 +204,28 @@ func (m *Manager) tree(r Repo) ([]treeEntry, error) {
 
 // ---- listing ----
 
+// listRepo is the repository's own plugins, then its community plugins (community.go), if it lists any.
 func (m *Manager) listRepo(r Repo) (RepoListing, error) {
+	listing, err := m.listOwn(r)
+	if err != nil {
+		return listing, err
+	}
+	// a community list that can't be read only leaves those plugins out
+	if community, cerr := m.communityList(r); cerr == nil {
+		own := map[string]bool{}
+		for _, p := range listing.Plugins {
+			own[p.Path] = true
+		}
+		for _, e := range community {
+			if !own[e.Path] {
+				listing.Plugins = append(listing.Plugins, e.plugin())
+			}
+		}
+	}
+	return listing, nil
+}
+
+func (m *Manager) listOwn(r Repo) (RepoListing, error) {
 	index, ok, err := m.text(m.rawURL(r, repoIndex))
 	if err != nil {
 		return RepoListing{}, err
@@ -301,7 +325,7 @@ func (m *Manager) repoPlugin(r Repo, p string, entry, manifest map[string]interf
 	if name == "" {
 		name = p
 	}
-	return RepoPlugin{p, field("id"), name, field("version"), field("description"), iconURL}
+	return RepoPlugin{Path: p, ID: field("id"), Name: name, Version: field("version"), Description: field("description"), IconURL: iconURL}
 }
 
 // ---- downloading one folder ----

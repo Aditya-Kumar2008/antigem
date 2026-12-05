@@ -6861,6 +6861,7 @@
     "settings.pluginRepositoriesTab.updateAvailableLabelLabel2": "Update available: {label} → {label2}",
     "settings.pluginRepositoriesTab.installedUpToDate": "Installed · up to date",
     "settings.pluginRepositoriesTab.installedLabelIsNewerThanThis": "Installed {label} is newer than this repository's",
+    "settings.pluginRepositoriesTab.communityByOwnerFromRepo": "Community · by @{owner} · from {repo}",
     "settings.pluginRepositoriesTab.readingTheRepository": "Reading the repository…",
     "settings.pluginRepositoriesTab.downloading": "Downloading",
     "settings.pluginRepositoriesTab.extracting": "Extracting",

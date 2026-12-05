@@ -77,7 +77,8 @@ object PluginBridge {
         val body = post("repo/list", JSONObject().put("repo", repo))
         val plugins = body.optJSONArray("plugins") ?: JSONArray()
         RepoListing(body.optString("title"), (0 until plugins.length()).map { i ->
-            plugins.getJSONObject(i).let { RepoPlugin(it.getString("path"), it.optString("id"), it.optString("name"), it.optString("version"), it.optString("description"), it.optString("iconUrl")) }
+            plugins.getJSONObject(i).let { RepoPlugin(it.getString("path"), it.optString("id"), it.optString("name"), it.optString("version"), it.optString("description"), it.optString("iconUrl"),
+                it.optString("owner"), it.optString("upstream")) }
         }, body.optBoolean("fromIndex"))
     }
 
