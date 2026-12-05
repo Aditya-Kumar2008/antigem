@@ -125,3 +125,17 @@ jobs:
           files: output/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # CHANGELOG.md: every change of every version (version.json keeps only the current one), rebuilt from the
+      # history of version.json, for people and AI tools. A push with this token starts no other workflow.
+      - name: Update CHANGELOG.md
+        run: |
+          python3 scripts/changelog_history.py
+          git add CHANGELOG.md
+          if git diff --cached --quiet; then echo "CHANGELOG.md is up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update CHANGELOG.md for ${{ steps.version.outputs.tag }}"
+          # another commit may have landed during the build
+          git pull --rebase --autostash origin "${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.ref_name }}"
