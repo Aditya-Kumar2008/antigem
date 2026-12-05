@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -57,7 +59,7 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
 /** The settings themselves: on the Teams page (Teams ⋮ → Settings) and in the app's Settings → Teams. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier) {
+fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpenTeams: (() -> Unit)? = null) {
     // Teams starts with the app's screen; until then there is nothing to set
     if (!TeamCore.attached) return
     val company by TeamCore.company.collectAsState()
@@ -69,6 +71,23 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier) {
         TeamCore.saveCompany(company.copy(fresh = if (card == null) company.fresh - key else company.fresh + (key to card)))
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            // in the app's Settings: the way to the Teams page itself (members, teams, chats live there)
+            onOpenTeams?.let { open ->
+                Card(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp).clickable(onClick = open)) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Groups, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(L.teams.settings.openTheTeamsPage, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(L.teams.settings.addMembersAndTeamsSeeTheir, style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.teams.settings.showTeamChatsInTheChat, style = MaterialTheme.typography.bodyLarge)

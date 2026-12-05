@@ -481,4 +481,6 @@ first when picking the work up.
 - **Settings → Teams** (user, 2026-12-05): a Teams row in the app's Settings just above Jarvis, opening the same
   settings as Teams ⋮ → Settings (`TeamsSettingsContent`, shared by both; `SettingsSection.TEAMS` in SettingsDialog).
   Phone-checked: row above Jarvis, page opens with the Settings header.
+- Settings → Teams starts with an "Open the Teams page" card (only there, not on the Teams page's own settings):
+  Settings closes and the Teams page from the page overview opens (`TeamsNav.open()`). Phone-checked.
 

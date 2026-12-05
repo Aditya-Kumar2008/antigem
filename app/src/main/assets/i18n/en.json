@@ -11199,7 +11199,9 @@
       "one": "{count} needs you",
       "other": "{count} need you"
     },
-    "settings.dialog.aiMembersAndTeamsNotificationsQuiet": "AI members and teams: notifications, quiet hours, budget, growth, fresh chats"
+    "settings.dialog.aiMembersAndTeamsNotificationsQuiet": "AI members and teams: notifications, quiet hours, budget, growth, fresh chats",
+    "teams.settings.openTheTeamsPage": "Open the Teams page",
+    "teams.settings.addMembersAndTeamsSeeTheir": "Add members and teams, see their chats, tasks and routines. It is also in the page switcher (the grid button)."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

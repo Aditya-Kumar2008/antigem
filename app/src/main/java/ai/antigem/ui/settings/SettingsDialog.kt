@@ -836,7 +836,9 @@ fun SettingsDialog(
                     // the same settings as Teams ⋮ → Settings (docs/teams/08-ui.md § Settings → Teams)
                     SettingsSection.TEAMS -> ai.antigem.ui.teams.TeamsSettingsContent(
                         vm = ai.antigem.ui.chat.ChatViewModelHolder.get(androidx.compose.ui.platform.LocalContext.current.applicationContext as android.app.Application),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        // Settings closes and the Teams page (the one in the page overview) opens
+                        onOpenTeams = { leave { ai.antigem.ui.teams.TeamsNav.open(); onDismiss() } }
                     )
                     SettingsSection.JARVIS -> ai.antigem.ui.jarvis.JarvisSettingsScreen(
                         cardBg = cardBg,
