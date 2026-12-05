@@ -45,7 +45,7 @@ fun ToolOutputDialog(
     var wrapLines by remember { mutableStateOf(true) }
     val rows = remember(output) { toolOutputRows(output) }
     val lineCount = remember(output) { countLines(output) }
-    val textColor = ai.antigem.theme.AppColors.editorText
+    val textColor = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
     val style = remember(textColor) {
         TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp, color = textColor)
     }

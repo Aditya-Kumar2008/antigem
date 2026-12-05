@@ -898,7 +898,7 @@ fun LocalToolsInstallDialog(
                                         fontSize = 11.5.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
+                                        color = ai.antigem.theme.AppColors.onTerminal(Color.White)
                                     )
                                 }
                                 Icon(
@@ -940,7 +940,7 @@ fun LocalToolsInstallDialog(
                                                 } else if (logLine.contains("✓") || logLine.contains("Success") || logLine.contains("ready") || logLine.contains("Extracted")) {
                                                     QuotaGreen
                                                 } else {
-                                                    ai.antigem.theme.AppColors.editorText
+                                                    ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
                                                 }
                                             )
                                         }

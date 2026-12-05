@@ -650,7 +650,7 @@ internal fun LogBox(lines: List<String>) {
         Modifier.fillMaxWidth().heightIn(max = 180.dp).clip(RoundedCornerShape(8.dp))
             .background(ai.antigem.theme.AppColors.terminalBg).verticalScroll(scroll).padding(10.dp)
     ) {
-        Text(lines.joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, color = ai.antigem.theme.AppColors.editorText, lineHeight = 14.sp)
+        Text(lines.joinToString("\n"), fontFamily = FontFamily.Monospace, fontSize = 10.5.sp, color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText), lineHeight = 14.sp)
     }
 }
 

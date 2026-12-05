@@ -355,7 +355,7 @@ fun LocalServerOutputDialog(
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp,
                                 lineHeight = 13.sp,
-                                color = ai.antigem.theme.AppColors.editorText
+                                color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
                             )
                         }
                     } else {
@@ -370,7 +370,7 @@ fun LocalServerOutputDialog(
                                 text = L.components.localServerOutput.noBridgeProcessRunningTapRestart,
                                 fontFamily = FontFamily.Monospace,
                                 fontSize = 12.sp,
-                                color = ai.antigem.theme.AppColors.editorMuted,
+                                color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorMuted, 0.6f),
                                 lineHeight = 18.sp
                             )
                         }

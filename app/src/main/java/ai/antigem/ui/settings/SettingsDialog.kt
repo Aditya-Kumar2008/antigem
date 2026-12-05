@@ -6917,7 +6917,7 @@ private fun ScriptExecutionDialog(
                                 cleanLine.startsWith("✅") || cleanLine.startsWith("🎉") || cleanLine.contains("Success", ignoreCase = true) -> ai.antigem.theme.AppColors.success
                                 cleanLine.startsWith("⚠️") || cleanLine.contains("Note:", ignoreCase = true) || cleanLine.contains("Warning:", ignoreCase = true) -> ai.antigem.theme.AppColors.warning
                                 cleanLine.startsWith("=") || cleanLine.startsWith("[") -> ai.antigem.theme.AppColors.info
-                                else -> ai.antigem.theme.AppColors.editorText
+                                else -> ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
                             }
                             Text(
                                 text = cleanLine,
@@ -7119,7 +7119,7 @@ private fun CommandExecutionDialog(
                                 cleanLine.contains("ERROR", ignoreCase = true) || cleanLine.contains("FAILED", ignoreCase = true) -> ai.antigem.theme.AppColors.danger
                                 cleanLine.contains("SUCCESS", ignoreCase = true) || cleanLine.contains("✓") || cleanLine.contains("Setting up termux-api") -> ai.antigem.theme.AppColors.success
                                 cleanLine.startsWith("⚡") -> ai.antigem.theme.AppColors.accentTeal
-                                else -> ai.antigem.theme.AppColors.editorText
+                                else -> ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
                             }
                             Text(
                                 text = cleanLine,

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -390,6 +391,17 @@ object AppColors {
     val terminalBg: Color get() = ThemeManager.colors.terminalBg
     val terminalFg: Color get() = ThemeManager.colors.terminalFg
     val terminalCursor: Color get() = ThemeManager.colors.terminalCursor
+
+    /** Whether the terminal is light (the light themes with a wallpaper have one): what is drawn on [terminalBg] must be dark. */
+    val terminalIsLight: Boolean get() = terminalBg.luminance() > 0.5f
+
+    /**
+     * Text or an icon drawn on [terminalBg]: [onDark] (what it always was) on a dark terminal; on a light terminal the
+     * terminal's own text color instead, [lightAlpha] strong for quieter text (keeping [onDark]'s own alpha).
+     */
+    fun onTerminal(onDark: Color, lightAlpha: Float = 1f): Color =
+        if (terminalIsLight) terminalFg.copy(alpha = onDark.alpha * lightAlpha) else onDark
+
     val inverseSurface: Color get() = ThemeManager.colors.inverseSurface
     val inverseOnSurface: Color get() = ThemeManager.colors.inverseOnSurface
 }

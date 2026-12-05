@@ -102,7 +102,7 @@ internal fun ToolOutputText(
         fontFamily = FontFamily.Monospace,
         fontSize = 11.sp,
         lineHeight = 16.sp,
-        color = ai.antigem.theme.AppColors.editorText,
+        color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText),
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())

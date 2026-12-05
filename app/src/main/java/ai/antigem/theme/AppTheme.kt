@@ -467,37 +467,37 @@ object BuiltInThemes {
                 0xFFEEF2F6, 0xFFEEF2F6, 0xFFFFFFFF, 0xFFE0E7EE, 0xFF1E2A36, 0xFF556677,
                 0xFF3B6E8F, 0xFF5B8C7A, 0xFF8A6FB0, 0xFF2F7D4F, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF1B2733, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("sunny_sky", L.theme.appTheme.sunnySky, L.theme.appTheme.aSoftBlueSkyWithAWarmSun, false,
                 0xFFF2F7FC, 0xFFF2F7FC, 0xFFFFFFFF, 0xFFE3ECF6, 0xFF1C2733, 0xFF566576,
                 0xFF2F7DD1, 0xFFE58E2A, 0xFF7C6FD6, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF1B2430, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("green_meadow", L.theme.appTheme.greenMeadow, L.theme.appTheme.rollingGreenHillsWithTinyFlowers, false,
                 0xFFF4F8F1, 0xFFF4F8F1, 0xFFFFFFFF, 0xFFE3EDDC, 0xFF1E2A1F, 0xFF59685A,
                 0xFF3F8F4F, 0xFFD08A1E, 0xFF8E6FC9, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF1B261D, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("seaside", L.theme.appTheme.seaside, L.theme.appTheme.aSandyShoreSoftWavesAndSeagulls, false,
                 0xFFF3F8FA, 0xFFF3F8FA, 0xFFFFFFFF, 0xFFE0ECF1, 0xFF17262E, 0xFF536873,
                 0xFF1C8FB0, 0xFFE0784A, 0xFF7C6FD6, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF15232B, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("desert_dawn", L.theme.appTheme.desertDawn, L.theme.appTheme.aBigSoftSunRisingOverSand, false,
                 0xFFFBF5EE, 0xFFFBF5EE, 0xFFFFFFFF, 0xFFF1E6D8, 0xFF2B2118, 0xFF6E5E4E,
                 0xFFC2652A, 0xFFB8862A, 0xFF8E6FC9, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF2B2118, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("lavender_fields", L.theme.appTheme.lavenderFields, L.theme.appTheme.rowsOfLavenderRunningToThe, false,
                 0xFFF8F5FC, 0xFFF8F5FC, 0xFFFFFFFF, 0xFFECE6F6, 0xFF241D33, 0xFF625A75,
                 0xFF7C5CC4, 0xFFC2588F, 0xFF3F8F7F, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF211B2E, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("autumn_leaves", L.theme.appTheme.autumnLeaves, L.theme.appTheme.aLeafyBranchFallingLeavesAnd, false,
                 0xFFFBF6F0, 0xFFFBF6F0, 0xFFFFFFFF, 0xFFF2E8DC, 0xFF2A1F17, 0xFF6E5D4F,
                 0xFFC0562B, 0xFFB57A1F, 0xFF8A6E3C, 0xFF2F8A4C, 0xFFB7791F, 0xFFC62828, 0xFF2F6FB5,
                 0xFF2A1F17, listOf(0xFFC4A7E7, 0xFF8EC5E8, 0xFFB5D49A, 0xFFF4B183, 0xFF7C8B99, 0xFF9CC3E6, 0xFFF2D58A, 0xFFDCE3EA)
-            ).whiteOnRedButtons(),
+            ).whiteOnRedButtons().lightTerminal(),
             seeded("sky", L.theme.appTheme.sky, L.theme.appTheme.crispAiryLightBlue, false,
                 0xFFF5F8FC, 0xFFF5F8FC, 0xFFFFFFFF, 0xFFE3EBF5, 0xFF0F1B2D, 0xFF52637A,
                 0xFF2563EB, 0xFF0EA5E9, 0xFF7C3AED, 0xFF16A34A, 0xFFB45309, 0xFFDC2626, 0xFF0284C7,
@@ -647,6 +647,43 @@ object BuiltInThemes {
 
     /** Red buttons (Exit, Delete) with white text on a deep red, whatever the theme's brighter red works out to. */
     private fun AppTheme.whiteOnRedButtons() = copy(colors = colors + mapOf("error" to 0xFFDA373C, "on_error" to 0xFFFFFFFF))
+
+    /**
+     * A light terminal, for the light themes with a wallpaper. The wallpaper shows through the terminal
+     * (ThemeExtras.terminalWallpaper): over a light picture the dark terminal of the other light themes became a mid
+     * grey on which neither the text nor the colored names (folders, links, programs) could be read. This one is light
+     * like the chat: the theme's background and text, and the program colors are the theme's own red, green, yellow,
+     * blue and teal (and a magenta), darkened until they read on that background. Bold text is drawn in the bright
+     * colors (TerminalRenderer), so those are the same colors, not lighter ones; "white" is the theme's grey text.
+     */
+    private fun AppTheme.lightTerminal(): AppTheme {
+        fun c(k: String) = Color(colors.getValue(k).toInt())
+        val bg = c("background")
+        val fg = c("on_background")
+        fun readable(color: Color): Color {
+            var out = color
+            var t = 0f
+            while (ThemeTokens.contrast(out, bg) < 5f && t < 1f) {
+                t += 0.04f
+                out = lerp(color, Color.Black, t)
+            }
+            return out
+        }
+        val red = readable(c("danger"))
+        val green = readable(c("success"))
+        val yellow = readable(c("warning"))
+        val blue = readable(c("info"))
+        val magenta = readable(Color(0xFFA626A4))
+        val cyan = readable(c("accent_teal"))
+        val ansi = listOf(fg, red, green, yellow, blue, magenta, cyan, readable(c("on_surface_variant")),
+            lerp(fg, bg, 0.45f), red, green, yellow, blue, magenta, cyan, fg)
+        val m = colors.toMutableMap()
+        m["terminal_bg"] = colors.getValue("background")
+        m["terminal_fg"] = colors.getValue("on_background")
+        m["terminal_cursor"] = colors.getValue("primary")
+        ansi.forEachIndexed { i, v -> m["ansi_$i"] = v.toArgb().toLong() and 0xFFFFFFFFL }
+        return copy(colors = m)
+    }
 
     fun default(dark: Boolean): AppTheme = all.first { it.id == if (dark) DARK_DEFAULT else LIGHT_DEFAULT }
 

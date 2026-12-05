@@ -125,7 +125,7 @@ private fun CommandConfirmCard(initial: String, onCancel: () -> Unit, onRun: (St
                         onValueChange = { value = it },
                         singleLine = singleLine,
                         maxLines = if (singleLine) 1 else 12,
-                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = ai.antigem.theme.AppColors.editorText),
+                        textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 19.sp, color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)),
                         cursorBrush = androidx.compose.ui.graphics.SolidColor(ClaudeTerracotta),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.None,

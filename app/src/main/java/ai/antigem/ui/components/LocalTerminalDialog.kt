@@ -35,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -212,7 +211,7 @@ fun LocalTerminalContent(
                 )
                 Text(
                     text = L.components.localTerminal.restoringActiveTerminalSessions,
-                    color = Color.LightGray,
+                    color = ai.antigem.theme.AppColors.onTerminal(Color.LightGray, 0.7f),
                     fontSize = 13.sp
                 )
             }
@@ -223,13 +222,15 @@ fun LocalTerminalContent(
     val view = androidx.compose.ui.platform.LocalView.current
 
     val isDialog = (view.parent as? androidx.compose.ui.window.DialogWindowProvider) != null
-    DisposableEffect(Unit) {
+    // the bars' icons: white on a dark terminal, dark on a light one
+    val terminalIsLight = ai.antigem.theme.AppColors.terminalIsLight
+    DisposableEffect(terminalIsLight) {
         val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             ?: (view.context as? android.app.Activity)?.window
         if (window != null) {
             if (isDialog) {
-                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
+                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = terminalIsLight
+                androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = terminalIsLight
             }
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
@@ -566,7 +567,7 @@ fun LocalTerminalContent(
                                         .width(36.dp)
                                         .height(4.dp)
                                         .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White.copy(alpha = 0.35f))
+                                        .background(ai.antigem.theme.AppColors.onTerminal(Color.White.copy(alpha = 0.35f)))
                                 )
                             }
                         }
@@ -589,7 +590,7 @@ fun LocalTerminalContent(
                                 text = activeTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = ai.antigem.theme.AppColors.onTerminal(Color.White),
                                 maxLines = 1,
                                 modifier = Modifier.weight(1f)
                             )
@@ -602,7 +603,7 @@ fun LocalTerminalContent(
                                     Icon(
                                         imageVector = if (isMaximized) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                                         contentDescription = if (isMaximized) L.components.localTerminal.minimizeRestore else L.components.localTerminal.maximize,
-                                        tint = Color.LightGray,
+                                        tint = ai.antigem.theme.AppColors.onTerminal(Color.LightGray, 0.7f),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -631,14 +632,14 @@ fun LocalTerminalContent(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = L.common.close,
-                                    tint = Color.White,
+                                    tint = ai.antigem.theme.AppColors.onTerminal(Color.White),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = ai.antigem.theme.AppColors.editorText.copy(alpha = 0.1f), thickness = 0.5.dp)
+                HorizontalDivider(color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText.copy(alpha = 0.1f)), thickness = 0.5.dp)
             }
 
             // NATIVE TERMUX TERMINAL VIEW (Full Screen, spans from the very top pixel)
@@ -1351,9 +1352,8 @@ private fun ExtraKey(
         isPressed -> Color.White
         isLocked -> Color.White
         isActive -> ClaudeTerracotta
-        // Termux: white keys on its black bar; a light terminal theme keeps the theme's text color
-        ai.antigem.theme.AppColors.terminalBg.luminance() < 0.5f -> Color.White
-        else -> ai.antigem.theme.AppColors.editorText
+        // Termux: white keys on its black bar; a light terminal: the terminal's own (dark) text color
+        else -> ai.antigem.theme.AppColors.onTerminal(Color.White)
     }
 
     val border = when {

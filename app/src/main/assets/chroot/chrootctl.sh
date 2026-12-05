@@ -494,10 +494,30 @@ write_exec_file() {  # $1 = uid, $2 = gid
     ( set -C; : > "$f" ) 2>/dev/null || die "cannot create $f"
     cwd=""
     [ -n "$CWD_B64" ] && cwd=$(b64d "$CWD_B64")
+    # ls's colors, once per user (a marker in .antigem, made like the file above: never through a symlink): see below
+    lsfix=0
+    if [ "$1" != 0 ] && [ -d "$META" ] && [ ! -e "$META/dircolors.$1" ] && [ ! -L "$META/dircolors.$1" ]; then
+        ( set -C; : > "$META/dircolors.$1" ) 2>/dev/null && lsfix=1
+    fi
     {
         echo "rm -f /tmp/$name"
         echo "export TERM=$(sq "$TERM_ARG") COLORTERM=truecolor"
         echo '[ -n "$LANG" ] || export LANG=C.UTF-8'
+        # ls without the colored boxes behind some names (777 and sticky folders, setuid files...): unreadable in most
+        # themes. Once per user a ~/.dircolors of Ubuntu's own colors without them (its .bashrc loads that file); a
+        # user who edits or deletes it keeps that. Then those colors for every shell (zsh, fish) too.
+        if [ "$lsfix" = 1 ]; then
+            cat <<'EOS'
+if [ ! -e "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1; then
+    { echo "# ls colors made by AntiGem: the defaults without colored boxes behind some names. Edit or delete it freely."
+      dircolors -p | sed -e 's/^OTHER_WRITABLE .*/OTHER_WRITABLE 01;34/' -e 's/^STICKY_OTHER_WRITABLE .*/STICKY_OTHER_WRITABLE 01;34/' \
+          -e 's/^STICKY .*/STICKY 01;34/' -e 's/^SETUID .*/SETUID 01;31/' -e 's/^SETGID .*/SETGID 01;33/' \
+          -e 's/^ORPHAN .*/ORPHAN 01;31/' -e 's/^BLK .*/BLK 01;33/' -e 's/^CHR .*/CHR 01;33/' -e 's/^FIFO .*/FIFO 33/'
+    } > "$HOME/.dircolors" 2>/dev/null
+fi
+EOS
+        fi
+        echo '[ -r "$HOME/.dircolors" ] && command -v dircolors >/dev/null 2>&1 && eval "$(dircolors -b "$HOME/.dircolors")"'
         if [ -n "$cwd" ]; then echo "cd -- $(sq "$cwd") 2>/dev/null || cd"; else echo "cd"; fi
         if [ -n "$RUN_B64" ]; then b64d "$RUN_B64"; echo; else echo 'exec "${SHELL:-/bin/bash}" -l'; fi
     } >> "$f"

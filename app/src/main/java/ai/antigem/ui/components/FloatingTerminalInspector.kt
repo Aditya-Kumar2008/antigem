@@ -452,10 +452,10 @@ private fun TerminalInspectorDialogContent(
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
+                            focusedTextColor = ai.antigem.theme.AppColors.onTerminal(Color.White),
+                            unfocusedTextColor = ai.antigem.theme.AppColors.onTerminal(Color.White),
                             focusedBorderColor = ClaudeTerracotta,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.15f),
+                            unfocusedBorderColor = ai.antigem.theme.AppColors.onTerminal(Color.White.copy(alpha = 0.15f)),
                             focusedContainerColor = ai.antigem.theme.AppColors.terminalBg,
                             unfocusedContainerColor = ai.antigem.theme.AppColors.terminalBg
                         )
@@ -631,7 +631,7 @@ private fun TerminalCommandCard(
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
                         lineHeight = 15.sp,
-                        color = ai.antigem.theme.AppColors.editorText,
+                        color = ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())

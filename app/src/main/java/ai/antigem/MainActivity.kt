@@ -407,15 +407,17 @@ class MainActivity : ComponentActivity() {
 
             val context = androidx.compose.ui.platform.LocalContext.current
             val view = androidx.compose.ui.platform.LocalView.current
-            DisposableEffect(currentViewMode, useDarkTheme) {
+            // the terminal's bar icons: white on a dark terminal, dark on a light one (the light themes with a wallpaper)
+            val terminalIsLight = ai.antigem.theme.AppColors.terminalIsLight
+            DisposableEffect(currentViewMode, useDarkTheme, terminalIsLight) {
                 val window = (context as? android.app.Activity)?.window
                 if (window != null && !view.isInEditMode) {
                     val insetsController = androidx.core.view.WindowCompat.getInsetsController(window, view)
                     if (currentViewMode == AppViewMode.TERMINAL) {
                         window.statusBarColor = android.graphics.Color.TRANSPARENT
                         window.navigationBarColor = android.graphics.Color.TRANSPARENT
-                        insetsController.isAppearanceLightStatusBars = false
-                        insetsController.isAppearanceLightNavigationBars = false
+                        insetsController.isAppearanceLightStatusBars = terminalIsLight
+                        insetsController.isAppearanceLightNavigationBars = terminalIsLight
                     } else {
                         val bgArgb =
                             if (useDarkTheme) ai.antigem.theme.ClaudeDarkBg.toArgb() else ai.antigem.theme.ClaudeCream.toArgb()

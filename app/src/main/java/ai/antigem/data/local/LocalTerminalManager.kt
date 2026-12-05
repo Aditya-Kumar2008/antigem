@@ -22,6 +22,15 @@ import ai.antigem.i18n.L
 const val UNIVERSAL_SSH_PATH =
     "export PATH=\"\$HOME/.local/bin:\$HOME/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/data/data/ai.antigem/files/usr/bin:/data/data/com.termux/files/usr/bin:\$PATH\"; "
 
+/**
+ * `ls`'s colors in the terminal: its own defaults, except that folders writable by everyone (777, e.g. made over adb)
+ * or sticky, and setuid / setgid files, are a colored name like any other instead of a name on a colored box. Those
+ * boxes put one theme color on another (blue on green, white on light blue) and were unreadable in almost every theme.
+ * Tools that read LS_COLORS (tree, fd, zsh completion) get the same full list. A shell setup of its own (dircolors) still wins.
+ */
+private const val TERMINAL_LS_COLORS =
+    "di=01;34:ln=01;36:pi=33:so=01;35:do=01;35:bd=01;33:cd=01;33:ex=01;32:su=01;31:sg=01;33:tw=01;34:ow=01;34:st=01;34"
+
 data class TmuxWindowInfo(
     val index: Int,
     val name: String,
@@ -256,6 +265,7 @@ class LocalPtySession(
                 envMap["TMPDIR"] = tmp.absolutePath
                 envMap["TERM"] = "xterm-256color"
                 envMap["COLORTERM"] = "truecolor"
+                if (envMap["LS_COLORS"].isNullOrEmpty()) envMap["LS_COLORS"] = TERMINAL_LS_COLORS
                 envMap["TERMUX_VERSION"] = "0.118.0"
                 envMap["TERMUX_MAIN_PACKAGE_NAME"] = context.packageName
                 envMap["TERMUX_APK_RELEASE"] = "GITHUB"

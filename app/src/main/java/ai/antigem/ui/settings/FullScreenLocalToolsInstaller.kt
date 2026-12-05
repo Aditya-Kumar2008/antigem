@@ -912,7 +912,7 @@ private fun InstallerLog(lines: List<String>, expanded: Boolean, onToggle: () ->
                         color = when {
                             line.contains("⚠") || line.contains("Fail") || line.contains("Error") -> AppColors.danger
                             line.contains("✓") || line.contains("Success") || line.contains("ready") || line.contains("Extracted") -> QuotaGreen
-                            else -> AppColors.editorText
+                            else -> AppColors.onTerminal(AppColors.editorText)
                         }
                     )
                 }

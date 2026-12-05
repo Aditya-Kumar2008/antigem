@@ -312,7 +312,7 @@ fun GitCloneDialog(
                                     cleanLine.startsWith("✅") -> ai.antigem.theme.AppColors.success
                                     cleanLine.startsWith("⚠️") || cleanLine.startsWith("warning:") -> ai.antigem.theme.AppColors.warning
                                     cleanLine.startsWith("=") || cleanLine.startsWith("[") -> ai.antigem.theme.AppColors.info
-                                    else -> ai.antigem.theme.AppColors.editorText
+                                    else -> ai.antigem.theme.AppColors.onTerminal(ai.antigem.theme.AppColors.editorText)
                                 }
                                 Text(
                                     text = cleanLine,

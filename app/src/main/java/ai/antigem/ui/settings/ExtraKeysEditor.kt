@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -291,8 +290,8 @@ private fun KeyCell(label: String, popup: String?, modifier: Modifier, onClick: 
     }
 }
 
-/** Like the terminal's keys: white on a dark terminal theme. */
-private fun keyTextColor(): Color = if (AppColors.terminalBg.luminance() < 0.5f) Color.White else AppColors.editorText
+/** Like the terminal's keys: white on a dark terminal theme, the terminal's own text color on a light one. */
+private fun keyTextColor(): Color = AppColors.onTerminal(Color.White)
 
 @Composable
 private fun subtle() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
