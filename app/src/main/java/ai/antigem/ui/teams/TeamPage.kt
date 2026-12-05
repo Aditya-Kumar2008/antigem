@@ -80,6 +80,8 @@ fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -
     val pager = rememberPagerState(initialPage = tab) { 4 }
     LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
     var menu by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    if (exporting) ExportDialog(listOf(team.id), team.name) { exporting = false }
     var edit by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -89,6 +91,7 @@ fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -
                 DropdownMenuItem(text = { Text(L.teams.team.editTeam) }, onClick = { menu = false; edit = true })
                 DropdownMenuItem(text = { Text(if (team.paused) L.teams.team.resumeTeam else L.teams.team.pauseTeam) },
                     onClick = { menu = false; TeamCore.setTeamPaused(team.id, !team.paused) })
+                DropdownMenuItem(text = { Text(L.teams.team.exportTeam) }, onClick = { menu = false; exporting = true })
                 DropdownMenuItem(text = { Text(L.teams.team.deleteTeam) }, onClick = { menu = false; confirmDelete = true })
             }
         }
@@ -124,7 +127,7 @@ fun TeamPage(vm: ChatViewModel, teamId: String, isVisible: Boolean, onBack: () -
     if (edit) TeamDialog(existing = team, onDismiss = { edit = false })
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete ${team.name}?") },
+        title = { Text(L.teams.team.deleteName(team.name)) },
         text = { Text(L.teams.team.theTeamItsChatAndIts) },
         confirmButton = { TextButton(onClick = { confirmDelete = false; TeamCore.deleteTeam(team.id); onBack() }) { Text(L.teams.team.delete) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(L.teams.team.cancel) } }
@@ -168,7 +171,10 @@ private fun OfficeStrip(vm: ChatViewModel, members: List<Member>, lead: String?,
 private fun TeamNotes(teamId: String, version: Long) {
     var text by remember(teamId, version) { mutableStateOf(TeamCore.files.readTeamNotes(teamId)) }
     var dirty by remember(teamId) { mutableStateOf(false) }
+    val needs by ai.antigem.data.teams.safety.TeamNeeds.items.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        // the lead's rule suggestions for this team (Accept puts them in the notes, docs/teams/05-growth.md)
+        needs.filter { it.kind == "rule" && it.itemId == teamId }.forEach { NeedRow(it) }
         Text(L.teams.team.teamNotesHowThisTeamWorks,
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))

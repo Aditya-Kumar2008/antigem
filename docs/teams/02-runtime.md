@@ -63,7 +63,6 @@ Runs on every new letter, every finished turn, every health change and once a mi
    4. tasks from the user
    5. tasks and messages from members
    6. timers
-   7. reflection (05-growth.md)
 3. **Concurrency:** at most **N members working at once** (Settings → Teams → "Members working at once", default 2,
    1–4). Battery saver on, thermal status ≥ SEVERE, or battery < 15 % and not charging → 1, and only letters from the
    user start. A user letter may take a slot even when all are full ("you first"): it waits for the next free slot,
@@ -87,7 +86,7 @@ Each place a member works is one **native chat** on its agent ("session"):
 | A group or team chat | one session per (member, chat) |
 | A side chat (member ↔ member) | one session per (member, side chat) |
 | A task | one session per task (fresh, focused, full tools); a task's follow-ups and rework reuse it |
-| Reflection, routing help, check-before-done | short helper sessions on a cheap model, deleted after use |
+| Summaries, routing help, check-before-done | short helper sessions on a cheap model, deleted after use |
 
 Why not one big session per member: one long chat mixes everything, compacts often and loses details, and a task's
 tool output would flood every conversation. Small focused sessions plus the life log (below) give the same "one person"
@@ -217,12 +216,14 @@ itself after the reset.
 
 - **While any member works or a letter is due**, the app's foreground service (`AntiGemService`) holds the process and
   its notification line reads "Teams: 2 working · 1 needs you" (06-notifications.md). No extra service.
-- **Timers** (`later`, recurring tasks): WorkManager for normal timers (±15 min is fine), AlarmManager
-  `setExactAndAllowWhileIdle` only for "at 09:00 exactly" when the exact-alarm permission is granted; otherwise inexact
-  and the timer card says "around 09:00".
-- **Process killed** (swipe, OOM): agent processes keep running in the bridge. On start the core reloads letters and
-  sessions, re-attaches to sessions that were running (same as Jarvis tasks after a restart), and finishes their turns.
-  Letters delivered but never settled are re-run once (never after an outward action, 09-safety.md).
+- **Routines** (04-tasks.md § Recurring) run only while AntiGem runs: a minute clock in the core, plus one
+  AlarmManager alarm at the next routine's time (`setExactAndAllowWhileIdle` when exact alarms are allowed, else
+  `setAndAllowWhileIdle`) so screen-off Doze doesn't delay them. The alarm's receiver does nothing when Teams isn't
+  running: **a closed AntiGem is never started by Teams** (no WorkManager wake-ups; maybe later as an opt-in).
+- **Process killed** (force stop, OOM) — changed 2026-12-05 (user): **nothing re-runs by itself after a restart.**
+  Letters left from before this process started are **held**; the Teams page shows "N things wait from before AntiGem
+  closed · Raj · Core, Lin · task #9" with **Continue** (each turn is told it may have been cut and to check what is
+  done first) or **Drop** (their task trees are cancelled quietly: no reports, nobody is woken).
 - **Low power:** see the scheduler's concurrency rule. Members never keep the screen on.
 
 ## Context size

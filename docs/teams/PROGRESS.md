@@ -10,9 +10,9 @@ first when picking the work up.
 | 2 · Teams & chats | **done 2026-12-05** (phone-tested; leftovers listed below) |
 | 3 · Tasks | **done 2026-12-05** (phone-tested; leftovers listed below) |
 | 4 · Needs you, safety, quiet | **done 2026-12-05** (phone-tested; leftovers listed below) |
-| 5 · Growth | next |
-| 6 · Routines & background | not started |
-| 7 · Templates, sharing, Jarvis | not started |
+| 5 · Growth | **done 2026-12-05** (phone design: no nightly reflection; phone-tested; leftovers listed below) |
+| 6 · Routines & background | **done 2026-12-05** (user-set only; phone-tested; leftovers listed below) |
+| 7 · Templates, sharing, Jarvis | **done 2026-12-05** (phone-tested; leftovers listed below) |
 
 ## Phase 0 · Foundations
 
@@ -295,3 +295,173 @@ first when picking the work up.
 - Codex members keep the user's Codex approval mode (the broker answers what it asks).
 - Notification Approve action intentionally absent (approve in the app).
 - A parallel session is changing dsh (`pkg/dsh`, `ui/dsh`, en.json dsh keys): Teams' en.json merges keep its lines.
+
+## Phase 5 · Growth (2026-12-05)
+
+### Changes to the plan
+- 2026-12-05 (user + Claude): **no nightly reflection, no coffee breaks, no weekly line on the phone**. Android stops
+  background apps at night (Doze, makers' killers), each run is an extra turn per member per day (tokens, battery) the
+  user never sees, and feedback is more useful at once. Members now learn **in their next normal turn**: feedback is
+  recorded by code and handed over with a nudge; the member saves a lesson with `team_note`. Maybe later on an
+  always-on machine (05-growth.md § Not on the phone). Docs 00, 01, 02, 03, 05, 06, 07, 08, 09, 10, 11 updated.
+- "Tell Raj what was wrong" no longer sends a DM line (that would run a turn): it is feedback for Raj's next turn.
+- Signals kept: 👍 / 👎, correction (Tell … / DM message starting like one / chat reply starting like one), praise,
+  review pass / issues, rule and lesson answers. Dropped with reflection: helped, disagreement, slow / blocked.
+- The stats line counts task trees from `tasks` (no `worked_together` signal) and reviews from `signals`.
+- Member tabs: Chats · Activity · **Growth** (Notes merged into Growth, editable).
+
+### Built
+- `growth/GrowthText` (pure: correction check, feedback block, stats line, line edits for notes and Undo),
+  `growth/Growth` (signals, feedback for the next turn, journal + Undo, reset, "grew" mark, lessons with "ask me first",
+  team rule suggestions, YOU.md lines, Import from Agent Memory, stats), `growth/MemberNotes` (`team_note`: about
+  me / lesson / you / team / colleague / topic, action add / forget / search, every write journaled; moved out of
+  TeamTools).
+- `TeamsDb` v5: `seen` table (feedback handed over, Growth tab seen), indexes on signals / growth; line reactions.
+- Feedback block in DM turns (incl. on-screen DMs), chat seats and task owner turns (not reviewer turns).
+- Persona + `team_info`: "Facts (by the app): worked together 3× · last 5 Dec · your reviews of them: 2 pass, 1 issues".
+- `TeamNeeds.add(quiet = true)`: level-1 items (rules, lessons) never notify; kinds `rule` (Accept / Edit / No) and
+  `lesson` (Keep / Edit / Don't keep), also on the team page's Notes tab.
+- UI: chat line long-press 👍 Good / 👎 Not good / Remove reaction / Tell X what was wrong (dialog); the reaction shows
+  under the line; member ⋮ Praise, Reset growth; Growth tab (Learns from feedback, Ask me before keeping a lesson,
+  feedback waiting, Lessons / About people / Memory editable, History with Undo); "new lesson" mark on People rows;
+  Settings → Teams → Growth (Import from Agent Memory, what members know about you with Remove).
+- Debug admin tools: `team_admin_react`, `_tell_wrong`, `_praise`, `_feedback`, `_growth`, `_undo`, `_reset_growth`,
+  `_needs`, `_need_do`, `_import_memory`.
+- Unit tests: TeamsPhase5Test (3).
+- Unit tests: 27/27 for Teams (Phases 0–5).
+
+### Phone test (2026-12-05, ai.antidev)
+- Core chat: 👎 on Raj's "Tuesday.", "Tell Raj what was wrong" on "Blue." ("also say why you picked it"), 👍 on
+  "Hello!" → `team_admin_feedback` listed all three → a plain DM to Raj ("what colour would you paint the office?") got
+  them: Raj answered with a reason and saved ONE lesson ("When asked for a colour, always add a few words on why I picked
+  it."), nothing from the one-off 👎. Feedback used up after the turn.
+- Reviews: #8 (Raj reviewing Lin) passed → "review passed" waited for Lin; #9 (done-when Lin couldn't meet) → ISSUES
+  twice → Lin's rework turns got each review's issues; the final "issues left" one reached Lin's next DM.
+- DM correction: "no, wrong style: … function names are always snake_case." → Lin answered `delete_user` and saved the
+  lesson "Use snake_case for function names in this company." (Growth row "in a DM with the user").
+- Team rule: Raj (lead) used `team_note about=team` from a DM → quiet Needs-you item (no notification) "Raj suggests a
+  team rule · for team Core" with Accept / Edit / No → edited on screen and accepted → the edited line in Core's TEAM.md
+  "(suggested by Raj, 2026-12-05)", journaled in Raj's history with Undo; "The user accepted your team rule" waits for
+  Raj's next turn.
+- Screens: "new lesson" next to Raj (gone after his Growth tab opened; Lin got it after her lesson); Growth tab
+  (switches, "1 feedback item waits for the next turn", Lessons / About people / Memory, History with Undo) → Undo on
+  the lesson emptied SELF.md and showed "Undone"; long-press menu on Raj's line (👎 Not good, Remove reaction, Tell Raj
+  what was wrong, Reply, Copy; "👍 Good" under the line); Tell dialog; Settings → Teams → Growth.
+- Import from Agent Memory: the debug app had no memories → 0; with one test memory file → 1 line in YOU.md "(from
+  Agent Memory: answer-style)", a second run → 0. Test memory and the line removed again.
+- Fixed after the test: editing a rule showed its words twice (above and in the field).
+
+### Found while testing (not Phase 5, not changed)
+- Reviewers don't see the user's answers to a task's questions: in #9 the user said "finish without a ticket", Raj's
+  review said "that instruction isn't in the user's original words" (TaskEngine.answer only posts a letter; the answer is
+  not stored on the task or shown to the reviewer).
+- The app's floating page button covers the right edge of the member page (the Lessons "Edit" sat under it).
+
+### Phase 5 leftovers
+- Not phone-tested: "Ask me before keeping a lesson" (lesson as a quiet Needs item, Keep / Don't keep), Praise,
+  Reset growth + its Undo, `team_note action=forget`, chat-reply corrections, Learns from feedback off.
+- The pet's Praise (07-pets.md) waits for the pet's Teams section (Phase 4 leftover).
+- Feedback is marked handed over when the turn's notes are built (a turn that then fails loses it).
+- Growth rows' "where" texts and file labels are English (data, like the life log).
+- Test data on the phone: Raj's accepted Core rule in TEAM.md, Lin's snake_case lesson, tasks #8 #9, reactions on Raj's
+  Core lines.
+
+## Phase 6 · Routines & background (2026-12-05)
+
+### Changes to the plan (user, 2026-12-05: "just do what the user has set, nothing else")
+- **Nothing runs unless the user set it.** Routines only from the Routines page or an accepted suggestion; `team_later`
+  only suggests (quiet Needs-you item, Accept / No); members can't schedule check-backs.
+- **No automatic re-run after a restart** (this also changes Phase 2's scheduler, which re-ran leftover letters on start):
+  letters from before this process are held; "N things wait from before AntiGem closed" with Continue / Drop.
+- Routines run only while AntiGem runs: minute clock + one alarm at the next routine's time (never starts Teams when
+  AntiGem was closed); no WorkManager wake-ups. Missed runs are skipped unless "Run a missed routine later" is on.
+- Morning summary: opt-in, one quiet notification, only when something happened, within 2 h after its time.
+- Docs 00 (decision 12), 02, 04, 06, 10, 11 updated.
+
+### Built
+- `timers/RoutineSchedule` (pure: specs daily / weekdays / weekly / every N h / once, next run, members' words like
+  "every weekday 9am", "in 2h", "friday 9:00"), `timers/Routines` (create / edit / pause / delete / run now, the clock,
+  skip reasons, results to the routine's chat, NOTHING NEW, 3 fails → one line, suggestions), `timers/RoutineAlarm` +
+  `RoutineAlarmReceiver` (manifest), `mail/Power` (battery saver / thermal / low battery → 1 at a time, user work only).
+- `Scheduler`: held letters, `continueHeld` (each held letter told the turn may have been cut) / `dropHeld`
+  (`TaskEngine.dropTreeQuietly`: no reports, nobody woken).
+- `TaskEngine`: routine runs (`routineId`, no dedupe, `settle` → `Routines.onRunSettled`); **reviewer fix**: tasks keep
+  their questions and answers (`qa`, schema v6) and reviewers read them ("The user answered (their own words): …").
+- Routine runs get ROUTINE_RULES (final words = the message, NOTHING NEW when nothing is new); `team_task finish`
+  refuses on routine runs (found live: the finish summary was posted instead of the answer).
+- UI: Teams ⋮ → Routines page (switch for all, missed-run switch, rows with sentence / next / last, on-off switch,
+  Run now / Edit / its chat / Delete, New routine dialog), HeldStrip on the Teams home, "suggests a routine" in Needs
+  you, Settings → Teams → Morning summary. Admin tools `team_admin_routine_*`, `_held`, `_held_do`, `_company`.
+- Unit tests TeamsPhase6Test (3).
+
+### Phone test (2026-12-05, ai.antidev)
+- Background: routine "Clock" (once, 14:06) for Raj; AntiGem swiped from recents (process + service alive), screen
+  off → ran at 14:06:05, posted "It is 14:06." once in "⏰ Raj · Routines"; next: none.
+- Missed: routine due 14:09, app force-stopped 14:06:47, started 14:09:32 → "missed while AntiGem was closed", no run.
+- Killed mid-turn: Lin's task #12 force-stopped while doing → after the restart nothing ran (Lin "ready"), Teams home
+  showed "1 thing waits from before AntiGem closed · Lin · task #12 · Continue · Drop" → Continue → Lin finished it.
+- Suggestion: "Raj, every weekday at 9:00 … set that up" → Raj: "I've suggested … nothing is scheduled yet" → Needs
+  you "Raj suggests a routine" (weekdays 09:00, his instructions incl. NOTHING NEW) → Accept → the routine existed.
+- NOTHING NEW: the first try posted Raj's finish summary → fixed (ROUTINE_RULES + finish refused); retest below.
+- Retest after the fix: Run now on "Quiet check" (answer NOTHING NEW) → "nothing new", nothing posted.
+
+### Phase 6 leftovers
+- Not phone-tested: the Routines page and dialog by hand (made over adb), "Run a missed routine later" on, morning
+  summary, low-power rules, Drop, 3 failures in a row.
+- AntiGem's service notification line "Teams: 2 working · 1 needs you" (02-runtime.md) not built: `AntiGemService.kt`
+  is being changed by another session.
+- Test data on the phone: routines "Quiet check" and "Core open questions" (paused), "Clock" and "Missed test" (done).
+
+## Phase 7 · Templates, sharing, Jarvis (2026-12-05)
+
+### Changes to the plan
+- Templates pre-fill each member with the user's new-chat agent and **the agent's default model** (what the user
+  already uses), not "strongest / fastest" (user, 2026-12-05: who picks models? → the user, nothing silent). Startup
+  (Chief of staff + 2 teams) left out.
+- Export file: front matter + readable body + one ```` ```json antigem-team ```` block (`TeamPlan`), not YAML data.
+- Jarvis gets Teams tools; Jarvis' own "teams" are **kept** (removing a working feature is the user's call).
+- Website: one draft page `antigem_website/src/content/docs/05-power-features/17-teams.md` (`draft: true`; Teams is
+  not released yet).
+
+### Built
+- `share/TeamShare` (`TeamPlan`, export of a team or everyone with optional memory, redaction, parse, create after the
+  review: names checked first, access capped at Edit, routines paused, team names de-duplicated), `JarvisTeams`
+  (overview with Needs-you ids, send as task / message, answer) + `jarvis_teams`, `jarvis_teams_send`,
+  `jarvis_teams_answer` in JarvisMcp (blocked while the phone is locked like other actions).
+- UI `PlanUi`: templates (Dev squad, Research desk, Review pair; souls from the editor's role texts), the review page
+  (names, include, agent chips, model + thinking, memory switch, routines note, Create), Export dialog (Include memory
+  and lessons → system file picker). New → From a template (also with no members), Teams ⋮ → Import a team / Export
+  everyone, team ⋮ → Export team. `ModelPicker` made internal for reuse.
+- i18n pass: the last hardcoded English in ui/teams (Delete …?, section headings, "· lead", "· host", "asks", "will
+  answer when free", budget hint). TalkBack: new switch rows read as one item (`toggleRowSemantics`), routine switches
+  named after their routine.
+- Admin tools `team_admin_jarvis_teams`, `team_admin_jarvis_send`. Unit tests TeamsPhase7Test (2).
+
+### Found while testing Phase 7
+- **Crash (from Phase 2): deleting a team closed its page twice** (the Delete button's back + the page's own "my team
+  is gone" back), the second took the Teams home too, the page stack became empty → `NoSuchElementException` in
+  `TeamsScreen` (the app restarted into its crash screen). Deleting a member or a chat had the same double back.
+  Fixed: every page closes only itself and only while it is on top (`popIf`), and an empty stack falls back to Home.
+- The system file picker showed "No items" in a folder that had files (Pictures/JarvisAvatarTest/edge): a picker
+  quirk, not ours; the import filter is now `*/*` anyway (shared files often come with odd types).
+
+### Phone test (2026-12-05, ai.antidev)
+- Template: New → From a template → chips Dev squad / Research desk / Review pair; members pre-set to the new-chat
+  agent (Antigravity) and "Agent's default"; switched Ben and Vera to Claude Code → Create → team "Review pair" (lead
+  Ben) with their faces; Ben answered in persona naming Vera.
+- Export: team ⋮ → Export team → dialog (Include memory and lessons off) → system picker → `Review-pair.antigem-team.md`
+  (front matter, body, data block, no memory).
+- Import: Teams ⋮ → Import a team → the file (from Download) → review with taken names as Ben2 / Vera2, agents kept →
+  Create → "Review pair 2", access edit. Then deleted again (team, Ben2, Vera2, the files).
+- Jarvis code (`team_admin_jarvis_*`, Jarvis itself is off in the debug app): overview listed members, teams, open tasks,
+  Needs you; send to "Review pair" → task #14 for Ben with its card and report in the team chat ("isPasswordStrong").
+- Routines page and New routine dialog checked on screen; localized "Delete …?" titles shown.
+- Crash found and fixed (see above); after the fix deleting Ben2 on screen went back to the Teams home without errors.
+
+### Phase 7 leftovers
+- Jarvis by voice not tried (Jarvis is off in the debug app; its tools use the tested code). Jarvis' own teams kept.
+- Startup template (Chief of staff + 2 teams), importing VS Code Crew / OpenMausBot packages: not built.
+- The website page is a draft (`draft: true`), not checked in the site build; remove the flag when Teams ships.
+- Health reasons (MemberHealth) and Growth history labels are still English (also read by agents).
+- Test data on the phone: team Review pair (Ben, Vera), task #14.
+

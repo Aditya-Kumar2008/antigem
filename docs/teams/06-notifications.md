@@ -1,7 +1,7 @@
 # 06 · Notifications and noise
 
 A company of members produces dozens of hidden agent turns an hour: replies, side chats, tasks starting and finishing,
-reflections, routines. If each one buzzed, the user would turn Teams off within a day. This file decides **what
+routines. If each one buzzed, the user would turn Teams off within a day. This file decides **what
 reaches the user, how loudly, and when**. The rule of thumb: **the user hears about what needs them and what they asked
 for; everything else is there to look at, silently.**
 
@@ -84,8 +84,8 @@ Maya reports. The 3 member tasks, the review and the side chats stay at level 0.
 | Routine result posted | **1** (or **2** if the routine is marked "notify me") |
 | Routine result `NOTHING NEW` | nothing |
 | Routine failed 3 runs in a row | **1** |
-| Reflection changed Self / People / Memory | **0** + "grew" dot |
-| Lead proposes a team rule | **1** (quiet Needs you item) |
+| A member saved a lesson or a note about a person | **0** + "grew" dot |
+| Lead suggests a team rule | **1** (quiet Needs you item) |
 | A Self change waiting for approval ("ask me first" members) | **1** |
 | Daily morning summary (if on) | **2**, low channel |
 
@@ -137,7 +137,7 @@ Taps open exactly the chat, task or Needs-you item, through signed `HomeLinks` (
 | Notify me | **Smart** (the table above) / Needs you only / Off | Smart |
 | Quiet hours | Follow Do Not Disturb · plus my own hours (from–to) | follow DND, own hours off |
 | During quiet hours | Hold everything until the end (then one summary) / Still tell me when work is blocked | hold everything |
-| Morning summary | off / at a time ("While you were away: 4 done, 1 needs you") | off |
+| Morning summary | off / at a time: one quiet notification (channel `teams_updates`) within 2 h after it, once a day, only when something happened ("3 tasks done · 1 needs you · 5 unread messages"); only while AntiGem runs | off |
 | Read Needs you aloud with Jarvis | when hands-free is on | off |
 
 **Per chat** (chat ⋮ → Notifications): Default / Mute 1 h / 8 h / Until I unmute / Every message (levels 1 → 2).
@@ -145,7 +145,7 @@ Taps open exactly the chat, task or Needs-you item, through signed `HomeLinks` (
 **Per task:** Watch (the user hears when a member-created task finishes).
 
 In **quiet hours**: nothing is posted except level 3 when "still tell me" is on; routines don't start unless marked "also
-at night"; reflection runs. At the end of quiet hours one summary notification replaces everything held.
+at night". At the end of quiet hours one summary notification replaces everything held.
 
 ## Step 6: in-app noise
 

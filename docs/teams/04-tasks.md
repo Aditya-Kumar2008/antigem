@@ -114,16 +114,29 @@ is the main defence against chat noise.
 
 ## Recurring tasks and timers
 
-- `later(at | every, note)` on a member: "check back Friday 9:00 on the release", "every weekday at 09:00 summarise
-  yesterday's commits". Each run is a task with the timer as requester, run in its own session; its result posts as
-  one line in the chosen chat (default: the member's DM topic "Routines") named after the routine.
+**Rule (user, 2026-12-05): nothing runs unless the user set it.** Routines exist only when the user adds one on the
+Routines page or accepts a member's suggestion; members can't schedule anything themselves (no check-backs either).
+
+- **Routines** (Teams ⋮ → Routines): member, name, what to do each time, when (every day / weekdays / weekly on some
+  days / every N hours / once), where results go (default: the member's "⏰ Raj · Routines" chat, or a team chat or
+  group it is in), Notify me (level 2 instead of 1), Also during quiet hours. Each run is a task (requester: the user,
+  `routineId` set) in its own session on the member's work model; its final words post as **one message** in the
+  chosen chat ("⏰ name" + the words).
 - **`NOTHING NEW`** as the whole result → nothing posted, nobody notified.
-- Overlap: a run that is still going makes the next one skip (counted on the routine's card). Missed runs (phone off):
-  only the newest catches up, if ≤ 12 h late. Failures never turn the routine off.
-- Quiet hours: routines don't start during quiet hours unless marked "also at night" (06-notifications.md).
-- The **Routines** list (member page and Teams ⋮) shows each as a sentence: "Every weekday at 09:00, Scout summarises
-  yesterday's commits · next: tomorrow 09:00 · last: nothing new". Pause / Run now / Edit / Delete / Undo.
-- Limits: 20 routines per company, each run ≤ 1 h of work, ≤ 24 runs a day each.
+- **Members suggest, the user decides:** `team_later(when, title, instructions, post_to?, notify_me?)` makes a quiet
+  Needs-you item "Raj suggests a routine" with Accept / No; nothing is scheduled before Accept. ≤ 3 open suggestions per
+  member. The tool tells the member never to promise it will run.
+- **Only while AntiGem runs** (open, or its notification service alive). A minute clock plus an alarm at the next
+  routine's time (`setExactAndAllowWhileIdle` when allowed) wake it in the background; the alarm never starts Teams
+  when AntiGem was closed.
+- **Missed runs** (AntiGem was closed at the time): **skipped** by default. "Run a missed routine later" (off by
+  default) runs only the newest one, if ≤ 12 h late, once AntiGem runs again.
+- Skips (counted on the routine, never turn it off): the last run still going, member paused / can't work, quiet hours
+  without "also at night", battery saver / low battery / hot phone, the daily budget used, 24 runs today. Run now skips
+  only the first two checks. Failures never turn it off; after 3 failures in a row one level-1 line in its chat.
+- The **Routines** page shows each as a sentence: "Every weekday at 09:00 · Scout · Next: Mon 7 Dec 09:00 · Last:
+  nothing new", a switch (on / paused) and ⋮ Run now / Edit / its chat / Delete; a switch for all routines on top.
+- Limits: 20 routines per company, each run ≤ 1 h of work, ≤ 24 runs a day each, every N hours with N ≥ 1.
 
 ## Guards (summary, details in 09-safety.md)
 - Depth ≤ 3; no handing work back to anyone above you in the same tree; the same brief to the same member under one

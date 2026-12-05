@@ -67,12 +67,12 @@ fun PeopleByTeam(vm: ChatViewModel, members: List<Member>, version: Long, onMemb
                     if (unread > 0) UnreadDot()
                 }
             }
-            items(members.filter { it.id in t.members }, key = { "m" + t.id + it.id }) { m -> PersonRow(vm, m, version, if (m.id == t.lead) "lead" else null) { onMember(m.id) } }
+            items(members.filter { it.id in t.members }, key = { "m" + t.id + it.id }) { m -> PersonRow(vm, m, version, if (m.id == t.lead) L.teams.homeLists.lead else null) { onMember(m.id) } }
         }
         val rest = members.filter { it.id !in inTeams }
         if (rest.isNotEmpty()) {
             if (teams.isNotEmpty()) item(key = "rest") {
-                Text("NOT IN A TEAM", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(L.teams.homeLists.notInATeam, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
             }
             items(rest, key = { "r" + it.id }) { m -> PersonRow(vm, m, version, null) { onMember(m.id) } }
@@ -88,7 +88,12 @@ private fun PersonRow(vm: ChatViewModel, m: Member, version: Long, badge: String
         MemberFace(m, 42.dp, faceStateOf(m.id, m.paused, working, h.ok))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(m.name + (badge?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(m.name + (badge?.let { " · $it" } ?: ""), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                // saved a lesson or a note about someone since the user last opened its Growth tab (docs/teams/05-growth.md)
+                if (remember(m.id, version) { ai.antigem.data.teams.growth.Growth.grew(m.id) }) Text(L.teams.homeLists.newLesson,
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp))
+            }
             Text(
                 when {
                     m.paused -> L.teams.homeLists.paused
@@ -127,7 +132,7 @@ fun ChatsAll(members: List<Member>, version: Long, onOpenChat: (TeamSession) -> 
         items(topics, key = { "d" + it.second.id }) { (m, s) -> TopicRow(m, s, showName = true) { onOpenChat(s) } }
         if (side.isNotEmpty()) {
             item(key = "side") {
-                Text("MEMBERS' SIDE CHATS (YOU CAN READ THEM)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(L.teams.homeLists.membersSideChatsYouCanRead, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp))
             }
             items(side, key = { "s" + it.id }) { ch -> ChatRow(ch, version, muted = true) { onChat(ch.id) } }

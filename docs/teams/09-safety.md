@@ -74,12 +74,12 @@ Every limit is visible on the task page and in Activity ("stopped: too many hops
 
 - **Company per day:** tokens and/or member turns (defaults: 300 member turns, no token cap; the user sets money caps
   where the agent reports cost). **Per member per day** optional.
-- At 100 %: work the user didn't directly ask for stops (member-to-member tasks, routines, reflection, coffee breaks);
+- At 100 %: work the user didn't directly ask for stops (member-to-member tasks, routines);
   the user's own DMs and chats still answer. One level-3 item "Daily team budget used · Raise for today / Wait until
   tomorrow".
 - Usage per turn in `teams.db` (`usage`): member, place, tokens in/out/cached, cost if known. Shown on the member
   profile ("today: 41 turns") and in Settings → Teams → Budgets.
-- Helper turns (reflection, review quick checks, summaries) count, at their real size, under "helpers".
+- Helper turns (review quick checks, summaries) count, at their real size, under "helpers".
 
 ## Pause
 

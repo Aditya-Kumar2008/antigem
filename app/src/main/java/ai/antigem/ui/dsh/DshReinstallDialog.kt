@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -46,6 +47,8 @@ fun DshReinstallDialog(backend: DshChatBackend) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(L.dsh.reinstallDialog.why, fontSize = 14.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(10.dp))
+                Text(L.dsh.reinstallDialog.gains, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(10.dp))
                 Text(L.dsh.reinstallDialog.whatStays, fontSize = 14.sp, lineHeight = 20.sp)
                 Spacer(Modifier.height(10.dp))

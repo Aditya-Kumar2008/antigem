@@ -16,7 +16,7 @@ the phone; then it moves to this design.
 | [02-runtime.md](02-runtime.md) | The mailbox engine, sessions, life log, what a member gets per turn, agent adapters, health, background |
 | [03-conversations.md](03-conversations.md) | DMs, groups, team chats, side chats, who answers, continuing with a member anywhere |
 | [04-tasks.md](04-tasks.md) | The one way to hand out work: tasks, reports, review, routines |
-| [05-growth.md](05-growth.md) | Memory, relationships and personality over time: signals, reflection, Undo |
+| [05-growth.md](05-growth.md) | Memory, relationships and personality over time: feedback in the next turn, lessons, Undo |
 | [06-notifications.md](06-notifications.md) | What reaches the user and how loudly: levels, rules, batching, quiet hours |
 | [07-pets.md](07-pets.md) | Pets as member faces, the floating pet as the team's quiet messenger, the office strip |
 | [08-ui.md](08-ui.md) | Every screen |
@@ -36,8 +36,8 @@ the phone; then it moves to this design.
    colleague, recurring tasks instead of a separate automation system. One live card per task in chats.
 4. **The org chart routes work.** Team work goes to the lead; questions escalate along "reports to"; teams talk lead to
    lead; an optional Chief of staff leads the leads.
-5. **Growth from real events.** Daily reflection turns task results, reviews and the user's reactions into small,
-   evidence-backed changes to Self and People notes, shown with Undo. Relationships between members are real notes in
+5. **Growth from real events.** The user's reactions and corrections and review results reach the member in its next
+   turn, which saves lasting lessons to its Self and People notes, shown with Undo (no nightly run on the phone). Relationships between members are real notes in
    their prompts, so behaviour changes on its own.
 6. **Honest availability.** Every member always shows what it is doing or why it can't work (agent off, signed out,
    model gone, out of quota) with a one-tap fix; nothing is lost while it waits; never a silent switch of agent.
@@ -52,12 +52,19 @@ at, silently** (06-notifications.md).
 3. **Growth applies automatically with Undo**; "ask me first" per member is an option.
 4. **Side chats (members among themselves) are visible to the user, muted.**
 5. **2 members work at once** on the phone by default (1–4 setting; 1 on battery saver / heat).
-6. **Jarvis' own "teams"** (named roles for task chats) are replaced in Phase 7 by real members; Jarvis gets tools to
-   talk to Teams.
+6. **Jarvis' own "teams"** (named roles for task chats) were to be replaced in Phase 7 by real members. Built: Jarvis'
+   tools for Teams (`jarvis_teams`, `jarvis_teams_send`, `jarvis_teams_answer`); Jarvis' own teams are **kept for now**
+   (removing a working feature is the user's call).
 7. **VS Code Crew stays as is** for now and moves to this design later.
 8. Default access **Edit**; outward actions (push, send, publish, pay) **always ask**.
 9. Notifications: **Smart** (levels), quiet hours follow Android Do Not Disturb, morning summary off by default.
 10. Members' sessions use **their own memory**, not the app's Agent Memory (one-time import offered).
+11. (2026-12-05, user) **No nightly reflection on the phone**: members learn from feedback in their next normal turn;
+    nightly reflection and coffee breaks are left out because of Android's background limits, battery and token cost,
+    maybe later on an always-on machine (05-growth.md § Not on the phone).
+12. (2026-12-05, user) **Nothing runs unless the user set it**: routines only from the user (members only suggest),
+    no automatic re-run of cut-off work after a restart (Continue / Drop), opt-in morning summary, no wake-ups of a
+    closed AntiGem (04-tasks.md § Recurring, 02-runtime.md § Background).
 
 ## Built on
 
@@ -78,4 +85,6 @@ at, silently** (06-notifications.md).
 ## Status
 
 - 2026-12-05: studied OpenMausBot (today's main), the VS Code Crew, and the Android app (chats, agents, Jarvis,
-  notifications, pets). Plan written. **No code yet.** Next: Phase 0 (11-phases.md).
+  notifications, pets). Plan written.
+- 2026-12-05: Phases 0–7 built and phone-tested in the Android app (see PROGRESS.md for what changed from this plan,
+  what was tested and what is left).

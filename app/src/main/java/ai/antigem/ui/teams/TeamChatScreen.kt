@@ -117,7 +117,7 @@ private fun HoldsDialog(chatId: String, onDismiss: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         MemberFace(m, 30.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(m.name + if (m.id == chat.hostId) " · host" else "", modifier = Modifier.weight(1f))
+                        Text(if (m.id == chat.hostId) L.teams.teamChat.nameHost(m.name) else m.name, modifier = Modifier.weight(1f))
                         Switch(checked = m.id !in chat.holds, onCheckedChange = { on -> ChatEngine.hold(chatId, m.id, !on) })
                     }
                 }
@@ -179,7 +179,7 @@ fun TeamChatContent(chatId: String, isVisible: Boolean, modifier: Modifier = Mod
                 MemberFace(speaking, 22.dp, FaceState.WORKING)
                 Spacer(Modifier.width(8.dp))
                 val busyElsewhere = TeamCore.stateLine(speaking.id).let { it != "in ${chat.title}" && it.startsWith("in ") }
-                Text(if (busyElsewhere) "${speaking.name} will answer when free (${TeamCore.stateLine(speaking.id)})" else L.teams.teamChat.nameIsAnswering(speaking.name),
+                Text(if (busyElsewhere) L.teams.teamChat.nameWillAnswerWhenFreeState(speaking.name, TeamCore.stateLine(speaking.id)) else L.teams.teamChat.nameIsAnswering(speaking.name),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { ChatEngine.stop(chatId) }) { Text(L.teams.teamChat.stop) }
             }
@@ -231,6 +231,7 @@ private fun speakerName(l: ChatLine) = when (l.speaker) {
 @Composable
 private fun LineRow(l: ChatLine, all: List<ChatLine>, onReply: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var tellWrong by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val replied = l.replyTo?.let { r -> all.firstOrNull { it.seq == r } }
     when (l.speaker) {
@@ -250,7 +251,7 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, onReply: () -> Unit) {
                 replied?.let { Text("↪ ${speakerName(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer) }
                 Text(l.text, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.bodyMedium)
             }
-            LineMenu(menu, l, onDismiss = { menu = false }, onReply = onReply, context = context)
+            LineMenu(menu, l, onDismiss = { menu = false }, onReply = onReply, onTellWrong = {}, context = context)
         }
         else -> {
             val m = TeamCore.member(l.speaker)
@@ -262,16 +263,50 @@ private fun LineRow(l: ChatLine, all: List<ChatLine>, onReply: () -> Unit) {
                         color = MaterialTheme.colorScheme.primary)
                     ai.antigem.ui.components.MarkdownContent(content = l.text)
                     l.digest?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    // the user's reaction (quiet feedback for the member's next turn, docs/teams/05-growth.md)
+                    l.reactions?.let { r -> Text(if (r == "up") L.teams.teamChat.good else L.teams.teamChat.notGood, style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 }
-                LineMenu(menu, l, onDismiss = { menu = false }, onReply = onReply, context = context)
+                LineMenu(menu, l, onDismiss = { menu = false }, onReply = onReply, onTellWrong = { tellWrong = true }, context = context)
+            }
+            if (tellWrong && m != null) TellWrongDialog(m.name, onDismiss = { tellWrong = false }) { text ->
+                tellWrong = false
+                ai.antigem.data.teams.growth.Growth.tellWrong(l.seq, text)
+                ai.antigem.ui.components.AppToastHelper.showToast(L.teams.teamChat.nameGetsThisInTheNext(m.name), ai.antigem.ui.components.ChatToastType.INFO)
             }
         }
     }
 }
 
+/** Long-press → "Tell Raj what was wrong": a short correction kept for the member's next turn (nothing runs now). */
 @Composable
-private fun LineMenu(open: Boolean, l: ChatLine, onDismiss: () -> Unit, onReply: () -> Unit, context: android.content.Context) {
+private fun TellWrongDialog(name: String, onDismiss: () -> Unit, onSend: (String) -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(L.teams.teamChat.tellNameWhatWasWrong(name)) },
+        text = {
+            Column {
+                Text(L.teams.teamChat.nameGetsThisInTheNext(name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), maxLines = 5,
+                    placeholder = { Text(L.teams.teamChat.whatWasWrongInALine) })
+            }
+        },
+        confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSend(text.trim()) }) { Text(L.teams.teamChat.send) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L.teams.teamChat.cancel) } }
+    )
+}
+
+@Composable
+private fun LineMenu(open: Boolean, l: ChatLine, onDismiss: () -> Unit, onReply: () -> Unit, onTellWrong: () -> Unit, context: android.content.Context) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
+        TeamCore.member(l.speaker)?.let { m ->
+            val g = ai.antigem.data.teams.growth.Growth
+            if (l.reactions != "up") DropdownMenuItem(text = { Text(L.teams.teamChat.good) }, onClick = { onDismiss(); g.react(l.seq, "up") })
+            if (l.reactions != "down") DropdownMenuItem(text = { Text(L.teams.teamChat.notGood) }, onClick = { onDismiss(); g.react(l.seq, "down") })
+            if (l.reactions != null) DropdownMenuItem(text = { Text(L.teams.teamChat.removeReaction) }, onClick = { onDismiss(); g.react(l.seq, null) })
+            DropdownMenuItem(text = { Text(L.teams.teamChat.tellNameWhatWasWrong(m.name)) }, onClick = { onDismiss(); onTellWrong() })
+        }
         if (l.speaker != "user") DropdownMenuItem(text = { Text(L.teams.teamChat.reply) }, onClick = { onDismiss(); onReply() })
         DropdownMenuItem(text = { Text(L.teams.teamChat.copy) }, onClick = { onDismiss(); ai.antigem.data.clipboard.SafeClipboard.copy(context, L.teams.teamChat.teamChat, l.text) })
     }

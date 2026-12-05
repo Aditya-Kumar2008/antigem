@@ -83,7 +83,10 @@ object ChatEngine {
     private fun startRound(chat: TeamChat, text: String, replyTo: Long?) {
         val seq = c.db.addLine(ChatLine(chatId = chat.id, speaker = "user", text = text, replyTo = replyTo))
         c.db.putChat(chat.copy(lastReadSeq = seq, updatedAt = System.currentTimeMillis()))
-        val replySpeaker = replyTo?.let { r -> c.db.lines(chat.id, r - 1, 5).firstOrNull { it.seq == r }?.speaker }
+        val replied = replyTo?.let { r -> c.db.line(r) }?.takeIf { it.chatId == chat.id }
+        val replySpeaker = replied?.speaker
+        // a reply that starts like a correction is feedback for that member (docs/teams/05-growth.md)
+        if (replied != null && c.member(replied.speaker) != null) ai.antigem.data.teams.growth.Growth.onChatReply(chat, replied, text)
         val pick = ChatRouter.pick(chat, text, replySpeaker, c.members.value, c.teams.value) { id -> unavailable(id) }
         pick.notes.forEach { note(chat.id, it, seq) }
         val round = Round(chat.id, seq, pick.everyone, pick.responders.toSet())

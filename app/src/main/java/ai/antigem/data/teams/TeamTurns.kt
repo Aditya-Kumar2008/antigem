@@ -91,6 +91,8 @@ object TeamTurns {
             session = c.live[sessionId] ?: c.engine.attach(m.agentKind, old.nativeChatId, setup)
         }
         c.live[sessionId] = session
+        // "no, that's wrong…": recorded, and handed over with the nudge in this very turn (docs/teams/05-growth.md)
+        if (extraNotes == null && carryIn == null && (old != null || freshFrom != null)) ai.antigem.data.teams.growth.Growth.onDmMessage(m, text)
         val why = if (extraNotes != null) "$extraNotes\nContinue where you left off with the user." else "The user writes to you in your DM."
         val notes = notesFor(m, row, setup, why, carry)
         val prompt = PromptExpansion.hidden(notes) + text
@@ -144,6 +146,7 @@ object TeamTurns {
         } else {
             TurnNotes.sinceLastHere(c.db.lifeSince(m.id, row.lastLifeSeq, 50, exceptSession = row.id))?.let { appendLine(it); appendLine() }
         }
+        ai.antigem.data.teams.growth.Growth.feedbackFor(m)?.let { appendLine(it); appendLine() }
         append(why)
     }
 
@@ -223,6 +226,7 @@ object TeamTurns {
             return null
         }
         val setup = c.setupFor(m, row.id, h)
+        ai.antigem.data.teams.growth.Growth.onDmMessage(m, text)
         val notes = notesFor(m, row, setup, "The user writes to you in your DM (on screen).", null)
         c.turnState[row.id] = 0L
         c.setWorking(m.id, "in a DM with you")

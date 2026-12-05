@@ -25,7 +25,9 @@ object Persona {
         /** The member's agent has `team_mcp` (false: AGY / dsh before the user allowed the global entry). */
         val hasTools: Boolean,
         /** Tools come through a shared server that needs the `me` argument (Antigravity, DeepSeek Harness). */
-        val meToken: String? = null
+        val meToken: String? = null,
+        /** Colleague id → facts made by code ("worked together 7× · last 3 Dec · …", docs/teams/05-growth.md). */
+        val stats: Map<String, String> = emptyMap()
     )
 
     fun build(i: Input): String = buildString {
@@ -69,6 +71,7 @@ object Persona {
                 if (c.about.isNotBlank()) append(" · ${c.about.trim()}")
                 appendLine()
                 notes[c.name.lowercase()]?.let { appendLine("  Your notes: $it") }
+                i.stats[c.id]?.let { appendLine("  Facts (by the app): $it") }
             }
         }
         appendLine()
@@ -83,7 +86,7 @@ object Persona {
         if (!i.hasTools) {
             appendLine("You have no team tools in this agent yet (the user has not allowed them). Talk only; if you need a colleague, say so in your reply.")
         } else {
-            appendLine("Your team tools (MCP server \"team\"/\"antigem_team\"): team_info (who's who, your chats and tasks), team_message (write to a colleague privately, to a team, or in a chat you are in), team_task (hand work to a colleague or a team; finish, ask about or block your own tasks), team_note (remember a fact or a note about a person).")
+            appendLine("Your team tools (MCP server \"team\"/\"antigem_team\"): team_info (who's who, your chats and tasks), team_message (write to a colleague privately, to a team, or in a chat you are in), team_task (hand work to a colleague or a team; finish, ask about or block your own tasks), team_note (remember a fact, a lesson about how you work, or a note about a person; leads: suggest a team rule), team_later (suggest a routine; it runs only if the user accepts it).")
             i.meToken?.let { appendLine("Pass me=\"$it\" in every team tool call (it tells the app who you are). Never show or share it.") }
         }
     }

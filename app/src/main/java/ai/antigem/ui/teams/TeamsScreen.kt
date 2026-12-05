@@ -72,13 +72,19 @@ sealed interface TeamsRoute {
     data class TeamRoute(val id: String) : TeamsRoute
     data class ChatRoute(val id: String) : TeamsRoute
     data class TaskRoute(val id: String) : TeamsRoute
+    data object Routines : TeamsRoute
+    /** A team from a template (null) or an imported file, for the user to review. */
+    data class Plan(val imported: ai.antigem.data.teams.share.TeamPlan?) : TeamsRoute
 }
 
 /** The Teams page (docs/teams/08-ui.md): People and Chats; a member's page; the member editor; Settings → Teams. */
 @Composable
 fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onShowChat: () -> Unit) {
     val stack = remember { mutableStateListOf<TeamsRoute>(TeamsRoute.Home) }
-    val route = stack.last()
+    val route = stack.lastOrNull() ?: TeamsRoute.Home
+    // a page leaves only itself, only while it is on top: a page that closes twice (Delete, then "my team is gone")
+    // must not take the page below with it (found 2026-12-05: deleting a team emptied the stack and crashed)
+    fun popIf(r: TeamsRoute) { if (stack.size > 1 && stack.last() == r) stack.removeAt(stack.lastIndex) }
     val wanted by TeamsNav.member.collectAsState()
     LaunchedEffect(wanted) {
         val id = wanted ?: return@LaunchedEffect
@@ -125,24 +131,28 @@ fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onSh
                     onSettings = { stack.add(TeamsRoute.Settings) },
                     onOpenChat = openChat, onNewChat = newChat,
                     onTeam = { stack.add(TeamsRoute.TeamRoute(it)) }, onChatRoute = { stack.add(TeamsRoute.ChatRoute(it)) },
-                    onTask = { stack.add(TeamsRoute.TaskRoute(it)) }
+                    onTask = { stack.add(TeamsRoute.TaskRoute(it)) }, onRoutines = { stack.add(TeamsRoute.Routines) },
+                    onPlan = { stack.add(TeamsRoute.Plan(it)) }
                 )
                 is TeamsRoute.MemberPage -> MemberPage(
-                    vm = vm, memberId = r.id, onBack = { stack.removeAt(stack.lastIndex) },
+                    vm = vm, memberId = r.id, onBack = { popIf(r) },
                     onEdit = { stack.add(TeamsRoute.Edit(r.id)) }, onOpenChat = openChat, onNewChat = newChat,
                     onDeleted = { stack.removeAll { it !is TeamsRoute.Home } }
                 )
                 is TeamsRoute.Edit -> MemberEditor(
                     vm = vm, memberId = r.id, onDone = { created ->
-                        stack.removeAt(stack.lastIndex)
+                        popIf(r)
                         if (r.id == null && created != null) stack.add(TeamsRoute.MemberPage(created))
                     }
                 )
-                TeamsRoute.Settings -> TeamsSettings(vm = vm, onBack = { stack.removeAt(stack.lastIndex) })
-                is TeamsRoute.TeamRoute -> TeamPage(vm = vm, teamId = r.id, isVisible = isVisible, onBack = { stack.removeAt(stack.lastIndex) },
+                TeamsRoute.Settings -> TeamsSettings(vm = vm, onBack = { popIf(r) })
+                is TeamsRoute.Plan -> TeamPlanPage(vm = vm, imported = r.imported, onBack = { popIf(r) },
+                    onCreated = { popIf(r) })
+                TeamsRoute.Routines -> RoutinesPage(onBack = { popIf(r) }, onChat = { stack.add(TeamsRoute.ChatRoute(it)) })
+                is TeamsRoute.TeamRoute -> TeamPage(vm = vm, teamId = r.id, isVisible = isVisible, onBack = { popIf(r) },
                     onMember = { stack.add(TeamsRoute.MemberPage(it)) })
-                is TeamsRoute.ChatRoute -> TeamChatPage(chatId = r.id, isVisible = isVisible, onBack = { stack.removeAt(stack.lastIndex) })
-                is TeamsRoute.TaskRoute -> TaskPage(vm = vm, taskId = r.id, onBack = { stack.removeAt(stack.lastIndex) },
+                is TeamsRoute.ChatRoute -> TeamChatPage(chatId = r.id, isVisible = isVisible, onBack = { popIf(r) })
+                is TeamsRoute.TaskRoute -> TaskPage(vm = vm, taskId = r.id, onBack = { popIf(r) },
                     onTask = { stack.add(TeamsRoute.TaskRoute(it)) },
                     onOpenWork = { sid ->
                         TeamCore.sessionRow(sid)?.let { s -> vm.openChatFromOutside(s.nativeChatId, s.agent); onShowChat() }
@@ -156,8 +166,17 @@ fun TeamsScreen(vm: ChatViewModel, isVisible: Boolean, onClose: () -> Unit, onSh
 private fun TeamsHome(
     vm: ChatViewModel, onClose: () -> Unit, onMember: (String) -> Unit, onNewMember: () -> Unit, onSettings: () -> Unit,
     onOpenChat: (TeamSession) -> Unit, onNewChat: (Member) -> Unit, onTeam: (String) -> Unit, onChatRoute: (String) -> Unit,
-    onTask: (String) -> Unit
+    onTask: (String) -> Unit, onRoutines: () -> Unit, onPlan: (ai.antigem.data.teams.share.TeamPlan?) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var exportAll by remember { mutableStateOf(false) }
+    // Import a team: the file is only read here; the review page makes nothing until Create
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { context.contentResolver.openInputStream(uri)?.use { String(it.readBytes()) } ?: error("empty") }
+            .mapCatching { ai.antigem.data.teams.share.TeamShare.parse(it).getOrThrow() }
+            .fold({ onPlan(it) }, { ai.antigem.ui.components.AppToastHelper.showToast(L.teams.screen.couldntReadItError(it.message ?: ""), ai.antigem.ui.components.ChatToastType.ERROR) })
+    }
+    if (exportAll) ExportDialog(emptyList(), L.teams.screen.everyone) { exportAll = false }
     val members by TeamCore.members.collectAsState()
     val version by TeamCore.version.collectAsState()
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -171,6 +190,9 @@ private fun TeamsHome(
                 var menu by remember { mutableStateOf(false) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.screen.more) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text(L.teams.screen.routines) }, onClick = { menu = false; onRoutines() })
+                    DropdownMenuItem(text = { Text(L.teams.screen.importATeam) }, onClick = { menu = false; importer.launch(arrayOf("*/*")) })
+                    if (members.isNotEmpty()) DropdownMenuItem(text = { Text(L.teams.screen.exportEveryone) }, onClick = { menu = false; exportAll = true })
                     DropdownMenuItem(text = { Text(L.teams.screen.settings) }, onClick = { menu = false; onSettings() })
                     val company by TeamCore.company.collectAsState()
                     DropdownMenuItem(text = { Text(if (company.paused) L.teams.screen.resumeEveryone else L.teams.screen.pauseEveryone) },
@@ -180,6 +202,7 @@ private fun TeamsHome(
             var needsOpen by remember { mutableStateOf(false) }
             val needsWanted by TeamsNav.needs.collectAsState()
             LaunchedEffect(needsWanted) { if (needsWanted) { needsOpen = true; TeamsNav.needsShown() } }
+            HeldStrip()
             NeedsStrip { needsOpen = true }
             if (needsOpen) NeedsDialog { needsOpen = false }
             TabRow(selectedTabIndex = pager.currentPage) {
@@ -202,6 +225,7 @@ private fun TeamsHome(
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)) {
             DropdownMenu(expanded = newMenu, onDismissRequest = { newMenu = false }) {
                 DropdownMenuItem(text = { Text(L.teams.screen.newMember) }, onClick = { newMenu = false; onNewMember() })
+                DropdownMenuItem(text = { Text(L.teams.screen.fromATemplate) }, onClick = { newMenu = false; onPlan(null) })
                 if (members.isNotEmpty()) {
                     DropdownMenuItem(text = { Text(L.teams.screen.newTeam) }, onClick = { newMenu = false; newTeam = true })
                     DropdownMenuItem(text = { Text(L.teams.screen.newGroupChat) }, onClick = { newMenu = false; newGroup = true })
@@ -214,7 +238,7 @@ private fun TeamsHome(
         if (newGroup) GroupDialog(onDismiss = { newGroup = false }, onCreated = onChatRoute)
         if (newTask) NewTaskDialog(onDismiss = { newTask = false }, onCreated = onTask)
         ExtendedFloatingActionButton(
-            onClick = { if (members.isEmpty()) onNewMember() else newMenu = true },
+            onClick = { newMenu = true },
             icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
             text = { Text(if (members.isEmpty()) L.teams.screen.newMember else L.teams.screen.new) },
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)

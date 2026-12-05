@@ -42,7 +42,7 @@ notifications (06-notifications.md § Being-there rule).
 | Level 3 appears | NEEDS_YOU cue + bubble "Raj needs you" (face icon in the bubble) |
 | Level 2 (a reply or result for the user) | short bubble "Maya: password reset is done ✓", DONE cue |
 | A task the user asked for failed | FAILED cue + bubble |
-| Reflection, side chats, member-to-member work | nothing (level 0) |
+| Growth notes, side chats, member-to-member work | nothing (level 0) |
 
 - **Rate limit:** at most one Teams bubble per 20 s; a newer one replaces the old; bubbles respect the pet's "speech"
   setting and quiet hours (nothing then).

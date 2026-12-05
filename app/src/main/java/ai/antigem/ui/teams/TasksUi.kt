@@ -149,7 +149,7 @@ fun TaskPage(vm: ChatViewModel, taskId: String, onBack: () -> Unit, onTask: (Str
                 }
             }
             t.question?.takeIf { t.status == TaskStatus.NEEDS_YOU }?.let { q ->
-                Section("${TaskEngine.nameOf(t.owner)} asks") {
+                Section(L.teams.tasksUi.nameAsks(TaskEngine.nameOf(t.owner))) {
                     Text(q, style = MaterialTheme.typography.bodyMedium)
                     OutlinedTextField(value = answer, onValueChange = { answer = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text(L.teams.tasksUi.yourAnswer) })
                     TextButton(enabled = answer.isNotBlank(), onClick = { TaskEngine.answer(t, answer.trim(), "user"); answer = "" }) { Text(L.teams.tasksUi.sendAnswer) }
@@ -219,7 +219,7 @@ fun NewTaskDialog(presetBrief: String = "", onDismiss: () -> Unit, onCreated: (S
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text(L.teams.tasksUi.forText, style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    teams.forEach { tm -> FilterChip(selected = to == tm.id, onClick = { to = tm.id }, label = { Text("${tm.name} (team)") }) }
+                    teams.forEach { tm -> FilterChip(selected = to == tm.id, onClick = { to = tm.id }, label = { Text(L.teams.tasksUi.nameTeam(tm.name)) }) }
                     members.forEach { m -> FilterChip(selected = to == m.id, onClick = { to = m.id }, label = { Text(m.name) }) }
                 }
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text(L.teams.tasksUi.title) }, singleLine = true, modifier = Modifier.fillMaxWidth())

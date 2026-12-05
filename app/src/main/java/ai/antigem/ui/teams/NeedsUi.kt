@@ -78,18 +78,23 @@ fun NeedsDialog(onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NeedRow(item: TeamNeeds.Item) {
+internal fun NeedRow(item: TeamNeeds.Item) {
     val m = item.memberId?.let { TeamCore.member(it) }
     var text by remember(item.id) { mutableStateOf("") }
+    // rules and lessons: Edit swaps the text for a field with the same words
+    var editing by remember(item.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (m != null) { MemberFace(m, 30.dp); Spacer(Modifier.width(8.dp)) }
             Column(Modifier.weight(1f)) {
                 Text(
                     when (item.kind) {
-                        "approval" -> L.teams.needsUi.valueWantsToRun(m?.name ?: "A member")
-                        "question" -> "${m?.name ?: "A member"} asks"
+                        "approval" -> L.teams.needsUi.valueWantsToRun(m?.name ?: L.teams.needsUi.aMember)
+                        "question" -> L.teams.needsUi.nameAsks(m?.name ?: L.teams.needsUi.aMember)
                         "budget" -> L.teams.needsUi.dailyBudgetUsed
+                        "rule" -> L.teams.needsUi.nameSuggestsATeamRule(m?.name ?: "A lead")
+                        "lesson" -> L.teams.needsUi.nameWantsToKeepALesson(m?.name ?: L.teams.needsUi.aMember)
+                        "routine" -> L.teams.needsUi.nameSuggestsARoutine(m?.name ?: L.teams.needsUi.aMember)
                         else -> L.teams.needsUi.setup
                     },
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold
@@ -97,7 +102,7 @@ private fun NeedRow(item: TeamNeeds.Item) {
                 if (item.why.isNotBlank()) Text(item.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text(item.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
+        if (!editing) Text(item.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 6.dp))
         when (item.kind) {
             "approval" -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { TeamNeeds.answer(item, "approve") }) { Text(L.teams.needsUi.allowOnce) }
@@ -115,10 +120,50 @@ private fun NeedRow(item: TeamNeeds.Item) {
                 OutlinedButton(onClick = { TeamNeeds.answer(item, "allow") }) { Text(L.teams.needsUi.addThem) }
                 OutlinedButton(onClick = { TeamNeeds.answer(item, "decline") }) { Text(L.teams.needsUi.notNow) }
             }
+            // a lead's team rule (Edit changes the words before it lands in TEAM.md) / a lesson the user sees first
+            "rule", "lesson" -> {
+                if (editing) OutlinedTextField(value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { TeamNeeds.answer(item, "accept", text.takeIf { editing && it.isNotBlank() }) }) {
+                        Text(if (item.kind == "rule") L.teams.needsUi.accept else L.teams.needsUi.keep)
+                    }
+                    if (!editing) OutlinedButton(onClick = { text = item.text; editing = true }) { Text(L.teams.needsUi.edit) }
+                    OutlinedButton(onClick = { TeamNeeds.answer(item, "no") }) { Text(if (item.kind == "rule") L.teams.needsUi.no else L.teams.needsUi.dontKeep) }
+                }
+            }
+            // a member's routine suggestion: it exists only after Accept (the user can edit it on the Routines page)
+            "routine" -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { TeamNeeds.answer(item, "accept") }) { Text(L.teams.needsUi.accept) }
+                OutlinedButton(onClick = { TeamNeeds.answer(item, "no") }) { Text(L.teams.needsUi.no) }
+            }
             "budget" -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = { TeamNeeds.answer(item, "raise") }) { Text(L.teams.needsUi.noLimitToday) }
                 OutlinedButton(onClick = { TeamNeeds.answer(item, "wait") }) { Text(L.teams.needsUi.waitUntilTomorrow) }
             }
+        }
+    }
+}
+
+/**
+ * Work left from before AntiGem closed (a killed app, a cut turn): nothing runs by itself after a restart; the user
+ * picks Continue or Drop (docs/teams/02-runtime.md § Background). Shown only when something waits.
+ */
+@Composable
+fun HeldStrip() {
+    val held by ai.antigem.data.teams.mail.Scheduler.held.collectAsState()
+    if (held.count == 0) return
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(L.teams.needsUi.countThingsWaitFromBeforeAntigem(held.count), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text(held.places.take(4).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(L.teams.needsUi.nothingRunsByItselfAfterAntigem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { ai.antigem.data.teams.mail.Scheduler.continueHeld() }) { Text(L.teams.needsUi.continueText) }
+            TextButton(onClick = { ai.antigem.data.teams.mail.Scheduler.dropHeld() }) { Text(L.teams.needsUi.drop) }
         }
     }
 }

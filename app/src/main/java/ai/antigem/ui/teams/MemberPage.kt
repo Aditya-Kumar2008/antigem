@@ -32,6 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -59,8 +61,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import ai.antigem.i18n.L
+import ai.antigem.ui.components.mergedIntoRow
+import ai.antigem.ui.components.toggleRowSemantics
 
-/** A member's page: face and state, Message, and the tabs Chats · Activity · Notes. */
+/** A member's page: face and state, Message, and the tabs Chats · Activity · Growth. */
 @Composable
 fun MemberPage(
     vm: ChatViewModel, memberId: String, onBack: () -> Unit, onEdit: () -> Unit,
@@ -80,6 +84,7 @@ fun MemberPage(
     val pager = rememberPagerState(initialPage = tab) { 3 }
     LaunchedEffect(pager.currentPage) { tab = pager.currentPage }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmReset by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.fillMaxSize()) {
             TeamsTopBar(title = m.name, onBack = onBack) {
@@ -87,6 +92,12 @@ fun MemberPage(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = L.teams.member.more) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(L.teams.member.edit) }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text(L.teams.member.praise) }, onClick = {
+                        menu = false
+                        ai.antigem.data.teams.growth.Growth.praise(m.id)
+                        ai.antigem.ui.components.AppToastHelper.showToast(L.teams.member.nameGetsYourPraiseInThe(m.name), ai.antigem.ui.components.ChatToastType.SUCCESS)
+                    })
+                    DropdownMenuItem(text = { Text(L.teams.member.resetGrowth) }, onClick = { menu = false; confirmReset = true })
                     DropdownMenuItem(text = { Text(if (m.paused) L.teams.member.resume else L.teams.member.pause) }, onClick = {
                         menu = false
                         TeamCore.updateMember(m.copy(paused = !m.paused))
@@ -119,7 +130,7 @@ fun MemberPage(
             }
             if (m.about.isNotBlank()) Text(m.about, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             TabRow(selectedTabIndex = pager.currentPage) {
-                listOf(L.teams.member.chats, L.teams.member.activity, L.teams.member.notes).forEachIndexed { i, label ->
+                listOf(L.teams.member.chats, L.teams.member.activity, L.teams.member.growth).forEachIndexed { i, label ->
                     Tab(selected = pager.currentPage == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(label) })
                 }
             }
@@ -127,7 +138,7 @@ fun MemberPage(
                 when (page) {
                     0 -> MemberChats(m, version, onOpenChat)
                     1 -> MemberActivity(m, version)
-                    else -> MemberNotes(m, version)
+                    else -> MemberGrowth(m, version, visible = pager.currentPage == 2)
                 }
             }
         }
@@ -138,9 +149,16 @@ fun MemberPage(
             modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp)
         )
     }
+    if (confirmReset) AlertDialog(
+        onDismissRequest = { confirmReset = false },
+        title = { Text(L.teams.member.resetNameSGrowth(m.name)) },
+        text = { Text(L.teams.member.lessonsAndNotesAboutPeopleAre) },
+        confirmButton = { Button(onClick = { confirmReset = false; ai.antigem.data.teams.growth.Growth.resetGrowth(m.id) }) { Text(L.teams.member.reset) } },
+        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(L.teams.member.cancel) } }
+    )
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("Delete ${m.name}?") },
+        title = { Text(L.teams.member.deleteName(m.name)) },
         text = { Text(L.teams.member.itsPersonalityMemoryAndNotesAre(MemberHealth.agentName(m.agentKind))) },
         confirmButton = {
             Button(onClick = {
@@ -186,24 +204,83 @@ private fun MemberActivity(m: Member, version: Long) {
     }
 }
 
-/** What the member keeps in its files: its own memory and notes about people (editing comes with Growth, Phase 5). */
+/**
+ * Growth (docs/teams/05-growth.md): learning switches, feedback waiting for the next turn, the member's lessons, notes about
+ * people and memory (editable), and the history of every change with Undo.
+ */
 @Composable
-private fun MemberNotes(m: Member, version: Long) {
-    val memory = remember(m.id, version) { TeamCore.readFile(m.id, "MEMORY.md") }
-    val people = remember(m.id, version) { TeamCore.readFile(m.id, "PEOPLE.md") }
+private fun MemberGrowth(m: Member, version: Long, visible: Boolean) {
+    val g = ai.antigem.data.teams.growth.Growth
     val self = remember(m.id, version) { TeamCore.readFile(m.id, "SELF.md") }
+    val people = remember(m.id, version) { TeamCore.readFile(m.id, "PEOPLE.md") }
+    val memory = remember(m.id, version) { TeamCore.readFile(m.id, "MEMORY.md") }
+    val waiting = remember(m.id, version) { g.pendingFeedback(m.id).size }
+    val history = remember(m.id, version) { g.history(m.id) }
+    // opening the tab clears the "new lesson" mark on the Teams page
+    LaunchedEffect(m.id, visible, version) { if (visible) g.markGrowthSeen(m.id) }
+    val fmt = remember { SimpleDateFormat("d MMM HH:mm", Locale.getDefault()) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp, 8.dp, 16.dp, 96.dp)) {
-        NotesBlock(L.teams.member.memory, memory, L.teams.member.factsNameSavedForItself(m.name))
-        NotesBlock(L.teams.member.aboutPeople, people, L.teams.member.whatNameNotedAboutColleaguesAnd(m.name))
-        NotesBlock(L.teams.member.howNameGrew(m.name), self, L.teams.member.habitsAndLessonsNamePicksUp(m.name))
+        SwitchRow(L.teams.member.learnsFromFeedback, L.teams.member.yourCorrectionsAndReviewsReachName(m.name), m.growth) {
+            TeamCore.updateMember(m.copy(growth = it))
+        }
+        SwitchRow(L.teams.member.askMeBeforeKeepingALesson, L.teams.member.newLessonsWaitInNeedsYou, m.askBeforeSelf) {
+            TeamCore.updateMember(m.copy(askBeforeSelf = it))
+        }
+        if (waiting > 0 && m.growth) Text(L.teams.member.countFeedbackItemsWaitForThe(waiting), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp))
+        EditableBlock(L.teams.member.lessons, self, L.teams.member.habitsAndLessonsNamePicksUp(m.name)) { TeamCore.writeFile(m.id, "SELF.md", it) }
+        EditableBlock(L.teams.member.aboutPeople, people, L.teams.member.whatNameNotedAboutColleaguesAnd(m.name)) { TeamCore.writeFile(m.id, "PEOPLE.md", it) }
+        EditableBlock(L.teams.member.memory, memory, L.teams.member.factsNameSavedForItself(m.name)) { TeamCore.writeFile(m.id, "MEMORY.md", it) }
+        Text(L.teams.member.history, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+        if (history.isEmpty()) Text(L.teams.member.noChangesYet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        history.forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    val op = when (row.op) { "add" -> L.teams.member.added; "forget" -> L.teams.member.forgot; else -> L.teams.member.reset }
+                    Text("${fmt.format(Date(row.at))} · $op · ${g.fileLabel(row.file)}", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    (row.after ?: row.before)?.takeIf { row.op != "reset" }?.let { Text(it.removePrefix("- "), style = MaterialTheme.typography.bodyMedium) }
+                    row.because?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+                if (row.undoneAt != null) Text(L.teams.member.undone, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp, top = 12.dp))
+                else TextButton(onClick = {
+                    g.undo(row.id).onFailure {
+                        ai.antigem.ui.components.AppToastHelper.showToast(L.teams.member.couldntUndoError(it.message ?: ""), ai.antigem.ui.components.ChatToastType.ERROR)
+                    }
+                }) { Text(L.teams.member.undo) }
+            }
+        }
     }
 }
 
 @Composable
-private fun NotesBlock(title: String, text: String, empty: String) {
-    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-    Spacer(Modifier.height(4.dp))
-    if (text.isBlank()) Text(empty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun SwitchRow(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    // TalkBack: the row is one item that toggles (A11y.kt)
+    Row(Modifier.fillMaxWidth().toggleRowSemantics(checked, onChange).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.mergedIntoRow())
+    }
+}
+
+/** A file the user can read and edit in place (the member reads it in every turn). */
+@Composable
+private fun EditableBlock(title: String, text: String, empty: String, onSave: (String) -> Unit) {
+    var editing by remember(title) { mutableStateOf(false) }
+    var draft by remember(title, text) { mutableStateOf(text) }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (!editing) TextButton(onClick = { draft = text; editing = true }) { Text(L.teams.member.edit) }
+    }
+    if (editing) {
+        OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { editing = false }) { Text(L.teams.member.cancel) }
+            TextButton(onClick = { onSave(draft.trim().let { if (it.isEmpty()) "" else it + "\n" }); editing = false }) { Text(L.teams.member.save) }
+        }
+    } else if (text.isBlank()) Text(empty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     else SelectionContainer { Text(text.trim(), style = MaterialTheme.typography.bodyMedium) }
-    Spacer(Modifier.height(8.dp))
 }

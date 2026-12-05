@@ -203,7 +203,7 @@ private fun Label(text: String) {
 
 /** A model of the agent (only what it offers now; "Agent's default" = none chosen) and its thinking level. */
 @Composable
-private fun ModelPicker(vm: ChatViewModel, agent: AgentKind, label: String, model: String, effort: String, onModel: (String) -> Unit, onEffort: (String) -> Unit) {
+internal fun ModelPicker(vm: ChatViewModel, agent: AgentKind, label: String, model: String, effort: String, onModel: (String) -> Unit, onEffort: (String) -> Unit) {
     val models = MemberHealth.modelsOf(vm, agent)
     var open by remember { mutableStateOf(false) }
     var openEffort by remember { mutableStateOf(false) }

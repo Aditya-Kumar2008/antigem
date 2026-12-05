@@ -96,5 +96,6 @@ life log since then, and the reason ("You were mentioned by the user", "Maya ask
 
 ## Reactions (quiet feedback)
 - 👍 / 👎 on any member line. Nothing is posted and nobody wakes; the member reads the reaction in its next turn
-  ("The user reacted 👎 to your message about X") and reflection uses it (05-growth.md).
-- Long-press → **Tell Raj what was wrong** sends a short correction as a DM line.
+  ("The user reacted 👎 to your line …") with a nudge to save a lasting lesson (05-growth.md).
+- Long-press → **Tell Raj what was wrong**: a short correction, kept as feedback for Raj's next turn (nothing runs
+  now; to make Raj fix it now, Reply instead).

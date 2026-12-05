@@ -43,6 +43,7 @@ import ai.antigem.data.teams.health.MemberHealth
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.i18n.L
+import kotlinx.coroutines.launch
 
 /** Settings → Teams (docs/teams/08-ui.md): fresh chats per agent and per model (02-runtime.md § Fresh chats), the chat list. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -68,6 +69,7 @@ fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
                 Switch(checked = company.showTeamChatsInList, onCheckedChange = { TeamCore.saveCompany(company.copy(showTeamChatsInList = it)) })
             }
             SafetySettings()
+            GrowthSettings()
             Text(L.teams.settings.freshChats, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
             Text(
                 L.teams.settings.aiProvidersKeepAChatsStart,
@@ -238,13 +240,25 @@ private fun SafetySettings() {
         }
         Switch(checked = q.stillBlocked, onCheckedChange = { save(company.copy(quiet = q.copy(stillBlocked = it))) })
     }
+    // off unless the user turns it on (docs/teams/06-notifications.md § Step 5)
+    val ms = company.morning
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(L.teams.settings.morningSummary)
+            Text(L.teams.settings.oneQuietNotificationAtThisTime, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = ms.on, onCheckedChange = { save(company.copy(morning = ms.copy(on = it))) })
+    }
+    if (ms.on) OutlinedTextField(value = ms.at, onValueChange = { v -> if (Regex("\\d{0,2}:?\\d{0,2}").matches(v)) save(company.copy(morning = ms.copy(at = v))) },
+        label = { Text(L.teams.settings.timeHhMm) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
     Text(L.teams.settings.dailyBudget, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
     val used = remember(version) { runCatching { ai.antigem.data.teams.safety.Budget.usedToday() }.getOrDefault(0 to 0) }
     Text(L.teams.settings.todayFirstMemberTurnsSecondOf(used.first, used.second),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     NumberField(L.teams.settings.turnsADayForWorkMembers, company.dayTurnCap, Modifier.fillMaxWidth()) { save(company.copy(dayTurnCap = it.coerceAtLeast(0))) }
-    Text("When it is used, members stop starting work on their own (handing out, side chats, routines); your own chats and tasks go on.",
+    Text(L.teams.settings.whenItIsUsedMembersStop,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     Text(L.teams.settings.fewerQuestionsForAWhile, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
@@ -263,6 +277,38 @@ private fun SafetySettings() {
                 Text("${TeamCore.member(mid)?.name ?: "?"} · $key", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { TeamCore.db.removeAllow(mid, key); TeamCore.bump() }) { Text(L.teams.settings.remove) }
             }
+        }
+    }
+}
+
+/** Growth (docs/teams/05-growth.md): Import from Agent Memory, and what every member knows about the user (YOU.md). */
+@Composable
+private fun GrowthSettings() {
+    val version by TeamCore.version.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var importing by remember { mutableStateOf(false) }
+    val g = ai.antigem.data.teams.growth.Growth
+    Text(L.teams.settings.growth, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+    Text(L.teams.settings.copiesYourGlobalAgentMemoryNotes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    TextButton(enabled = !importing, onClick = {
+        importing = true
+        scope.launch {
+            g.importAgentMemory().fold(
+                { n -> ai.antigem.ui.components.AppToastHelper.showToast(if (n > 0) L.teams.settings.importedCountNotes(n) else L.teams.settings.nothingNewToImport,
+                    ai.antigem.ui.components.ChatToastType.SUCCESS) },
+                { e -> ai.antigem.ui.components.AppToastHelper.showToast(L.teams.settings.importFailedError(e.message ?: ""), ai.antigem.ui.components.ChatToastType.ERROR) }
+            )
+            importing = false
+        }
+    }) { Text(L.teams.settings.importFromAgentMemory) }
+    Text(L.teams.settings.whatMembersKnowAboutYou, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    val lines = remember(version) { g.youLines() }
+    if (lines.isEmpty()) Text(L.teams.settings.nothingYetMembersAddLinesWhen, style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant)
+    lines.forEach { line ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(line.removePrefix("- "), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { g.removeYouLine(line) }) { Text(L.teams.settings.remove) }
         }
     }
 }

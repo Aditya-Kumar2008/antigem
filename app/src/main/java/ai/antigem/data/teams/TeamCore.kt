@@ -90,10 +90,14 @@ object TeamCore {
             ai.antigem.data.teams.mail.Scheduler.kick()
             ai.antigem.data.teams.safety.TeamNeeds.reload()
             ai.antigem.data.teams.safety.Broker.start()
-            // quiet hours end → one summary (docs/teams/06-notifications.md)
+            // routines the user set: the next one's time wakes the clock while AntiGem runs in the background
+            runCatching { ai.antigem.data.teams.timers.RoutineAlarm.schedule(app) }
+            // every minute: quiet hours end → one summary; routines due; the morning summary (docs/teams/06, 04 § Recurring)
             while (true) {
                 kotlinx.coroutines.delay(60_000)
                 runCatching { ai.antigem.data.teams.attention.TeamNotifier.tick() }
+                runCatching { ai.antigem.data.teams.timers.Routines.tick(ai.antigem.data.teams.mail.Scheduler.startedAt) }
+                runCatching { ai.antigem.data.teams.attention.TeamNotifier.morningTick() }
             }
         }
     }
@@ -477,7 +481,8 @@ object TeamCore {
             teamNotes = _teams.value.associate { it.id to files.readTeamNotes(it.id) },
             roster = _members.value,
             hasTools = !shared || globalAllowed(m.agentKind),
-            meToken = if (shared) token else null
+            meToken = if (shared) token else null,
+            stats = _members.value.filter { it.id != m.id }.mapNotNull { o -> ai.antigem.data.teams.growth.Growth.statsLine(m.id, o.id)?.let { o.id to it } }.toMap()
         ))
         val choice = if (work) m.workChoice else m.talk
         return EngineRunner.Setup(

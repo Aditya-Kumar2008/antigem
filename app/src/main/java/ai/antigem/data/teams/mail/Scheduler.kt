@@ -16,7 +16,8 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The mailbox scheduler (docs/teams/02-runtime.md § The scheduler): members with letters, not busy, not paused, able to
  * work, at most "members working at once" together; all letters of one member for the same place go into one turn.
- * Letters stay in teams.db until their turn ran, so a killed app runs them after it starts again.
+ * Letters stay in teams.db until their turn ran. Letters left from before AntiGem closed (a killed app, a cut turn) are
+ * **held**: nothing runs by itself after a restart; the user sees them and picks Continue or Drop.
  */
 object Scheduler {
     private const val TAG = "TeamScheduler"
@@ -27,10 +28,22 @@ object Scheduler {
     private val runningChat = ConcurrentHashMap<String, String>()
     @Volatile
     private var started = false
+    /** When this AntiGem process started Teams: letters older than this are held until the user decides. */
+    @Volatile
+    var startedAt = System.currentTimeMillis()
+        private set
+    @Volatile
+    private var released = false
+
+    /** What waits from before AntiGem closed: one line per member and place ("Raj · Core", "Lin · task #9"). */
+    data class Held(val count: Int, val places: List<String>)
+    private val _held = kotlinx.coroutines.flow.MutableStateFlow(Held(0, emptyList()))
+    val held: kotlinx.coroutines.flow.StateFlow<Held> = _held
 
     fun start() {
         if (started) return
         started = true
+        startedAt = System.currentTimeMillis()
         c.scope.launch {
             while (true) {
                 withTimeoutOrNull(30_000L) { kicks.receive() }
@@ -65,13 +78,58 @@ object Scheduler {
         }
     }
 
+    private fun isHeld(l: Letter) = !released && l.createdAt < startedAt
+
+    /** The user: Continue the work that waited from before AntiGem closed (each turn is told it may have been cut). */
+    fun continueHeld() {
+        c.db.pendingLetters().filter { isHeld(it) }.forEach { l ->
+            c.db.updateLetterText(l.id, "(AntiGem was closed while this waited or ran: check what is already done before redoing anything.) " + l.text)
+        }
+        released = true
+        _held.value = Held(0, emptyList())
+        c.db.addActivity("resume", "You continued the work that waited from before AntiGem closed")
+        c.bump()
+        kick()
+    }
+
+    /** The user: Drop it. Its tasks are cancelled quietly (no reports, nobody is woken), chat turns are forgotten. */
+    fun dropHeld() {
+        val list = c.db.pendingLetters().filter { isHeld(it) }
+        c.db.markDelivered(list.map { it.id })
+        list.mapNotNull { l -> l.taskId?.let { c.db.task(it)?.rootId } }.distinct()
+            .forEach { ai.antigem.data.teams.tasks.TaskEngine.dropTreeQuietly(it, "dropped: AntiGem closed while it waited") }
+        released = true
+        _held.value = Held(0, emptyList())
+        c.db.addActivity("resume", "You dropped ${list.size} things that waited from before AntiGem closed")
+        c.bump()
+    }
+
+    private fun publishHeld(pending: List<Letter>) {
+        if (released) return
+        val held = pending.filter { isHeld(it) }
+        val places = held.groupBy { it.to to placeOf(it) }.keys.map { (to, place) ->
+            val name = c.member(to)?.name ?: "A member"
+            when {
+                place.startsWith("t:") -> "$name · task #${c.db.task(place.removePrefix("t:"))?.num ?: "?"}"
+                place.startsWith("c:") -> "$name · ${c.db.chat(place.removePrefix("c:"))?.title ?: "a chat"}"
+                else -> "$name · a DM"
+            }
+        }
+        val h = Held(held.size, places)
+        if (h != _held.value) _held.value = h
+    }
+
     private fun placeOf(l: Letter) = l.taskId?.let { "t:$it" } ?: l.chatId?.let { "c:$it" } ?: l.replyToSession?.let { "s:$it" } ?: "x"
 
     @Synchronized
     private fun tick() {
-        val pending = c.db.pendingLetters()
+        val all = c.db.pendingLetters()
+        publishHeld(all)
+        val pending = all.filter { !isHeld(it) }
         if (pending.isEmpty()) return
-        val limit = c.company.value.workingAtOnce.coerceIn(1, 4)
+        // battery saver, low battery or a hot phone: one at a time, only what the user asked for
+        val low = Power.low(c.app)
+        val limit = if (low) 1 else c.company.value.workingAtOnce.coerceIn(1, 4)
         val byMember = pending.groupBy { it.to }
         val order = byMember.entries.sortedWith(compareBy({ e -> e.value.minOf { it.priority } }, { e -> e.value.minOf { it.createdAt } }))
         for ((memberId, letters) in order) {
@@ -86,6 +144,7 @@ object Scheduler {
             val first = letters.minWith(compareBy({ it.priority }, { it.createdAt }))
             val place = placeOf(first)
             val batch = letters.filter { placeOf(it) == place }
+            if (low && !userWork(batch)) continue
             // the daily budget: work the user didn't directly ask for waits (docs/teams/09-safety.md § Budgets)
             if (!userWork(batch) && ai.antigem.data.teams.safety.Budget.exhausted()) {
                 ai.antigem.data.teams.safety.TeamNeeds.add(id = "budget-" + ai.antigem.data.teams.safety.Budget.today(), kind = "budget",

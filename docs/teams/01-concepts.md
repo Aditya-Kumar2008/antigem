@@ -24,13 +24,13 @@ answers in a DM, in a group, in its team chat and while doing a task, and in eac
 | Layer | File | What | Who writes | Size cap | In every turn? |
 |---|---|---|---|---|---|
 | **Soul** | `SOUL.md` | Who they are: role, personality, how they talk, what they care about. | **The user** (or a template). The member never edits it. | 8 KB | yes (fixed part) |
-| **Self** | `SELF.md` | How they have grown: habits, lessons, style shifts, preferences learned from work. | The member, only in its **reflection** (05-growth.md). | 40 lines / 3 KB | yes (fixed part) |
-| **People** | `PEOPLE.md` | One short note per colleague and one about the user ("Tess: strict reviewer, wants tests first; we argued about naming on 3 Dec, she was right"). | The member: in reflection, or with the `note` tool. | 12 lines per person, 6 KB total | yes, only for people in the current chat or team (fixed part) |
-| **Memory** | `MEMORY.md` + `notes/<topic>.md` | Facts: projects, decisions, where things are. | The member, any time (`note` tool), plus reflection tidy-up. | core 120 lines / 8 KB; topics on demand | core yes; topics by search |
+| **Self** | `SELF.md` | How they have grown: habits, lessons, style shifts, preferences learned from work. | The member, with `team_note about="lesson"`, usually after feedback (05-growth.md). | 40 lines / 3 KB | yes (fixed part) |
+| **People** | `PEOPLE.md` | One short note per colleague and one about the user ("Tess: strict reviewer, wants tests first; we argued about naming on 3 Dec, she was right"). | The member, with the `note` tool. | 12 lines per person, 6 KB total | yes, only for people in the current chat or team (fixed part) |
+| **Memory** | `MEMORY.md` + `notes/<topic>.md` | Facts: projects, decisions, where things are. | The member, any time (`note` tool). | core 120 lines / 8 KB; topics on demand | core yes; topics by search |
 | **Life log** | `teams.db` table `life` | One line for every thing the member did, anywhere: "replied in #product: proposed 3 endpoints", "finished task #12 (2 files changed)", "asked Raj about the API shape". | Automatic, after every turn. Never written by the model. | kept 30 days | the part since its last turn **in this chat** |
 
-Soul is the anchor: Self may refine *how* the member works, never *who* it is. If Self or a reflection contradicts Soul,
-Soul wins (rule in the fixed prompt, and the reflection is told so).
+Soul is the anchor: Self may refine *how* the member works, never *who* it is. If Self contradicts Soul,
+Soul wins (rule in the fixed prompt).
 
 ### The user is a person too
 - `YOU.md` (company-wide): what every member knows about the user: name, how they like answers, language, working
@@ -54,7 +54,7 @@ Soul wins (rule in the fixed prompt, and the reflection is told so).
 | `access` | Talk / Read / Edit / Auto / Full and a ceiling (09-safety.md). Default Edit. |
 | `folder` | Default working folder for tasks (else the team's, else the company's). |
 | `tools` | Which of the user's MCP servers the member may use (default: none extra), browser on/off. |
-| `growth` | Reflection on/off (default on), "ask me before changing Self" (default off). |
+| `growth` | Learns from feedback on/off (default on), "ask me before changing Self" (default off). |
 | `notify` | All / Needs you only / Off (06-notifications.md). Default: "Needs you + replies to me". |
 | `paused` | Paused members do nothing; letters wait. |
 | `createdAt`, `updatedAt` | |

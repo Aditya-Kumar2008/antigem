@@ -713,6 +713,10 @@
         <receiver
             android:name="ai.antigem.data.miniapps.MiniAppNotificationReceiver"
             android:exported="false" />
+        <!-- Teams routines: wakes the routine clock while AntiGem runs in the background (never starts Teams) -->
+        <receiver
+            android:name="ai.antigem.data.teams.timers.RoutineAlarmReceiver"
+            android:exported="false" />
         <!-- Mini app reminders and exact-time background tasks -->
         <receiver
             android:name="ai.antigem.data.miniapps.MiniAppAlarmReceiver"

@@ -42,6 +42,20 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             db.execSQL("ALTER TABLE tasks ADD COLUMN note TEXT")
             db.execSQL("ALTER TABLE tasks ADD COLUMN userWords TEXT")
         }
+        // v5: growth (docs/teams/05-growth.md): what the user / a member last saw, and lookups by member
+        if (oldVersion < 5) {
+            db.execSQL("CREATE TABLE seen (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            db.execSQL("CREATE INDEX signals_member ON signals(memberId, id)")
+            db.execSQL("CREATE INDEX signals_line ON signals(lineSeq)")
+            db.execSQL("CREATE INDEX growth_member ON growth(memberId, id)")
+        }
+        // v6: tasks keep their questions and answers and know their routine; routines have a title (Phase 6)
+        if (oldVersion < 6) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN qa TEXT")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN routineId TEXT")
+            db.execSQL("ALTER TABLE routines ADD COLUMN title TEXT")
+            db.execSQL("ALTER TABLE routines ADD COLUMN createdAt INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     // ------------------------------------------------------------------ sessions
@@ -153,6 +167,15 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         round = c.getColumnIndexOrThrow("round").let { i -> if (c.isNull(i)) null else c.getLong(i) }, createdAt = c.long("createdAt")
     )
 
+    fun line(seq: Long): ai.antigem.data.teams.ChatLine? =
+        readableDatabase.rawQuery("SELECT * FROM lines WHERE seq = ?", arrayOf(seq.toString())).use { c -> if (c.moveToNext()) lineOf(c) else null }
+
+    /** The user's reaction on a line: "up", "down" or null. */
+    fun setReaction(seq: Long, reaction: String?) {
+        writableDatabase.update("lines", ContentValues().apply { if (reaction == null) putNull("reactions") else put("reactions", reaction) },
+            "seq = ?", arrayOf(seq.toString()))
+    }
+
     fun updateLineText(seq: Long, text: String, level: Int? = null) {
         writableDatabase.update("lines", ContentValues().apply { put("text", text); level?.let { put("level", it) } }, "seq = ?", arrayOf(seq.toString()))
     }
@@ -167,6 +190,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             put("depth", t.depth); put("needs", t.needs.joinToString(",")); put("reviewer", t.reviewer); put("status", t.status)
             put("note", t.note); put("result", t.result); put("evidence", t.evidence); put("question", t.question)
             put("sessionId", t.sessionId); put("attempts", t.attempts); put("rework", t.rework); put("userWords", t.userWords)
+            put("qa", t.qa); put("routineId", t.routineId)
             put("createdAt", t.createdAt); t.startedAt?.let { put("startedAt", it) }; t.doneAt?.let { put("doneAt", it) }
             put("updatedAt", t.updatedAt)
         }, SQLiteDatabase.CONFLICT_REPLACE)
@@ -193,7 +217,7 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         needs = (c.strOrNull("needs") ?: "").split(',').filter { it.isNotBlank() }, reviewer = c.strOrNull("reviewer"), status = c.str("status"),
         note = c.strOrNull("note") ?: "", result = c.strOrNull("result") ?: "", evidence = c.strOrNull("evidence") ?: "",
         question = c.strOrNull("question"), sessionId = c.strOrNull("sessionId"), attempts = c.int("attempts"), rework = c.int("rework"),
-        userWords = c.strOrNull("userWords"), createdAt = c.long("createdAt"),
+        userWords = c.strOrNull("userWords"), qa = c.strOrNull("qa") ?: "", routineId = c.strOrNull("routineId"), createdAt = c.long("createdAt"),
         startedAt = c.getColumnIndexOrThrow("startedAt").let { i -> if (c.isNull(i)) null else c.getLong(i) },
         doneAt = c.getColumnIndexOrThrow("doneAt").let { i -> if (c.isNull(i)) null else c.getLong(i) }, updatedAt = c.long("updatedAt")
     )
@@ -265,6 +289,10 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
             }.toList()
         }
 
+    fun updateLetterText(id: String, text: String) {
+        writableDatabase.update("letters", ContentValues().apply { put("text", text) }, "id = ?", arrayOf(id))
+    }
+
     fun markDelivered(ids: Collection<String>) {
         val now = System.currentTimeMillis()
         ids.forEach { writableDatabase.update("letters", ContentValues().apply { put("deliveredAt", now) }, "id = ?", arrayOf(it)) }
@@ -316,13 +344,109 @@ class TeamsDb(context: Context, file: File) : SQLiteOpenHelper(context, file.abs
         })
     }
 
+    // ------------------------------------------------------------------ routines (docs/teams/04-tasks.md § Recurring)
+
+    fun putRoutine(r: ai.antigem.data.teams.Routine) {
+        writableDatabase.insertWithOnConflict("routines", null, ContentValues().apply {
+            put("id", r.id); put("memberId", r.memberId); put("title", r.title); put("schedule", r.schedule); put("instructions", r.instructions)
+            put("postTo", r.postTo); put("notify", if (r.notify) 1 else 0); put("alsoAtNight", if (r.alsoAtNight) 1 else 0)
+            put("paused", if (r.paused) 1 else 0); put("lastRunAt", r.lastRunAt); put("nextRunAt", r.nextRunAt); put("stats", r.stats)
+            put("createdAt", r.createdAt)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun routines(): List<ai.antigem.data.teams.Routine> =
+        readableDatabase.query("routines", null, null, null, null, null, "createdAt ASC").use { c -> generateSequence { if (c.moveToNext()) routineOf(c) else null }.toList() }
+
+    fun routine(id: String): ai.antigem.data.teams.Routine? =
+        readableDatabase.query("routines", null, "id = ?", arrayOf(id), null, null, null).use { c -> if (c.moveToNext()) routineOf(c) else null }
+
+    fun deleteRoutine(id: String) {
+        writableDatabase.delete("routines", "id = ?", arrayOf(id))
+    }
+
+    private fun routineOf(c: Cursor) = ai.antigem.data.teams.Routine(
+        id = c.str("id"), memberId = c.str("memberId"), title = c.strOrNull("title") ?: "", schedule = c.str("schedule"),
+        instructions = c.str("instructions"), postTo = c.strOrNull("postTo"), notify = c.int("notify") == 1, alsoAtNight = c.int("alsoAtNight") == 1,
+        paused = c.int("paused") == 1, lastRunAt = c.long("lastRunAt"), nextRunAt = c.long("nextRunAt"), stats = c.strOrNull("stats") ?: "{}",
+        createdAt = c.long("createdAt")
+    )
+
+    // ------------------------------------------------------------------ growth (docs/teams/05-growth.md)
+
+    data class Signal(val id: Long, val kind: String, val memberId: String, val otherId: String?, val taskId: String?,
+                      val lineSeq: Long?, val data: String?, val at: Long)
+
+    fun addSignal(kind: String, memberId: String, otherId: String? = null, taskId: String? = null, lineSeq: Long? = null, data: String? = null): Long =
+        writableDatabase.insert("signals", null, ContentValues().apply {
+            put("kind", kind); put("memberId", memberId); put("otherId", otherId); put("taskId", taskId)
+            lineSeq?.let { put("lineSeq", it) }; put("data", data); put("at", System.currentTimeMillis())
+        })
+
+    /** Signals about [memberId] after [afterId], oldest first. */
+    fun signalsOf(memberId: String, afterId: Long = 0, limit: Int = 200): List<Signal> =
+        readableDatabase.rawQuery("SELECT id, kind, memberId, otherId, taskId, lineSeq, data, at FROM signals WHERE memberId = ? AND id > ? ORDER BY id DESC LIMIT ?",
+            arrayOf(memberId, afterId.toString(), limit.toString())).use { c -> generateSequence { if (c.moveToNext()) signalOf(c) else null }.toList() }.reversed()
+
+    fun signalsOfKinds(kinds: Collection<String>, limit: Int = 5_000): List<Signal> {
+        if (kinds.isEmpty()) return emptyList()
+        val q = kinds.joinToString(",") { "?" }
+        return readableDatabase.rawQuery("SELECT id, kind, memberId, otherId, taskId, lineSeq, data, at FROM signals WHERE kind IN ($q) ORDER BY id DESC LIMIT $limit",
+            kinds.toTypedArray()).use { c -> generateSequence { if (c.moveToNext()) signalOf(c) else null }.toList() }
+    }
+
+    fun deleteLineSignals(lineSeq: Long, kinds: Collection<String>) {
+        val q = kinds.joinToString(",") { "?" }
+        writableDatabase.delete("signals", "lineSeq = ? AND kind IN ($q)", arrayOf(lineSeq.toString()) + kinds.toTypedArray())
+    }
+
+    private fun signalOf(c: Cursor) = Signal(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4),
+        if (c.isNull(5)) null else c.getLong(5), c.getString(6), c.getLong(7))
+
+    /** One change to a member's files ([file]: SELF.md, PEOPLE.md#Name, MEMORY.md, notes/x.md, YOU.md, TEAM.md#teamId). */
+    data class GrowthRow(val id: Long, val memberId: String, val file: String, val op: String, val before: String?, val after: String?,
+                         val because: String?, val at: Long, val undoneAt: Long?)
+
+    fun addGrowth(memberId: String, file: String, op: String, before: String?, after: String?, because: String?): Long =
+        writableDatabase.insert("growth", null, ContentValues().apply {
+            put("memberId", memberId); put("file", file); put("op", op); put("before", before); put("after", after)
+            put("because", because); put("at", System.currentTimeMillis())
+        })
+
+    fun growthOf(memberId: String, limit: Int = 200): List<GrowthRow> =
+        readableDatabase.rawQuery("SELECT id, memberId, file, op, before, after, because, at, undoneAt FROM growth WHERE memberId = ? ORDER BY id DESC LIMIT ?",
+            arrayOf(memberId, limit.toString())).use { c -> generateSequence { if (c.moveToNext()) growthOf(c) else null }.toList() }
+
+    fun growthRow(id: Long): GrowthRow? =
+        readableDatabase.rawQuery("SELECT id, memberId, file, op, before, after, because, at, undoneAt FROM growth WHERE id = ?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToNext()) growthOf(c) else null }
+
+    fun markUndone(id: Long) {
+        writableDatabase.update("growth", ContentValues().apply { put("undoneAt", System.currentTimeMillis()) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** The newest lesson or note about a person [memberId] saved itself (the "grew" dot). */
+    fun lastGrewId(memberId: String): Long =
+        readableDatabase.rawQuery("SELECT MAX(id) FROM growth WHERE memberId = ? AND op = 'add' AND (file = 'SELF.md' OR file LIKE 'PEOPLE.md#%') AND undoneAt IS NULL",
+            arrayOf(memberId)).use { c -> if (c.moveToNext()) c.getLong(0) else 0L }
+
+    private fun growthOf(c: Cursor) = GrowthRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
+        c.getString(6), c.getLong(7), if (c.isNull(8)) null else c.getLong(8))
+
+    fun seen(key: String): Long =
+        readableDatabase.rawQuery("SELECT value FROM seen WHERE key = ?", arrayOf(key)).use { c -> if (c.moveToNext()) c.getLong(0) else 0L }
+
+    fun setSeen(key: String, value: Long) {
+        writableDatabase.insertWithOnConflict("seen", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     private fun Cursor.str(col: String): String = getString(getColumnIndexOrThrow(col)) ?: ""
     private fun Cursor.strOrNull(col: String): String? = getString(getColumnIndexOrThrow(col))
     private fun Cursor.int(col: String): Int = getInt(getColumnIndexOrThrow(col))
     private fun Cursor.long(col: String): Long = getLong(getColumnIndexOrThrow(col))
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 6
 
         val SCHEMA_V1 = listOf(
             """CREATE TABLE chats (id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT, memberIds TEXT NOT NULL, hostId TEXT,

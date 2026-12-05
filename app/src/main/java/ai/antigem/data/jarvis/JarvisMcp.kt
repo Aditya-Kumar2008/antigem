@@ -114,6 +114,27 @@ object JarvisMcp {
         put(tool("jarvis_help",
             "Repeat the Jarvis guide and the full tool list (when your first message was compacted away or you are unsure how to do something).",
             emptyList()))
+        // ---- Teams: the user's AI members and teams (docs/teams), only when the user asks for it
+        put(tool("jarvis_teams",
+            "The user's Teams (AI members working as colleagues): members with role, agent and what they do now, teams, open tasks, and what " +
+                "waits on the user (Needs you, with ids). Read it before handing something to a member or team, or to read Needs you aloud.",
+            emptyList()))
+        put(tool("jarvis_teams_send",
+            "Hand the user's request to a Teams member or team (when the user names one, e.g. \"ask Backend to…\"). as=task (default): a task " +
+                "with a report in the team's chat; as=message: to a team, posted in its chat for the lead; to a member, a message in their DM. " +
+                "Returns at once; results show in Teams, don't wait for them.",
+            listOf("to", "text"),
+            "to" to prop("string", "A member's or team's name"),
+            "text" to prop("string", "What the user wants, complete on its own, in the user's words where possible"),
+            "as" to prop("string", "task (default) or message", listOf("task", "message")),
+            "title" to prop("string", "A short task title (optional)")))
+        put(tool("jarvis_teams_answer",
+            "Answer one Teams Needs-you item (ids from jarvis_teams) with the user's decision: approve, deny, always (approve and remember for " +
+                "that member), accept / no (suggestions), answer (text = the answer). Only with the user's clear words.",
+            listOf("id", "action"),
+            "id" to prop("string", "The item id from jarvis_teams"),
+            "action" to prop("string", "approve, deny, always, accept, no or answer"),
+            "text" to prop("string", "The answer or a note (optional)")))
         // ---- tasks (Jarvis as a manager)
         put(tool("jarvis_task_start",
             "Start a big, independent job as a TASK in its own new chat that the phone watches for you (a build, a refactor, a bug fix, a long " +
@@ -425,6 +446,12 @@ object JarvisMcp {
                     text("ok")
                 }
                 "jarvis_ignore" -> { JarvisController.onIgnored(args.optString("reason")); text("Ignored. Say nothing.") }
+                "jarvis_teams" -> text(ai.antigem.data.teams.JarvisTeams.overview())
+                "jarvis_teams_send" -> ai.antigem.data.teams.JarvisTeams.send(args.optString("to"), args.optString("text"),
+                    asTask = args.optString("as").ifBlank { "task" } != "message", title = args.optString("title").ifBlank { null })
+                    .fold({ text(it) }, { error(it.message ?: "failed") })
+                "jarvis_teams_answer" -> ai.antigem.data.teams.JarvisTeams.answer(args.optString("id"), args.optString("action"), args.optString("text"))
+                    .fold({ text(it) }, { error(it.message ?: "failed") })
                 "jarvis_help" -> text((if (textChat) JarvisSkill.commandGuide() else JarvisSkill.guide()) + "\n\n## jarvis_mcp tools\n" + JarvisSkill.catalog())
                 "jarvis_task_start" -> taskStart(args, caller)
                 "jarvis_task_list" -> taskList(args, caller)

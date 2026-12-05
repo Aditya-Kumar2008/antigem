@@ -38,7 +38,9 @@ object TaskEngine {
         val reviewer: String? = null,
         val parent: String? = null,
         val cardChat: String? = null,
-        val userWords: String? = null
+        val userWords: String? = null,
+        /** A run of this routine (docs/teams/04-tasks.md § Recurring). */
+        val routineId: String? = null
     )
 
     // ------------------------------------------------------------------ guards (pure, unit-tested)
@@ -71,8 +73,8 @@ object TaskEngine {
         val root = parent?.rootId
         val inRoot = root?.let { r -> c.db.tasks("rootId = ?", arrayOf(r)).size } ?: 0
         guard(ownerM.id, n.requester, parent, ancestorsOf(parent), inRoot)?.let { error(it) }
-        // the same brief to the same member under one parent: the task that exists
-        c.db.tasks("owner = ? AND status != ?", arrayOf(ownerM.id, TaskStatus.CANCELLED)).firstOrNull {
+        // the same brief to the same member under one parent: the task that exists (a routine's runs are each their own)
+        if (n.routineId == null) c.db.tasks("owner = ? AND status != ?", arrayOf(ownerM.id, TaskStatus.CANCELLED)).firstOrNull {
             it.parent == n.parent && it.requester == n.requester && it.brief.trim().equals(n.brief.trim(), true)
         }?.let { return@runCatching it }
         val needs = n.needs.mapNotNull { k -> (k.trim().removePrefix("#").toIntOrNull()?.let { c.db.taskByNum(it) } ?: c.db.task(k.trim()))?.id }
@@ -83,7 +85,7 @@ object TaskEngine {
             brief = n.brief.trim().take(8_000), doneWhen = n.doneWhen?.trim()?.takeIf { it.isNotBlank() }, owner = ownerM.id,
             team = team?.id ?: ownerM.teams.firstOrNull(), requester = n.requester, requesterSession = n.requesterSession,
             cardChat = n.cardChat, parent = parent?.id, rootId = root ?: id, depth = (parent?.depth ?: -1) + 1, needs = needs,
-            reviewer = reviewer, userWords = n.userWords ?: parent?.userWords, note = "given to ${ownerM.name}"
+            reviewer = reviewer, userWords = n.userWords ?: parent?.userWords, note = "given to ${ownerM.name}", routineId = n.routineId
         )
         if (t.cardChat != null) {
             val seq = c.db.addLine(ChatLine(chatId = t.cardChat!!, speaker = "core", text = cardText(t), taskRef = t.id, level = 0))
@@ -133,6 +135,7 @@ object TaskEngine {
     fun reviewVerdict(t: TeamTask, reviewer: String, text: String) {
         if (t.settled) return
         val pass = text.trim().trimStart('*', '#', ' ').uppercase().startsWith("PASS")
+        if (!text.startsWith("PASS (the reviewer could not check")) ai.antigem.data.teams.growth.Growth.onReview(t, reviewer, pass, text)
         when {
             pass -> {
                 update(t.copy(status = TaskStatus.DONE, note = "reviewed by ${nameOf(reviewer)}: pass", doneAt = now()))
@@ -163,6 +166,11 @@ object TaskEngine {
      */
     fun settle(t: TeamTask) {
         refreshCards(t)
+        // a routine's run: its words go to the routine's chat (or nowhere: NOTHING NEW), no report
+        if (t.routineId != null && t.parent == null) {
+            ai.antigem.data.teams.timers.Routines.onRunSettled(t)
+            return
+        }
         val fails = if (t.status == TaskStatus.FAILED) (failsInRow[t.rootId] ?: 0) + 1 else 0
         failsInRow[t.rootId] = fails
         if (fails >= MAX_FAILS_IN_ROW) stopTree(t.rootId, "$MAX_FAILS_IN_ROW tasks failed in a row")
@@ -202,8 +210,10 @@ object TaskEngine {
     // ------------------------------------------------------------------ questions
 
     /** The owner asks its requester (the user: Needs you on the card; a member: a letter where it asked). */
-    fun ask(t: TeamTask, question: String, blocked: Boolean = false) {
+    fun ask(t0: TeamTask, question: String, blocked: Boolean = false) {
         val label = if (blocked) "is blocked" else "asks"
+        // kept on the task: the reviewer reads the questions and answers too
+        val t = t0.copy(qa = qaLine(t0.qa, "${nameOf(t0.owner)} $label: ${question.take(1_000)}"))
         if (t.requester == "user") {
             update(t.copy(status = TaskStatus.NEEDS_YOU, question = question.take(2_000), note = "${nameOf(t.owner)} $label: ${question.take(100)}"))
             t.cardChat?.let { chat ->
@@ -225,7 +235,8 @@ object TaskEngine {
 
     fun answer(t: TeamTask, answer: String, from: String) {
         if (t.settled) return
-        update(t.copy(status = TaskStatus.DOING, question = null, note = "${nameOf(from)} answered"))
+        val who = if (from == "user") "The user answered (their own words)" else "${nameOf(from)} answered"
+        update(t.copy(status = TaskStatus.DOING, question = null, note = "${nameOf(from)} answered", qa = qaLine(t.qa, "$who: ${answer.take(1_000)}")))
         c.post(Letter(id = "l_" + UUID.randomUUID().toString().take(12), to = t.owner, kind = "answer", taskId = t.id, from = from, priority = 3,
             rootId = t.rootId, text = "${nameOf(from)} answered your question about task #${t.num}: $answer"))
         Scheduler.kick()
@@ -258,6 +269,19 @@ object TaskEngine {
         Scheduler.stopTask(t.owner, t.id)
         update(t.copy(owner = m.id, sessionId = null, status = TaskStatus.TODO, note = "given to ${m.name}"))
         dispatchIfReady(c.db.task(t.id)!!)
+    }
+
+    /**
+     * The user dropped work that waited from before AntiGem closed: every open task of the tree is cancelled without
+     * reports or letters (nobody is woken by it).
+     */
+    fun dropTreeQuietly(rootId: String, why: String) {
+        c.db.tasks("rootId = ?", arrayOf(rootId)).filter { !it.settled }.forEach { t ->
+            c.db.putTask(t.copy(status = TaskStatus.CANCELLED, note = why, updatedAt = now()))
+            refreshCards(t)
+        }
+        c.db.pendingLetters().filter { it.rootId == rootId }.let { l -> c.db.markDelivered(l.map { it.id }) }
+        c.bump()
     }
 
     private fun stopTree(rootId: String, why: String) {
@@ -318,4 +342,7 @@ object TaskEngine {
     fun turnsInRoot(rootId: String) = c.db.tasks("rootId = ?", arrayOf(rootId)).sumOf { it.attempts }
 
     private fun now() = System.currentTimeMillis()
+
+    /** One more question or answer on a task (the newest 4,000 characters are kept). */
+    fun qaLine(cur: String, line: String): String = ((if (cur.isBlank()) "" else cur.trimEnd() + "\n") + line.replace('\n', ' ')).takeLast(4_000)
 }

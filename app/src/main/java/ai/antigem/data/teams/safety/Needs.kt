@@ -48,15 +48,16 @@ object TeamNeeds {
         ai.antigem.data.attention.AgentNotifier.setTeamWaiting(_items.value.size)
     }
 
+    /** [quiet]: a level-1 item (team rule suggestions, lessons to approve): in the list, never a notification. */
     fun add(id: String, kind: String, memberId: String?, taskId: String?, chatId: String?, itemId: String, text: String, tool: String,
-            why: String, options: List<String> = emptyList()) {
+            why: String, options: List<String> = emptyList(), quiet: Boolean = false) {
         if (_items.value.any { it.id == id }) return
         val payload = JSONObject().put("item", itemId).put("text", text.take(2_000)).put("tool", tool).put("why", why)
             .put("options", JSONArray(options))
-        c.db.putNeed(id, kind, memberId, taskId, chatId, payload.toString(), 3)
+        c.db.putNeed(id, kind, memberId, taskId, chatId, payload.toString(), if (quiet) 1 else 3)
         reload()
         val item = _items.value.firstOrNull { it.id == id } ?: return
-        ai.antigem.data.teams.attention.TeamNotifier.onNeeds(item)
+        if (!quiet) ai.antigem.data.teams.attention.TeamNotifier.onNeeds(item)
         c.bump()
     }
 
@@ -90,6 +91,11 @@ object TeamNeeds {
                         c.saveCompany(co.copy(globalTools = co.globalTools + (agent.name to if (action == "allow") "allowed" else "declined")))
                     }
                 }
+                // a lead's team rule suggestion / a lesson the user wanted to see first (docs/teams/05-growth.md)
+                "rule" -> ai.antigem.data.teams.growth.Growth.answerRule(item, accept = action == "accept", text = text?.takeIf { it.isNotBlank() })
+                "lesson" -> ai.antigem.data.teams.growth.Growth.answerLesson(item, keep = action == "accept", text = text?.takeIf { it.isNotBlank() })
+                // a member's routine suggestion: only the user's Accept creates it (docs/teams/04-tasks.md § Recurring)
+                "routine" -> ai.antigem.data.teams.timers.Routines.answerSuggestion(item, accept = action == "accept")
                 "budget" -> if (action == "raise") {
                     val co = c.files.readCompany()
                     c.saveCompany(co.copy(capRaisedOn = Budget.today()))

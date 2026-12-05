@@ -118,9 +118,18 @@ data class CompanySettings(
     /** "smart" | "needs_you" | "off" (docs/teams/06-notifications.md § Step 5). */
     val notifyMode: String = "smart",
     val quiet: QuietHours = QuietHours(),
+    /** Routines run at all (docs/teams/04-tasks.md § Recurring). Only routines the user added or accepted exist. */
+    val routinesOn: Boolean = true,
+    /** A run missed while AntiGem was closed: false = skip it; true = run the newest once when AntiGem is running again (≤ 12 h late). */
+    val catchUpMissed: Boolean = false,
+    /** One notification at a time of day with what happened since the last one (off unless the user turns it on). */
+    val morning: MorningSummary = MorningSummary(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
+
+@Serializable
+data class MorningSummary(val on: Boolean = false, /** "HH:mm" */ val at: String = "08:00")
 
 /** Quiet hours: notifications held, one summary when they end (docs/teams/06-notifications.md § Step 5). */
 @Serializable
@@ -315,6 +324,10 @@ data class TeamTask(
     val rework: Int = 0,
     /** The user's own words that started the tree (quoted in every brief card). */
     val userWords: String? = null,
+    /** Questions asked on this task and their answers, one per line (the reviewer reads them too). */
+    val qa: String = "",
+    /** The routine this task is a run of (its result goes to the routine's chat, not a report). */
+    val routineId: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val startedAt: Long? = null,
     val doneAt: Long? = null,
@@ -322,3 +335,27 @@ data class TeamTask(
 ) {
     val settled: Boolean get() = status in TaskStatus.SETTLED
 }
+
+/**
+ * A routine (docs/teams/04-tasks.md § Recurring): the user's recurring work for one member. Only the user makes them
+ * (or accepts a member's suggestion); each run is a task whose final words go to [postTo] ("NOTHING NEW" posts nothing).
+ */
+data class Routine(
+    val id: String,
+    val memberId: String,
+    val title: String,
+    /** A [ai.antigem.data.teams.timers.RoutineSchedule] spec: "daily 09:00", "weekdays 09:00", "weekly mon,thu 09:00", "every 3h", "once 2026-12-06 09:00". */
+    val schedule: String,
+    val instructions: String,
+    /** The Teams chat its results go to. */
+    val postTo: String?,
+    /** Results as level 2 (a notification) instead of level 1 (a badge). */
+    val notify: Boolean = false,
+    val alsoAtNight: Boolean = false,
+    val paused: Boolean = false,
+    val lastRunAt: Long = 0,
+    val nextRunAt: Long = 0,
+    /** JSON: runs, skipped, nothingNew, fails, failsInRow, last ("what happened last"), day + runsToday. */
+    val stats: String = "{}",
+    val createdAt: Long = System.currentTimeMillis()
+)

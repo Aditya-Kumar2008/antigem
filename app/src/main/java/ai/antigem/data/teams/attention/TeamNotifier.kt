@@ -28,6 +28,7 @@ import ai.antigem.i18n.L
  */
 object TeamNotifier {
     const val CH_MESSAGES = "teams_messages"
+    const val CH_UPDATES = "teams_updates"
     private const val ID = 7803
     private const val TAG_CHAT = "team:"
     private const val TAG_SUMMARY = "team:summary"
@@ -221,6 +222,50 @@ object TeamNotifier {
         runCatching { NotificationManagerCompat.from(app).notify("team:away", ID, n) }
     }
 
+    /**
+     * The morning summary (Settings → Teams, off unless the user turns it on): within two hours after its time, once a
+     * day, one quiet notification with what happened since the last one; nothing to say → nothing posted.
+     */
+    fun morningTick() {
+        if (!TeamCore.attached) return
+        val ms = TeamCore.company.value.morning
+        if (!ms.on) return
+        val app = runCatching { TeamCore.app }.getOrNull() ?: return
+        val cal = java.util.Calendar.getInstance()
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val at = ai.antigem.data.teams.timers.RoutineSchedule.minuteOf(ms.at) ?: return
+        if (nowMin < at || nowMin > at + 120) return
+        val today = cal.get(java.util.Calendar.YEAR) * 10_000L + (cal.get(java.util.Calendar.MONTH) + 1) * 100 + cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val db = TeamCore.db
+        if (db.seen("morning:day") == today) return
+        db.setSeen("morning:day", today)
+        val since = db.seen("morning:last").takeIf { it > 0 } ?: (System.currentTimeMillis() - 24 * 3_600_000L)
+        db.setSeen("morning:last", System.currentTimeMillis())
+        val done = db.tasks("status = ? AND doneAt > ?", arrayOf(ai.antigem.data.teams.TaskStatus.DONE, since.toString())).size
+        val failed = db.tasks("status = ? AND updatedAt > ?", arrayOf(ai.antigem.data.teams.TaskStatus.FAILED, since.toString())).size
+        val needs = ai.antigem.data.teams.safety.TeamNeeds.items.value.size
+        val unread = TeamCore.chats().sumOf { TeamCore.unread(it) }
+        val parts = listOfNotNull(
+            done.takeIf { it > 0 }?.let { L.teams.teamNotifier.countTasksDone(it) },
+            failed.takeIf { it > 0 }?.let { L.teams.teamNotifier.countTasksFailed(it) },
+            needs.takeIf { it > 0 }?.let { L.teams.teamNotifier.valueNeedYou(it) },
+            unread.takeIf { it > 0 }?.let { L.teams.teamNotifier.countUnreadMessages(it) }
+        )
+        if (parts.isEmpty() || !NotificationManagerCompat.from(app).areNotificationsEnabled()) return
+        ensureChannel(app)
+        val open = PendingIntent.getActivity(app, "team|morning".hashCode(), HomeLinks.intent(app, HomeLinks.Target.TeamNeeds),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(app, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_home_check)
+            .setContentTitle(L.teams.teamNotifier.teamsThisMorning)
+            .setContentText(parts.joinToString(" · "))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setGroup(GROUP)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify("team:morning", ID, n) }
+    }
+
     private fun ensureChannel(app: android.content.Context) {
         if (Build.VERSION.SDK_INT >= 26) {
             val sys = app.getSystemService(NotificationManager::class.java)
@@ -232,6 +277,11 @@ object TeamNotifier {
         }
         if (Build.VERSION.SDK_INT < 26) return
         val sys = app.getSystemService(NotificationManager::class.java) ?: return
+        if (sys.getNotificationChannel(CH_UPDATES) == null) {
+            sys.createNotificationChannel(NotificationChannel(CH_UPDATES, "Teams · updates", NotificationManager.IMPORTANCE_LOW).apply {
+                description = L.teams.teamNotifier.morningSummaryAndRoutineResultsYou
+            })
+        }
         if (sys.getNotificationChannel(CH_MESSAGES) == null) {
             sys.createNotificationChannel(NotificationChannel(CH_MESSAGES, "Teams · messages", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = L.teams.teamNotifier.repliesFromTeamMembersToYou

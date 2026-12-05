@@ -98,6 +98,7 @@ object ChatTurns {
                 appendLine()
             }
             TurnNotes.sinceLastHere(c.db.lifeSince(m.id, r0.lastLifeSeq, 50, exceptSession = r0.id))?.let { appendLine(it); appendLine() }
+            ai.antigem.data.teams.growth.Growth.feedbackFor(m)?.let { appendLine(it); appendLine() }
             letters.filter { it.kind == "answer" || it.kind == "report" || it.kind == "question" }.forEach { appendLine(it.text); appendLine() }
             if (letters.any { it.kind == "report" }) appendLine("The work you handed out came back (above). Tell the chat the outcome in a few lines.")
             appendLine(letters.filter { it.kind == "message" }.joinToString(" ") { it.text }.ifBlank { "Continue in this chat." })

@@ -65,8 +65,8 @@ stay warm; refusals come at call time.
 | `team_message` | `to` (member, team, "you", chat id), `text`, `chat?` | Writes to a colleague (side chat), a team (its lead), the user (rules in 03 § Members writing to the user), or posts in a chat you are in. Replies come back as your next turn in the place you asked from |
 | `team_task` | `action`: create / update / finish / ask / answer / block / reassign / cancel / list; `to`, `title`, `brief`, `done_when`, `needs`, `reviewer`, `id`, `summary`, `artifacts`, `question`, `options` | Everything about tasks (04-tasks.md) |
 | `team_ask` | `question`, `options?`, `why` | A question card for the user (Needs you). Leads, members the user asked directly, and DMs only; others are told to ask their lead |
-| `team_note` | `about` ("me", "you", a member name, a topic), `text`, `until?`, `action?` (add / edit / forget / search) | Memory, People notes, YOU.md lines; search returns matching notes |
-| `team_later` | `when` ("in 2h", "friday 9:00", "every weekday 9:00"), `note`, `post_to?`, `notify_me?` | Check-back or routine (04-tasks.md § Recurring) |
+| `team_note` | `about` ("me", "lesson", "you", "team", a member name, a topic), `text`, `action?` (add / forget / search) | Memory, Self lessons, People notes, YOU.md lines, a lead's team rule suggestion (the user accepts); every write journaled with Undo; search returns matching notes |
+| `team_later` | `when` ("in 2h", "friday 9:00", "every weekday 9:00"), `title?`, `instructions`, `post_to?`, `notify_me?` | **Suggests** a routine: a quiet Needs-you item; nothing is scheduled unless the user accepts (04-tasks.md § Recurring) |
 | `team_manage` | `action`: add_member / update_member / create_team / move_member / set_lead / pause_member; fields | Leads (their team) and the Chief (company) only; others get "only leads can". Every change is an Undo card in the chat |
 
 ## Code layout (app)
@@ -80,7 +80,7 @@ ai.antigem.data.teams/
   engine/                  EngineRunner (moved out of JarvisTasks), per-agent adapters (persona, MCP, access)
   chats/                   routing, chains, queue, holds, transcripts, summaries
   tasks/                   task state machine, reports, review, splitting
-  growth/                  life log, signals, reflection, Undo
+  growth/                  signals, feedback for the next turn, journal + Undo, stats line, Agent Memory import
   health/                  MemberHealth (agent states, models, efforts, quota), backups
   attention/               levels, batching, TeamNotifier (channels, MessagingStyle, actions), TeamPetSignals
   timers/                  routines, WorkManager / AlarmManager glue
@@ -119,9 +119,13 @@ kotlinx-coroutines-test are already set up).
 
 ## Export / import
 
-- **Export** (Teams ⋮, or a team / member ⋮): one Markdown file, YAML front matter `antigem-team: 1` (company or team:
-  members with soul, look, role, suggested agent/model per role; teams; routines arrive paused; needed MCP servers),
-  prose body. Never chats, letters, life log or secrets; memory and growth only with "include memory".
-- **Import**: from a file, a link, or the built-in templates. Review screen (what is made, what is left out, models
-  auto-picked from what is available), access capped at Edit, routines paused, MCP servers listed for the user to add.
+- **Export** (Teams ⋮ → Export everyone, team ⋮ → Export team): one Markdown file `<name>.antigem-team.md` saved where
+  the user picks: front matter `antigem-team: 1` / `name` / `exported`, a readable body (teams, members with role and
+  soul, routines), and the data in one ```` ```json antigem-team ```` block (`TeamPlan`: teams with lead, members and
+  TEAM.md notes; members with role, about, soul, look, agent + model as suggestions, access; routines). Never chats,
+  letters, life log or secrets (keys and passwords are redacted); Self / People / Memory only with "Include memory and
+  lessons".
+- **Import** (Teams ⋮ → Import a team): the file is only read; the same review screen as templates (agents kept when
+  on here, else the user's new-chat agent with a red note; models kept only with their agent), access capped at Edit,
+  routines arrive **paused**, memory only with "Bring their memory and lessons too". Nothing is made until Create.
 - Later: read the VS Code Crew package (`antigem-crew: 1`) and OpenMausBot / BotMRR packages, mapping their fields.

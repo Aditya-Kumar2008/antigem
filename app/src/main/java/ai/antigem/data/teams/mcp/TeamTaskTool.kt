@@ -39,6 +39,9 @@ object TeamTaskTool {
             }
             "finish" -> {
                 val t = own ?: return TeamTools.refuse("You can only finish a task you own, from its own chat.")
+                // a routine's run: its final words are the message (docs/teams/04-tasks.md § Recurring)
+                if (t.routineId != null) return TeamTools.refuse("This is a routine run: don't finish it with the tool. End your turn with the message " +
+                    "itself (it is posted as you write it), or with exactly NOTHING NEW.")
                 val summary = a.optString("summary").trim().ifEmpty { return TeamTools.refuse("Give a short summary of what you did.") }
                 if (c.db.tasks("parent = ?", arrayOf(t.id)).any { !it.settled }) return TeamTools.refuse("Tasks you handed out are still open: wait for their reports first.")
                 TaskEngine.ownerFinished(t, summary)

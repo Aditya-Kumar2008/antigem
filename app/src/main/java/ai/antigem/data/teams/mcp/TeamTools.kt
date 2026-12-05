@@ -4,19 +4,12 @@ import ai.antigem.data.teams.TeamCore
 import ai.antigem.data.teams.run.Persona
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The member tools (Phase 0: team_info, team_note; the rest come with their phases, docs/teams/11-phases.md). The tool
  * list is the same for every member, byte for byte; refusals come at call time.
  */
 object TeamTools {
-
-    private const val MEMORY_MAX_LINES = 120
-    private const val PEOPLE_MAX_CHARS = 6_000
-    private const val NOTE_MAX = 600
 
     fun tools(): JSONArray = JSONArray().apply {
         put(tool("team_info",
@@ -53,13 +46,27 @@ object TeamTools {
                 .put("reason", JSONObject().put("type", "string"))
                 .put("note", JSONObject().put("type", "string")),
             listOf("action")))
+        put(tool("team_later",
+            "Suggest a routine to the user: work you would do at set times (for example when the user asks for something every " +
+                "morning). Nothing is scheduled unless the user accepts it in the app, so never promise it will run. when: \"every " +
+                "weekday 9:00\", \"every day 18:30\", \"every monday 9:00\", \"every 3 hours\", \"tomorrow 9:00\", \"in 2 hours\". " +
+                "instructions: what to do on each run, complete on its own (if nothing is new, the run answers NOTHING NEW).",
+            JSONObject()
+                .put("when", JSONObject().put("type", "string"))
+                .put("title", JSONObject().put("type", "string").put("description", "A short name"))
+                .put("instructions", JSONObject().put("type", "string"))
+                .put("post_to", JSONObject().put("type", "string").put("description", "A chat you are in for the results (optional)"))
+                .put("notify_me", JSONObject().put("type", "boolean").put("description", "The user gets a notification for each result")),
+            listOf("when", "instructions")))
         put(tool("team_note",
-            "Your memory. action=add saves one short note: about=\"me\" (a fact for yourself), a colleague's name (how they work, " +
-                "what you agreed), \"you\" (something every member should know about the user), or a topic word (a topic note). " +
+            "Your memory and growth. action=add saves one short line: about=\"me\" (a fact for yourself), \"lesson\" (how you will " +
+                "work from now on, e.g. after the user or a reviewer corrected you), a colleague's name (how they work, what you agreed), " +
+                "\"you\" (something every member should know about the user), \"team\" (leads: suggest a rule for your team; the user " +
+                "accepts it), or a topic word (a topic note). action=forget removes your line containing text (same about). " +
                 "action=search finds earlier notes. Never save secrets (keys, passwords, tokens).",
             JSONObject()
-                .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("add", "search"))).put("description", "add (default) or search"))
-                .put("about", JSONObject().put("type", "string").put("description", "me | you | a colleague's name | a topic word"))
+                .put("action", JSONObject().put("type", "string").put("enum", JSONArray(listOf("add", "forget", "search"))).put("description", "add (default), forget or search"))
+                .put("about", JSONObject().put("type", "string").put("description", "me | lesson | you | team | a colleague's name | a topic word"))
                 .put("text", JSONObject().put("type", "string").put("description", "The note (add) or words to look for (search)")),
             listOf("text")))
     }
@@ -78,8 +85,11 @@ object TeamTools {
         val me = TeamCore.memberOfSession(sessionId) ?: return refuse("Your member was deleted.")
         return when (name) {
             "team_info" -> text(info(me.id, args.optString("about").trim()))
-            "team_note" -> note(me.id, args)
+            "team_note" -> ai.antigem.data.teams.growth.MemberNotes.call(me, sessionId, args).let { (ok, msg) -> if (ok) text(msg) else refuse(msg) }
             "team_task" -> TeamTaskTool.call(me, sessionId, args)
+            "team_later" -> ai.antigem.data.teams.timers.Routines.suggest(me, sessionId, args.optString("when"), args.optString("title"),
+                args.optString("instructions"), args.optString("post_to").takeIf { it.isNotBlank() }, args.optBoolean("notify_me"))
+                .let { (ok, msg) -> if (ok) text(msg) else refuse(msg) }
             "team_message" -> {
                 val to = args.optString("to").trim()
                 val text = args.optString("text").trim()
@@ -106,6 +116,7 @@ object TeamTools {
                     val ts = teams.filter { it.id in c.teams }.joinToString { it.name }
                     if (ts.isNotBlank()) appendLine("Teams: $ts")
                     notes[c.name.lowercase()]?.let { appendLine("Your notes: $it") }
+                    ai.antigem.data.teams.growth.Growth.statsLine(memberId, c.id)?.let { appendLine("Facts (by the app): $it") }
                 }.trim()
             }
             teams.firstOrNull { it.name.equals(about, true) }?.let { t ->
@@ -133,6 +144,7 @@ object TeamTools {
                     append(" · ${TeamCore.stateLine(c.id)}")
                     appendLine()
                     notes[c.name.lowercase()]?.let { appendLine("  Your notes: $it") }
+                    ai.antigem.data.teams.growth.Growth.statsLine(memberId, c.id)?.let { appendLine("  Facts (by the app): $it") }
                 }
             }
             val chats = TeamCore.chats().filter { memberId in it.memberIds }
@@ -148,67 +160,6 @@ object TeamTools {
                 mine.forEach { appendLine("- #${it.num} ${it.title} · ${ai.antigem.data.teams.tasks.TaskEngine.statusWord(it.status)}") }
             }
         }.trim()
-    }
-
-    private fun note(memberId: String, args: JSONObject): JSONObject {
-        val text = redact(args.optString("text").trim()).take(NOTE_MAX)
-        if (text.isEmpty()) return refuse("text is empty.")
-        val about = args.optString("about").trim().ifEmpty { "me" }
-        val files = TeamCore.files
-        val members = TeamCore.members.value
-        val me = members.firstOrNull { it.id == memberId } ?: return refuse("Your member was deleted.")
-        if (args.optString("action") == "search") return text(search(memberId, text))
-        val day = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        when {
-            about.equals("me", true) -> {
-                val cur = files.readMemberFile(memberId, "MEMORY.md")
-                if (cur.lines().count { it.isNotBlank() } >= MEMORY_MAX_LINES) return refuse("Your memory is full ($MEMORY_MAX_LINES lines). Save it under a topic instead.")
-                files.writeMemberFile(memberId, "MEMORY.md", appendLine(cur, "- $day · $text"))
-            }
-            about.equals("you", true) || about.equals("user", true) -> {
-                val cur = files.readYou()
-                ai.antigem.data.teams.store.TeamFiles.writeText(files.youFile, appendLine(cur, "- $text (added by ${me.name}, $day)"))
-            }
-            members.any { it.name.equals(about, true) } -> {
-                val who = members.first { it.name.equals(about, true) }
-                if (who.id == memberId) return refuse("Use about=\"me\" for notes about yourself.")
-                val cur = files.readMemberFile(memberId, "PEOPLE.md")
-                if (cur.length > PEOPLE_MAX_CHARS) return refuse("Your notes about people are full. Keep them short.")
-                files.writeMemberFile(memberId, "PEOPLE.md", addUnder(cur, who.name, "- $day · $text"))
-            }
-            else -> {
-                val topic = about.lowercase().filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(40).ifEmpty { "misc" }
-                val f = java.io.File(files.memberDir(memberId), "notes/$topic.md")
-                val cur = if (f.isFile) f.readText() else "# $topic\n"
-                ai.antigem.data.teams.store.TeamFiles.writeText(f, appendLine(cur, "- $day · $text"))
-            }
-        }
-        TeamCore.recordNote(memberId, about, text)
-        return text("Saved.")
-    }
-
-    private fun search(memberId: String, query: String): String {
-        val words = query.lowercase().split(Regex("\\s+")).filter { it.length > 1 }
-        if (words.isEmpty()) return "Give some words to look for."
-        val dir = TeamCore.files.memberDir(memberId)
-        val sources = listOfNotNull(java.io.File(dir, "MEMORY.md"), java.io.File(dir, "PEOPLE.md")) +
-            (java.io.File(dir, "notes").listFiles()?.toList().orEmpty())
-        val hits = sources.filter { it.isFile }.flatMap { f -> f.readLines().filter { l -> words.any { l.lowercase().contains(it) } }.map { "${f.name}: ${it.trim()}" } }
-        return hits.take(20).joinToString("\n").ifBlank { "Nothing found." }
-    }
-
-    private fun appendLine(cur: String, line: String) = (if (cur.isBlank()) "" else cur.trimEnd() + "\n") + line + "\n"
-
-    /** Adds [line] under `## name` (made when missing). */
-    private fun addUnder(cur: String, name: String, line: String): String {
-        val lines = cur.lines().toMutableList()
-        val head = lines.indexOfFirst { it.trim().equals("## $name", true) }
-        if (head < 0) return (if (cur.isBlank()) "" else cur.trimEnd() + "\n\n") + "## $name\n$line\n"
-        var end = head + 1
-        while (end < lines.size && !lines[end].trim().startsWith("## ")) end++
-        while (end > head + 1 && lines[end - 1].isBlank()) end--
-        lines.add(end, line)
-        return lines.joinToString("\n").trimEnd() + "\n"
     }
 
     private val secretRe = listOf(
