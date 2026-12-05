@@ -22,8 +22,20 @@ replyTo?, mentions[], digest?, taskRef?, reactions, createdAt`. Members' session
   talk model after a confirm, "for all of Raj's chats?").
 - **Continue with a member anywhere:** the New chat screen lists **Members** next to the agents. Picking Raj starts a
   DM topic; he already knows his tasks, his colleagues and what he did (life log, memory).
-- **Hand over from a normal chat:** a normal chat's ⋮ menu has **Continue with a member…** (new DM topic that starts
-  with a summary of this chat and the same folder) and **Give as task…** (to a member or a team, 04-tasks.md).
+- **Pick a member in an empty chat:** the agent / model chip of an empty new chat has a **Members** section; choosing
+  Raj turns that chat into a DM topic with Raj (his agent, models, persona, memory).
+- **Hand over from a normal chat** (the chat's ⋮ menu):
+  - **Continue with a member…**: a new DM topic that starts with a summary of this chat and the same folder (clean,
+    cheapest).
+  - **Make this chat Raj's**: the same native chat and full history become Raj's DM from the next message on (Claude:
+    process restarts with his persona, history kept; Codex: persona as turn `additionalContext`; OpenCode: the session
+    switches to his hidden agent; Antigravity / dsh: hidden block). Only when the chat's agent is Raj's agent; otherwise
+    the menu offers "Continue with" instead.
+  - **Give as task…** (to a member or a team, 04-tasks.md).
+- **Where DMs are listed:** chats the **user** opened with a member (all of the above) stay in the normal chat list with
+  the member's face and name, and in Teams. Sessions members make themselves (group and team chat seats, side chats,
+  tasks, helpers) are hidden from the list. All team sessions, listed or not, notify only through the Teams rules
+  (06-notifications.md), never through the generic chat alerts.
 
 ## Groups and team chats
 

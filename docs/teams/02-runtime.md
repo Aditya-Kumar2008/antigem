@@ -228,6 +228,42 @@ itself after the reset.
 ## Context size
 
 - Every session uses its agent's own compaction (Claude auto-compact, Codex compact, OpenCode, AGY `/compact`).
-- A session older than 7 days of inactivity, or one that failed to resume, is replaced by a fresh one that starts with
-  a summary of that chat (made from our transcript, not from the agent) + the life log. The user sees nothing.
+- A session that failed to resume is replaced by a fresh one (below), always.
+
+### Fresh chats after a long idle (the user controls every detail)
+
+Providers cache the start of a conversation only for a while (Claude ~5 min by default, OpenAI minutes to an hour,
+DeepSeek hours; nobody publishes exact times and they change). After that, resuming a big session re-reads the whole
+history at full price once. We can't know when a cache expired, so **the user sets the rules per agent**, with
+defaults that are safe:
+
+**Settings → Teams → Fresh chats**, one card per agent (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Mode | **Smart** | Smart = rules below · Always continue the same chat · Always start fresh |
+| Idle time | **60 min** | the session had no turn for at least this long (1 min – 7 days) |
+| Only when bigger than | **40k tokens** | the session's last known context size (from the last turn's usage); 0 = any size |
+| Never for chats smaller than | 8k tokens | small sessions always continue (cheap anyway) |
+| Applies to | DMs ✓ · groups and team chats ✓ · side chats ✓ · tasks ✗ | a task waiting hours on someone keeps its tool context by default |
+| Summary size | **~1,500 tokens** (300 – 8,000) | how long the summary of the old chat is |
+| Last lines kept word for word | **10** (0 – 50) | the newest chat lines copied after the summary |
+| Also give | life log ✓ · open tasks ✓ · recalled notes ✓ | what else goes into the fresh start |
+| Summary made by | the member's talk model (cheapest of its agent) | or a chosen model |
+| Hard limit | off | always start fresh when the session passes N tokens, idle or not |
+| Show it in the chat | on | a small line "Started fresh · saved ~92k tokens" in that chat's Activity |
+
+- **Extra rules:** "+ Add rule" on an agent card adds more rows of the same shape ("after 4 h idle, start fresh at any
+  size"; "after 20 min idle, start fresh when > 120k"). Rules are checked top to bottom; the first match wins. The
+  user can also add a card for **one model** (e.g. a model with a short cache) that overrides its agent's card.
+- **Per member override:** member → Profile → Advanced → Fresh chats: "Use the agent's rules" (default) or its own
+  copy of the card.
+- **By hand:** a chat's ⋮ → **Start fresh now**; member ⋮ → **Start all of Raj's chats fresh**.
+- **How it works:** before a turn the scheduler checks the rules for that session. On a match, the old native chat is
+  kept (archived, still openable from the chat's ⋮ → "Earlier work chats") and a new session starts with: the fixed
+  part, "This chat continues an earlier one. Summary: … Last lines: …", the chosen extras, then the new letters. The
+  summary is made by a short helper session from **our** transcript of that chat (not by re-reading the old session).
+- Counted in `sessions` (`contextTokens`, `freshFrom`, `freshCount`) and shown in Settings → Teams → Budgets ("fresh
+  starts this week: 14, saved ~1.1M tokens", an estimate from the old size minus the new size).
+- No keep-warm pings: they cost tokens around the clock for members nobody is talking to.
 - Group transcripts keep a rolling summary for members that rejoin after > 40 lines (cheap model, made while idle).
