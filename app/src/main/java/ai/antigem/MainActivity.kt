@@ -322,6 +322,9 @@ class MainActivity : ComponentActivity() {
             // off: the pills only keep above the keyboard, not above the chat's input box (Settings → Appearance)
             val switcherKeepAboveInput by switcherPrefs.floatingSwitcherKeepAboveInput
                 .collectAsState(initial = switcherPrefs.getFloatingSwitcherKeepAboveInputSync())
+            // locked: dragging either pill moves nothing (the open switcher's lock button or Settings → Appearance)
+            val switcherLocked by switcherPrefs.floatingSwitcherLocked
+                .collectAsState(initial = switcherPrefs.getFloatingSwitcherLockedSync())
             val switcherTapOpensOverview = pageOverviewMode == "SWITCHER"
             val overviewPillEnabled = pageOverviewMode == "OWN_PILL"
             val floatingSwitcherScale by switcherPrefs.floatingSwitcherScale
@@ -1004,6 +1007,10 @@ class MainActivity : ComponentActivity() {
                                     scale = floatingSwitcherScale,
                                     tapOpensOverview = switcherTapOpensOverview,
                                     onOpenOverview = togglePageOverview,
+                                    positionLocked = switcherLocked,
+                                    onPositionLockedChange = { locked ->
+                                        lifecycleScope.launch { switcherPrefs.saveFloatingSwitcherLocked(locked) }
+                                    },
                                     // the chat stays composed (moved off-screen) under other screens: use it only when shown
                                     bottomAreaTopPx = {
                                         if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
@@ -1065,6 +1072,7 @@ class MainActivity : ComponentActivity() {
                                         scale = overviewPillScale,
                                         tapOpensOverview = true,
                                         onOpenOverview = togglePageOverview,
+                                        positionLocked = switcherLocked,
                                         bottomAreaTopPx = {
                                             if (currentViewMode == AppViewMode.CHAT && switcherKeepAboveInput) chatBottomAreaTop.value else null
                                         },
@@ -1139,6 +1147,8 @@ class MainActivity : ComponentActivity() {
 
                                 // questions only the user may answer (Jarvis' looser approval modes, the AI reply language…)
                                 ai.antigem.ui.components.UserConfirmHost()
+                                // "Add to home screen" anywhere: the icon dialog first (Settings, chats, browser, mini apps)
+                                ai.antigem.ui.homescreen.ShortcutIconHost(fallback = true)
 
                                 // Real-time floating live diagnostics overlay (JVM Threads, OkHttp queues, connections, lag)
                                 if (isFloatingDiagnosticsEnabled) {

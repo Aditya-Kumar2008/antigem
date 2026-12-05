@@ -256,6 +256,7 @@ fun FileExplorer(
     var newIsDir by remember { mutableStateOf<Boolean?>(null) }
     var newProjectOpen by remember { mutableStateOf(false) }
     var actionsFor by remember { mutableStateOf<ExplorerEntry?>(null) }
+    val favorites by ExplorerPrefs.favorites.collectAsState()
     var openWithFor by remember { mutableStateOf<ExplorerEntry?>(null) }
     var deleteTargets by remember { mutableStateOf<List<ExplorerEntry>?>(null) }
     var renameTarget by remember { mutableStateOf<ExplorerEntry?>(null) }
@@ -993,7 +994,17 @@ fun FileExplorer(
     if (placesOpen) {
         PlacesSheet(
             roots = roots, projects = projects, recent = ExplorerPrefs.recentFolders(), currentPath = path,
-            onPick = { placesOpen = false; go(it) }, onDismiss = { placesOpen = false }
+            onPick = { placesOpen = false; go(it) }, onDismiss = { placesOpen = false },
+            favorites = favorites.filter { it.side == side },
+            onPickFavorite = { f ->
+                placesOpen = false
+                if (f.isDir) go(f.path) else {
+                    // a file: show its folder, then open it as a tap on it would
+                    go(f.path.substringBeforeLast('/').ifBlank { "/" })
+                    openEntry(ExplorerEntry(name = f.name, path = f.path, isDir = false))
+                }
+            },
+            onRemoveFavorite = { f -> ExplorerPrefs.removeFavorite(f) }
         )
     }
 
@@ -1084,7 +1095,13 @@ fun FileExplorer(
             onViewArchive = { close(); archiveFor = e },
             onCopyPath = { close(); if (copyText(context, e.path)) snack(L.files.fileExplorer.pathCopied) },
             onDetails = { close(); detailsFor = e },
-            onDelete = { close(); deleteTargets = listOf(e) }
+            onDelete = { close(); deleteTargets = listOf(e) },
+            isFavorite = favorites.any { it.side == side && it.path == e.path },
+            onToggleFavorite = {
+                close()
+                val starred = ExplorerPrefs.toggleFavorite(side, e.path, e.isDir)
+                snack(if (starred) L.files.fileExplorer.addedNameToFavorites(e.name) else L.files.fileExplorer.removedNameFromFavorites(e.name))
+            }
         )
     }
 

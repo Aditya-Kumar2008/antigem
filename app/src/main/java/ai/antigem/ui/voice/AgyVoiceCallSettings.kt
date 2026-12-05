@@ -95,7 +95,7 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
                         }) { Text(L.voice.agyVoiceCallSettings.addTile) }
                     }
                     OutlinedButton(onClick = {
-                        if (!VoiceCallLauncher.pinShortcut(context)) {
+                        VoiceCallLauncher.askPin(context) {
                             AppToastHelper.showToast(L.voice.agyVoiceCallSettings.thisLauncherCantAddShortcutsLong, ChatToastType.INFO)
                         }
                     }) { Text(L.common.addToHomeScreen) }

@@ -78,6 +78,7 @@ fun SwitcherOverviewOptions(handleIcon: String) {
     val switcherScale by prefs.floatingSwitcherScale.collectAsState(initial = prefs.getFloatingSwitcherScaleSync())
     val overviewPillScale by prefs.overviewPillScale.collectAsState(initial = prefs.getOverviewPillScaleSync())
     val keepAboveInput by prefs.floatingSwitcherKeepAboveInput.collectAsState(initial = prefs.getFloatingSwitcherKeepAboveInputSync())
+    val locked by prefs.floatingSwitcherLocked.collectAsState(initial = prefs.getFloatingSwitcherLockedSync())
     val overviewOn = mode == "SWITCHER" || mode == "OWN_PILL"
     val saveMode: (String) -> Unit = { m -> scope.launch { prefs.savePageOverviewMode(m) } }
 
@@ -157,6 +158,13 @@ fun SwitcherOverviewOptions(handleIcon: String) {
             description = L.settings.switcherOverviewSettings.keepAboveTheInputBoxHint,
             checked = keepAboveInput,
             onCheckedChange = { on -> scope.launch { prefs.saveFloatingSwitcherKeepAboveInput(on) } }
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingSwitchRow(
+            title = L.settings.switcherOverviewSettings.lockThePillsInPlace,
+            description = L.settings.switcherOverviewSettings.draggingTheFloatingPillsMovesNothing,
+            checked = locked,
+            onCheckedChange = { on -> scope.launch { prefs.saveFloatingSwitcherLocked(on) } }
         )
     }
 }

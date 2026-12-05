@@ -70,11 +70,29 @@ internal fun PlacesSheet(
     recent: List<String>,
     currentPath: String,
     onPick: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // this side's starred files and folders, newest first
+    favorites: List<FavoriteItem> = emptyList(),
+    onPickFavorite: (FavoriteItem) -> Unit = {},
+    onRemoveFavorite: (FavoriteItem) -> Unit = {}
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             item { Text(L.files.explorerDialogs.places, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, bottom = 8.dp)) }
+            if (favorites.isNotEmpty()) {
+                item { SectionLabel(L.files.explorerDialogs.favorites) }
+                items(favorites, key = { "f" + it.path }) { f ->
+                    PlaceRow(
+                        if (f.isDir) Icons.Outlined.Folder else Icons.Outlined.InsertDriveFile, f.name, f.path, currentPath == f.path,
+                        trailing = {
+                            IconButton(onClick = { onRemoveFavorite(f) }) {
+                                Icon(Icons.Outlined.Star, L.files.explorerDialogs.removeFromFavorites, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    ) { onPickFavorite(f) }
+                }
+                item { SectionLabel(L.files.explorerDialogs.places) }
+            }
             if (roots.isEmpty()) {
                 item { Text(L.files.explorerDialogs.loadingPlaces, modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -99,7 +117,16 @@ internal fun PlacesSheet(
 }
 
 @Composable
-private fun PlaceRow(icon: ImageVector, name: String, path: String, active: Boolean, total: Long = 0, free: Long = 0, onClick: () -> Unit) {
+private fun PlaceRow(
+    icon: ImageVector,
+    name: String,
+    path: String,
+    active: Boolean,
+    total: Long = 0,
+    free: Long = 0,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -132,6 +159,7 @@ private fun PlaceRow(icon: ImageVector, name: String, path: String, active: Bool
                 Text(path, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             }
         }
+        trailing?.invoke()
     }
 }
 
@@ -166,7 +194,9 @@ internal fun EntryActionsSheet(
     onViewArchive: () -> Unit,
     onCopyPath: () -> Unit,
     onDetails: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -198,6 +228,13 @@ internal fun EntryActionsSheet(
                 QuickAction(Icons.Outlined.Delete, L.common.delete, tint = MaterialTheme.colorScheme.error, onClick = onDelete)
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            if (onToggleFavorite != null) {
+                if (isFavorite) {
+                    SheetRow(Icons.Outlined.Star, L.files.explorerDialogs.removeFromFavorites, tint = MaterialTheme.colorScheme.primary, onClick = onToggleFavorite)
+                } else {
+                    SheetRow(Icons.Outlined.StarBorder, L.files.explorerDialogs.addToFavorites, onClick = onToggleFavorite)
+                }
+            }
             if (entry.isDir) {
                 if (caps.openFolderInIde) SheetRow(Icons.Outlined.Code, L.files.explorerDialogs.openFolderInIde, L.files.explorerDialogs.useItAsTheActiveProject, tint = MaterialTheme.colorScheme.primary, onClick = onOpenFolderInIde)
             } else {

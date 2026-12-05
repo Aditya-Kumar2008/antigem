@@ -28,6 +28,8 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Groups
@@ -117,6 +119,8 @@ fun FloatingSwitcherWidget(
     handleIconOverride: ImageVector? = null, // a fixed pill icon instead of handleIcon (the overview pill)
     scale: Float = 1f, // size of the pill and its panel together (Settings → Appearance), 1 = normal
     tapOpensOverview: Boolean = false, // a tap calls onOpenOverview instead of opening the icon panel
+    positionLocked: Boolean = false, // dragging moves nothing (Settings → Appearance or the panel's lock button)
+    onPositionLockedChange: ((Boolean) -> Unit)? = null, // null: no lock button in the open panel
     onOpenOverview: () -> Unit = {},
     onNavigateToChat: () -> Unit,
     onNavigateToIde: () -> Unit,
@@ -202,6 +206,8 @@ fun FloatingSwitcherWidget(
     val currentOnNavigateBack by rememberUpdatedState(onNavigateBack)
     val currentTapOpensOverview by rememberUpdatedState(tapOpensOverview)
     val currentOnOpenOverview by rememberUpdatedState(onOpenOverview)
+    val currentPositionLocked by rememberUpdatedState(positionLocked)
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     // The pill's icon. The "arrow" choice points toward where the bar opens (away from the anchored corner).
     val pillIcon: ImageVector = handleIconOverride ?: if (handleIcon == FLOATING_SWITCHER_ARROW_ICON) {
@@ -362,6 +368,34 @@ fun FloatingSwitcherWidget(
             }
         }
 
+        // Next to the collapse arrow: locks / unlocks the pill's position (shown only when the caller can save it)
+        val lockButton: @Composable () -> Unit = {
+            if (onPositionLockedChange != null) {
+                val label = if (positionLocked) L.components.floatingSwitcherWidget.unlockThePillsPosition
+                else L.components.floatingSwitcherWidget.lockThePillsPosition
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            onClickLabel = label,
+                            onClick = {
+                                lastInteractionTimestamp = System.currentTimeMillis()
+                                onPositionLockedChange(!positionLocked)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (positionLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                        contentDescription = label,
+                        tint = if (positionLocked) ClaudeTerracotta else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
         val switcherItems: @Composable () -> Unit = {
             items.forEach { itemId ->
                 val id = itemId.lowercase()
@@ -486,7 +520,12 @@ fun FloatingSwitcherWidget(
                             change.consume()
                             overSlop = over
                         }
-                        if (dragStart != null) {
+                        if (dragStart != null && currentPositionLocked) {
+                            // locked: the drag moves nothing (and still doesn't press what is under the finger)
+                            pillPress?.let { pillInteractionSource.tryEmit(PressInteraction.Cancel(it)) }
+                            android.widget.Toast.makeText(context, L.components.floatingSwitcherWidget.pillPositionLocked, android.widget.Toast.LENGTH_SHORT).show()
+                            drag(dragStart.id) { change -> change.consume() }
+                        } else if (dragStart != null) {
                             pillPress?.let { pillInteractionSource.tryEmit(PressInteraction.Cancel(it)) }
                             isDragging = true
                             moveBy(overSlop)
@@ -568,11 +607,13 @@ fun FloatingSwitcherWidget(
                                 }
                                 if (!anchorBottom) {
                                     collapseButton()
+                                    lockButton()
                                     divider()
                                     switcherItems()
                                 } else {
                                     switcherItems()
                                     divider()
+                                    lockButton()
                                     collapseButton()
                                 }
                             }
@@ -594,9 +635,11 @@ fun FloatingSwitcherWidget(
                                 if (anchorRight) {
                                     switcherItems()
                                     divider()
+                                    lockButton()
                                     collapseButton()
                                 } else {
                                     collapseButton()
+                                    lockButton()
                                     divider()
                                     switcherItems()
                                 }

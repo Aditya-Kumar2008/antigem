@@ -60,8 +60,17 @@ object HomeScripts {
     /**
      * One script of ~/.shortcuts. [path] is where it is in ~/.shortcuts (a path inside the Ubuntu chroot when
      * [chroot]); [link]: a symlink there (to a script elsewhere), which Settings can remove without touching the script.
+     * [modified] (ms) and [size] are the real file's, for sorting in Settings (0: not known).
      */
-    data class Script(val path: String, val background: Boolean, val label: String, val chroot: Boolean = false, val link: Boolean = false) {
+    data class Script(
+        val path: String,
+        val background: Boolean,
+        val label: String,
+        val chroot: Boolean = false,
+        val link: Boolean = false,
+        val modified: Long = 0L,
+        val size: Long = 0L
+    ) {
         val name: String get() = path.substringAfterLast('/')
     }
 
@@ -154,17 +163,17 @@ object HomeScripts {
         runCatching { walk(root, 0) }
         val prefix = root.absolutePath + "/"
         val scripts = found.sortedWith { a, b -> compareRel(a.removePrefix(prefix), b.removePrefix(prefix)) }
-            .map { toScript(prefix, it, chroot = false, link = isLink(it)) }
+            .map { p -> File(p).let { f -> toScript(prefix, p, chroot = false, link = isLink(p), modified = f.lastModified(), size = f.length()) } }
         return Listing(scripts, chroot = false, hasFolder = true, home = home.absolutePath)
     }
 
-    private fun toScript(prefix: String, path: String, chroot: Boolean, link: Boolean): Script {
+    private fun toScript(prefix: String, path: String, chroot: Boolean, link: Boolean, modified: Long = 0L, size: Long = 0L): Script {
         val parts = path.removePrefix(prefix).split('/')
         val name = parts.last()
         val parent = parts.getOrNull(parts.size - 2)
         // like Termux:Widget: a script in a folder named tasks runs in the background; "folder/name" below the top
         val label = if (parent == null || (parts.size == 2 && parent == "tasks")) name else "$parent/$name"
-        return Script(path, background = parent == "tasks", label = label, chroot = chroot, link = link)
+        return Script(path, background = parent == "tasks", label = label, chroot = chroot, link = link, modified = modified, size = size)
     }
 
     /** Files before folders at each level, then natural order (2 before 10), as in Termux:Widget. */
@@ -291,7 +300,10 @@ ok() {
 }
 """
 
-    /** Lists ~/.shortcuts like Termux:Widget: `HOME\t<home>`, then `F\t<path>` (a file) or `L\t<path>` (a symlink). */
+    /**
+     * Lists ~/.shortcuts like Termux:Widget: `HOME\t<home>`, then `F\t<mtime> <size>\t<path>` (a file) or the same with
+     * `L` (a symlink; mtime and size are its target's).
+     */
     private const val SH_LIST = """D="${'$'}HOME/.shortcuts"
 printf 'HOME\t%s\n' "${'$'}HOME"
 [ -d "${'$'}D" ] || { echo NODIR; exit 0; }
@@ -299,7 +311,8 @@ printf 'HOME\t%s\n' "${'$'}HOME"
 while IFS= read -r p; do
   ok "${'$'}p" "${'$'}@" || continue
   if [ -L "${'$'}p" ]; then t=L; else t=F; fi
-  printf '%s\t%s\n' "${'$'}t" "${'$'}p"
+  m=${'$'}(stat -L -c '%Y %s' -- "${'$'}p" 2>/dev/null) || m='0 0'
+  printf '%s\t%s\t%s\n' "${'$'}t" "${'$'}m" "${'$'}p"
 done | head -n $MAX_SCRIPTS
 """
 
@@ -409,10 +422,14 @@ case "${'$'}l" in "${'$'}HOME"/.shortcuts/*) ;; *) exit 2;; esac
         val prefix = "$home/.shortcuts/"
         val scripts = r.out.mapNotNull { line ->
             val kind = line.substringBefore('\t', "")
-            val path = line.substringAfter('\t', "")
-            if ((kind == "F" || kind == "L") && path.startsWith(prefix)) path to (kind == "L") else null
+            val rest = line.substringAfter('\t', "")
+            val meta = rest.substringBefore('\t', "").split(' ')
+            val path = rest.substringAfter('\t', "")
+            if ((kind == "F" || kind == "L") && path.startsWith(prefix)) {
+                Triple(path, kind == "L", (meta.getOrNull(0)?.toLongOrNull() ?: 0L) * 1000L to (meta.getOrNull(1)?.toLongOrNull() ?: 0L))
+            } else null
         }.sortedWith { a, b -> compareRel(a.first.removePrefix(prefix), b.first.removePrefix(prefix)) }
-            .map { (p, link) -> toScript(prefix, p, chroot = true, link = link) }
+            .map { (p, link, ms) -> toScript(prefix, p, chroot = true, link = link, modified = ms.first, size = ms.second) }
         return Listing(scripts, chroot = true, hasFolder = r.out.none { it == "NODIR" }, home = home)
     }
 
@@ -431,7 +448,7 @@ case "${'$'}l" in "${'$'}HOME"/.shortcuts/*) ;; *) exit 2;; esac
                 .put("home", l.home ?: JSONObject.NULL)
                 .put("error", l.error ?: JSONObject.NULL)
                 .put("scripts", JSONArray().apply {
-                    l.scripts.forEach { s -> put(JSONObject().put("p", s.path).put("bg", s.background).put("label", s.label).put("link", s.link)) }
+                    l.scripts.forEach { s -> put(JSONObject().put("p", s.path).put("bg", s.background).put("label", s.label).put("link", s.link).put("m", s.modified).put("s", s.size)) }
                 })
             val f = cacheFile(context)
             f.parentFile?.mkdirs()
@@ -451,7 +468,10 @@ case "${'$'}l" in "${'$'}HOME"/.shortcuts/*) ;; *) exit 2;; esac
             Listing(
                 scripts = (0 until arr.length()).map { i ->
                     val s = arr.getJSONObject(i)
-                    Script(s.getString("p"), s.optBoolean("bg"), s.optString("label"), chroot = true, link = s.optBoolean("link"))
+                    Script(
+                        s.getString("p"), s.optBoolean("bg"), s.optString("label"), chroot = true, link = s.optBoolean("link"),
+                        modified = s.optLong("m"), size = s.optLong("s")
+                    )
                 },
                 chroot = true,
                 hasFolder = o.optBoolean("hasFolder"),

@@ -17,6 +17,11 @@ enum class OpenChoice(private val labelText: () -> String) { IDE({ L.files.explo
     val label: String get() = labelText()
 }
 
+/** A file or folder the user starred in the Files screen; [side] is where [path] lives (the phone or the bridge's machine). */
+data class FavoriteItem(val side: ExplorerSide, val path: String, val isDir: Boolean) {
+    val name: String get() = path.trimEnd('/').substringAfterLast('/').ifBlank { path }
+}
+
 data class ExplorerSettings(
     val sortBy: SortBy = SortBy.NAME,
     val descending: Boolean = false,
@@ -48,6 +53,14 @@ object ExplorerPrefs {
             thumbnails = p.getBoolean("thumbnails", true)
         )
         p.all.forEach { (k, v) -> if (k.startsWith("last_path_") && v is String) lastPaths[k.removePrefix("last_path_")] = v }
+        _favorites.value = runCatching {
+            val a = JSONArray(p.getString("favorites", "[]"))
+            (0 until a.length()).mapNotNull { i ->
+                val o = a.getJSONObject(i)
+                val side = runCatching { ExplorerSide.valueOf(o.getString("side")) }.getOrNull() ?: return@mapNotNull null
+                FavoriteItem(side, o.getString("path"), o.optBoolean("dir", true))
+            }
+        }.getOrDefault(emptyList())
     }
 
     fun update(transform: (ExplorerSettings) -> ExplorerSettings) {
@@ -125,5 +138,27 @@ object ExplorerPrefs {
         if (path.isBlank()) return
         val list = (listOf(path) + recentFolders().filter { it != path }).take(8)
         prefs?.edit()?.putString("recent_folders", JSONArray(list).toString())?.apply()
+    }
+
+    // ----- favorites (Places sheet, newest first) -----
+
+    private val _favorites = MutableStateFlow<List<FavoriteItem>>(emptyList())
+    val favorites: StateFlow<List<FavoriteItem>> = _favorites.asStateFlow()
+
+    fun isFavorite(side: ExplorerSide, path: String): Boolean = _favorites.value.any { it.side == side && it.path == path }
+
+    /** Stars [path] on [side], or unstars it when it is already a favorite. Returns true when it is a favorite now. */
+    fun toggleFavorite(side: ExplorerSide, path: String, isDir: Boolean): Boolean {
+        val now = !isFavorite(side, path)
+        saveFavorites(if (now) listOf(FavoriteItem(side, path, isDir)) + _favorites.value else _favorites.value.filterNot { it.side == side && it.path == path })
+        return now
+    }
+
+    fun removeFavorite(item: FavoriteItem) = saveFavorites(_favorites.value.filterNot { it.side == item.side && it.path == item.path })
+
+    private fun saveFavorites(list: List<FavoriteItem>) {
+        _favorites.value = list
+        val a = JSONArray(list.map { org.json.JSONObject().put("side", it.side.name).put("path", it.path).put("dir", it.isDir) })
+        prefs?.edit()?.putString("favorites", a.toString())?.apply()
     }
 }

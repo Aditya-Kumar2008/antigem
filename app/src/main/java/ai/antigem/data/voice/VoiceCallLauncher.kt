@@ -125,7 +125,7 @@ object VoiceCallLauncher {
         ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel(L.voice.callLauncher.voiceCall)
             .setLongLabel(L.voice.callLauncher.antigravityVoiceCall)
-            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_voice_call))
+            .setIcon(ai.antigem.data.homescreen.ShortcutIcons.icon(context, SHORTCUT_ID) ?: IconCompat.createWithResource(context, R.drawable.ic_shortcut_voice_call))
             .setIntent(Intent(context, VoiceCallLaunchActivity::class.java).setAction(ACTION_CALL))
             .build()
 
@@ -137,9 +137,24 @@ object VoiceCallLauncher {
 
     /** Asks the launcher to put the Voice call shortcut on the home screen. False when it can't. */
     fun pinShortcut(context: Context): Boolean = runCatching {
+        val info = shortcut(context)
+        // already there (added again with another icon): launchers often ignore a second request, so update it too
+        if (ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == SHORTCUT_ID }) {
+            ShortcutManagerCompat.updateShortcuts(context, listOf(info))
+        }
         ShortcutManagerCompat.isRequestPinShortcutSupported(context) &&
-            ShortcutManagerCompat.requestPinShortcut(context, shortcut(context), null)
+            ShortcutManagerCompat.requestPinShortcut(context, info, null)
     }.getOrDefault(false)
+
+    /** "Add to home screen": the icon dialog first, then [pinShortcut]; [onFail] when the launcher can't add it. */
+    fun askPin(context: Context, onFail: (Context) -> Unit) {
+        ai.antigem.data.homescreen.ShortcutIconPicker.ask(
+            context,
+            ai.antigem.data.homescreen.ShortcutIconPicker.Request(
+                SHORTCUT_ID, L.voice.callLauncher.voiceCall, { IconCompat.createWithResource(it, R.drawable.ic_shortcut_voice_call) }
+            ) { c -> if (!pinShortcut(c)) onFail(c) }
+        )
+    }
 
     /** Android 13+ can add the Voice call tile to Quick Settings from the app (older ones: edit the tiles). */
     val canRequestTile: Boolean get() = Build.VERSION.SDK_INT >= 33

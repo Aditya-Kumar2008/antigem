@@ -112,6 +112,7 @@ class AuthPreferences(private val context: Context) {
         val FLOATING_SWITCHER_ITEMS = stringPreferencesKey("floating_switcher_items")
         val FLOATING_SWITCHER_HANDLE_ICON = stringPreferencesKey("floating_switcher_handle_icon")
         val FLOATING_SWITCHER_KEEP_ABOVE_INPUT = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_keep_above_input")
+        val FLOATING_SWITCHER_LOCKED = androidx.datastore.preferences.core.booleanPreferencesKey("floating_switcher_locked")
         val CHAT_HEADER_ITEMS = stringPreferencesKey("chat_header_items")
         val FLOATING_SWITCHER_AUTO_COLLAPSE_SEC = androidx.datastore.preferences.core.intPreferencesKey("floating_switcher_auto_collapse_sec")
         val FLOATING_SWITCHER_POS_X = androidx.datastore.preferences.core.floatPreferencesKey("floating_switcher_pos_x")
@@ -387,6 +388,7 @@ class AuthPreferences(private val context: Context) {
         private val MIRRORED_BOOLEANS = listOf(
             AUTO_SHOW_FLOATING_BUBBLE_ON_MINIMIZE, GROUP_AGENT_STEPS, IS_FLOATING_BUBBLE_ENABLED, IS_FLOATING_DIAGNOSTICS_ENABLED,
             IS_FLOATING_NETWORK_INSPECTOR_ENABLED, IS_FLOATING_SWITCHER_ENABLED, IS_NETWORK_INSPECTOR_ENABLED, FLOATING_SWITCHER_KEEP_ABOVE_INPUT,
+            FLOATING_SWITCHER_LOCKED,
             PAGE_OVERVIEW_KEEP_SCROLL, PAGE_OVERVIEW_TWO_FINGER_TAP, SHOW_MESSAGE_STATS, TERMINAL_CHAR_BASED_INPUT,
             TERMINAL_SESSION_PILL_ENABLED,
         )
@@ -1217,6 +1219,17 @@ class AuthPreferences(private val context: Context) {
     suspend fun saveFloatingSwitcherKeepAboveInput(keep: Boolean) {
         syncPrefs.edit().putBoolean("floating_switcher_keep_above_input", keep).apply()
         context.dataStore.edit { it[FLOATING_SWITCHER_KEEP_ABOVE_INPUT] = keep }
+    }
+
+    /** On: the floating pills (the switcher's and the overview's) stay where they are; dragging them moves nothing. */
+    val floatingSwitcherLocked: Flow<Boolean> = context.dataStore.data
+        .map { it[FLOATING_SWITCHER_LOCKED] ?: false }
+
+    fun getFloatingSwitcherLockedSync(): Boolean = syncPrefs.getBoolean("floating_switcher_locked", false)
+
+    suspend fun saveFloatingSwitcherLocked(locked: Boolean) {
+        syncPrefs.edit().putBoolean("floating_switcher_locked", locked).apply()
+        context.dataStore.edit { it[FLOATING_SWITCHER_LOCKED] = locked }
     }
 
     val floatingSwitcherItems: Flow<List<String>> = context.dataStore.data

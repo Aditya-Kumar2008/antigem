@@ -25,6 +25,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.OutlinedTextField
@@ -239,7 +240,42 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
             val menuIds by HomePrefs.menuScripts.collectAsState()
             // the app icon's long-press menu exists from Android 7.1
             val hasIconMenu = Build.VERSION.SDK_INT >= 25
-            scripts.forEach { s ->
+            val sortBy by HomePrefs.scriptsSort.collectAsState()
+            val sortDesc by HomePrefs.scriptsSortDesc.collectAsState()
+            // name = Termux:Widget's order (files before folders, 2 before 10); ties keep it (sortedBy is stable)
+            val shownScripts = remember(scripts, sortBy, sortDesc) {
+                when (sortBy) {
+                    HomePrefs.SORT_DATE -> if (sortDesc) scripts.sortedByDescending { it.modified } else scripts.sortedBy { it.modified }
+                    HomePrefs.SORT_SIZE -> if (sortDesc) scripts.sortedByDescending { it.size } else scripts.sortedBy { it.size }
+                    else -> if (sortDesc) scripts.reversed() else scripts
+                }
+            }
+            if (scripts.size > 1) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        HomePrefs.SORT_NAME to L.common.name,
+                        HomePrefs.SORT_DATE to L.homescreen.settings.date,
+                        HomePrefs.SORT_SIZE to L.common.size
+                    ).forEach { (id, label) ->
+                        FilterChip(selected = sortBy == id, onClick = { HomePrefs.setScriptsSort(id, sortDesc) }, label = { Text(label) })
+                    }
+                    FilterChip(
+                        selected = false,
+                        onClick = { HomePrefs.setScriptsSort(sortBy, !sortDesc) },
+                        leadingIcon = { Icon(if (sortDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward, null, Modifier.size(16.dp)) },
+                        label = {
+                            Text(
+                                when (sortBy) {
+                                    HomePrefs.SORT_DATE -> if (sortDesc) L.homescreen.settings.newestFirst else L.homescreen.settings.oldestFirst
+                                    HomePrefs.SORT_SIZE -> if (sortDesc) L.homescreen.settings.largestFirst else L.homescreen.settings.smallestFirst
+                                    else -> if (sortDesc) L.homescreen.settings.zToA else L.homescreen.settings.aToZ
+                                }
+                            )
+                        }
+                    )
+                }
+            }
+            shownScripts.forEach { s ->
                 val inMenu = HomeShortcuts.scriptShortcutId(s) in menuIds
                 var moreOpen by remember(s.path, s.chroot) { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -374,8 +374,8 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     JHint(L.jarvis.settings.quickSettingsTilePullDownThe)
                     JHint(L.jarvis.settings.alsoLongPressTheAntigemIcon)
                     OutlinedButton(onClick = {
-                        if (!ai.antigem.data.jarvis.JarvisLauncher.pinShortcut(context)) {
-                            Toast.makeText(context, L.jarvis.settings.thisLauncherCantAddShortcutsLong, Toast.LENGTH_LONG).show()
+                        ai.antigem.data.jarvis.JarvisLauncher.askPin(context) { c ->
+                            Toast.makeText(c, L.jarvis.settings.thisLauncherCantAddShortcutsLong, Toast.LENGTH_LONG).show()
                         }
                     }) { Text(L.common.addToHomeScreen) }
                 }

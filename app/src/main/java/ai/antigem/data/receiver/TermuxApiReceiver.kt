@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Color
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -19,6 +22,8 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.view.Gravity
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import ai.antigem.R
@@ -85,10 +90,29 @@ class TermuxApiReceiver : BroadcastReceiver() {
         val text = intent.getStringExtra("text") ?: intent.getStringExtra("message") ?: intent.getStringExtra("content") ?: return
         val isShort = intent.getBooleanExtra("short", false)
         val duration = if (isShort) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+        // termux-toast -b / -c / -g, with Termux:API's defaults (gray, white, middle); a bad color falls back to the default
+        val background = toastColor(intent.getStringExtra("background"), Color.GRAY)
+        val textColor = toastColor(intent.getStringExtra("text_color"), Color.WHITE)
+        val gravity = when (intent.getStringExtra("gravity")?.trim()?.lowercase()) {
+            "top" -> Gravity.TOP
+            "bottom" -> Gravity.BOTTOM
+            else -> Gravity.CENTER
+        }
         Handler(Looper.getMainLooper()).post {
-            Toast.makeText(context, text, duration).show()
+            val toast = Toast.makeText(context, text, duration)
+            // styled like Termux:API does it (the app targets SDK 28, so the toast's own view is there on every Android)
+            @Suppress("DEPRECATION")
+            toast.view?.let { v ->
+                v.background?.mutate()?.colorFilter = PorterDuffColorFilter(background, PorterDuff.Mode.SRC_IN)
+                v.findViewById<TextView>(android.R.id.message)?.setTextColor(textColor)
+            }
+            toast.setGravity(gravity, 0, 0)
+            toast.show()
         }
     }
+
+    private fun toastColor(value: String?, default: Int): Int =
+        value?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { Color.parseColor(it) }.getOrNull() } ?: default
 
     private fun handleVibrate(context: Context, intent: Intent) {
         val durationMs = intent.getIntExtra("duration_ms", intent.getIntExtra("duration", 1000)).toLong()

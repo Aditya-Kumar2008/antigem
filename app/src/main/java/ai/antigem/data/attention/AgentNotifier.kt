@@ -19,6 +19,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
@@ -99,6 +101,15 @@ object AgentNotifier {
         _finished.value = on
         prefs?.edit()?.putBoolean("notify_finished", on)?.apply()
         if (!on) AttentionHub.scope.launch { AttentionHub.chats.value.keys.forEach { cancel(TAG_DONE + it) } }
+    }
+
+    private val _vibrateNeeds = MutableStateFlow(true)
+    /** A short double buzz when a chat starts waiting for an approval or an answer (Settings → Agents). */
+    val vibrateNeedsYou: StateFlow<Boolean> = _vibrateNeeds.asStateFlow()
+
+    fun setVibrateNeedsYou(on: Boolean) {
+        _vibrateNeeds.value = on
+        prefs?.edit()?.putBoolean("vibrate_needs_you", on)?.apply()
     }
 
     fun setInAppBanner(on: Boolean) {
@@ -229,6 +240,7 @@ object AgentNotifier {
             _needsYou.value = p.getBoolean("notify_needs_you", true)
             _finished.value = p.getBoolean("notify_finished", true)
             _bannerOn.value = p.getBoolean("in_app_banner", true)
+            _vibrateNeeds.value = p.getBoolean("vibrate_needs_you", true)
         }
         AttentionHub.scope.launch { AttentionHub.chats.collect { onChats(it) } }
         AttentionHub.scope.launch {
@@ -275,7 +287,11 @@ object AgentNotifier {
             return
         }
         if (!eligible(c)) return
-        if (fresh.isNotEmpty() && fresh.first().since >= startedAt) petCue(c, PetCue.NEEDS_YOU, visible, open)
+        if (fresh.isNotEmpty() && fresh.first().since >= startedAt) {
+            petCue(c, PetCue.NEEDS_YOU, visible, open)
+            // on any screen, even this chat's: the user may be reading something else while it waits
+            if (_vibrateNeeds.value) buzzNeeds()
+        }
         if (fresh.isEmpty()) {
             // one of several was answered: the notification shows the next, quietly
             if (!visible && needsOn) postNeeds(c, alert = false)
@@ -286,6 +302,16 @@ object AgentNotifier {
             // a request that waited from before the app started is in the chat list already: no banner for it
             visible -> if (bannerOn && fresh.first().since >= startedAt) showBanner(c, BannerKind.NEEDS, fresh.first())
             needsOn -> postNeeds(c, alert = true)
+        }
+    }
+
+    /** Two short pulses, so it does not feel like the single "chat finished" buzz (ChatCompletionMonitor). */
+    @Suppress("DEPRECATION")
+    private fun buzzNeeds() {
+        runCatching {
+            val v = app.getSystemService(Vibrator::class.java) ?: return
+            val pattern = longArrayOf(0, 40, 90, 40)
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(pattern, -1)) else v.vibrate(pattern, -1)
         }
     }
 

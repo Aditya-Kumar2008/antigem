@@ -159,13 +159,28 @@ object JarvisLauncher {
         ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel("Jarvis")
             .setLongLabel(L.jarvis.launcher.talkToJarvis)
-            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_shortcut_jarvis))
+            .setIcon(ai.antigem.data.homescreen.ShortcutIcons.icon(context, SHORTCUT_ID) ?: IconCompat.createWithResource(context, R.drawable.ic_shortcut_jarvis))
             .setIntent(Intent(context, JarvisTalkActivity::class.java).setAction(ACTION_TALK))
             .build()
 
     /** Asks the launcher to put the Jarvis shortcut on the home screen. False when it can't. */
     fun pinShortcut(context: Context): Boolean = runCatching {
+        val info = shortcut(context)
+        // already there (added again with another icon): launchers often ignore a second request, so update it too
+        if (ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == SHORTCUT_ID }) {
+            ShortcutManagerCompat.updateShortcuts(context, listOf(info))
+        }
         ShortcutManagerCompat.isRequestPinShortcutSupported(context) &&
-            ShortcutManagerCompat.requestPinShortcut(context, shortcut(context), null)
+            ShortcutManagerCompat.requestPinShortcut(context, info, null)
     }.getOrDefault(false)
+
+    /** "Add to home screen": the icon dialog first, then [pinShortcut]; [onFail] when the launcher can't add it. */
+    fun askPin(context: Context, onFail: (Context) -> Unit) {
+        ai.antigem.data.homescreen.ShortcutIconPicker.ask(
+            context,
+            ai.antigem.data.homescreen.ShortcutIconPicker.Request(
+                SHORTCUT_ID, "Jarvis", { IconCompat.createWithResource(it, R.drawable.ic_shortcut_jarvis) }
+            ) { c -> if (!pinShortcut(c)) onFail(c) }
+        )
+    }
 }

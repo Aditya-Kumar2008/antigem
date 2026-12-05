@@ -33,19 +33,35 @@ object HomeShortcuts {
 
     fun canPin(context: Context): Boolean = runCatching { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }.getOrDefault(false)
 
-    fun pinChat(context: Context, id: String, agent: AgentKind, title: String): Boolean =
-        pin(context, chatInfo(context, id, agent, title))
+    // Every pin* below first opens the icon dialog (ShortcutIconPicker): the user keeps the default icon, picks a
+    // built-in one or a picture, then the shortcut is built with it and the launcher is asked.
 
-    fun pinAction(context: Context, action: HomeAction): Boolean =
-        pin(
+    fun pinChat(context: Context, id: String, agent: AgentKind, title: String) {
+        ShortcutIconPicker.ask(
             context,
-            ShortcutInfoCompat.Builder(context, "home:${action.id}")
-                .setShortLabel(action.label)
-                .setLongLabel(action.description.take(40))
-                .setIcon(HomeIcons.action(context, action))
-                .setIntent(HomeLinks.intent(context, action.target))
-                .build()
+            ShortcutIconPicker.Request(chatShortcutId(id), chatName(agent, title), { HomeIcons.chat(it, agent, chatName(agent, title)) }) { c ->
+                pin(c, chatInfo(c, id, agent, title))
+            }
         )
+    }
+
+    fun pinAction(context: Context, action: HomeAction) {
+        val sid = "home:${action.id}"
+        ShortcutIconPicker.ask(
+            context,
+            ShortcutIconPicker.Request(sid, action.label, { HomeIcons.action(it, action) }) { c ->
+                pin(
+                    c,
+                    ShortcutInfoCompat.Builder(c, sid)
+                        .setShortLabel(action.label)
+                        .setLongLabel(action.description.take(40))
+                        .setIcon(ShortcutIcons.icon(c, sid) ?: HomeIcons.action(c, action))
+                        .setIntent(HomeLinks.intent(c, action.target))
+                        .build()
+                )
+            }
+        )
+    }
 
     /**
      * One script's shortcut. Its icon is ~/.shortcuts/icons/<name>.png when there is one (as in Termux:Widget), else
@@ -55,13 +71,19 @@ object HomeShortcuts {
     fun scriptShortcutId(script: HomeScripts.Script): String =
         SCRIPT_PREFIX + (if (script.chroot) "chroot:" else "") + script.path
 
-    suspend fun scriptInfo(context: Context, script: HomeScripts.Script, rank: Int? = null): ShortcutInfoCompat {
+    /** The icon picked in AntiGem's icon dialog, else ~/.shortcuts/icons/<name>.png, else the terminal / task glyph. */
+    private suspend fun scriptIcon(context: Context, script: HomeScripts.Script, withPicked: Boolean = true): IconCompat {
+        if (withPicked) ShortcutIcons.icon(context, scriptShortcutId(script))?.let { return it }
         val custom = HomeScripts.icon(context, script)
-        val icon = custom?.let { IconCompat.createWithBitmap(it) } ?: HomeIcons.glyphIcon(
+        return custom?.let { IconCompat.createWithBitmap(it) } ?: HomeIcons.glyphIcon(
             context,
             if (script.background) 0xFF0F766E.toInt() else 0xFF334155.toInt(),
             if (script.background) ai.antigem.R.drawable.ic_home_task else ai.antigem.R.drawable.ic_home_terminal
         )
+    }
+
+    suspend fun scriptInfo(context: Context, script: HomeScripts.Script, rank: Int? = null): ShortcutInfoCompat {
+        val icon = scriptIcon(context, script)
         // the old id for AntiGem's own scripts: shortcuts pinned before keep theirs
         return ShortcutInfoCompat.Builder(context, scriptShortcutId(script))
             .setShortLabel(script.name.substringBeforeLast('.').ifBlank { script.name }.take(24))
@@ -72,24 +94,47 @@ object HomeShortcuts {
             .build()
     }
 
-    /** Asks the launcher to place [script]'s shortcut. */
-    suspend fun pinScript(context: Context, script: HomeScripts.Script): Boolean {
-        val info = scriptInfo(context, script)
-        return withContext(Dispatchers.Main) { pin(context, info) }
+    /** Asks the launcher to place [script]'s shortcut (after the icon dialog). */
+    fun pinScript(context: Context, script: HomeScripts.Script) {
+        ShortcutIconPicker.ask(
+            context,
+            ShortcutIconPicker.Request(scriptShortcutId(script), script.label, { scriptIcon(it, script, withPicked = false) }) { c ->
+                val info = scriptInfo(c, script)
+                withContext(Dispatchers.Main) { pin(c, info) }
+            }
+        )
     }
 
-    fun pinWeb(context: Context, title: String, url: String): Boolean =
-        pin(
+    fun pinWeb(context: Context, title: String, url: String) {
+        val sid = "web:${url.hashCode()}"
+        val name = title.ifBlank { url }
+        val default = { c: Context -> HomeIcons.glyphIcon(c, 0xFF0EA5E9.toInt(), ai.antigem.R.drawable.ic_home_browser) }
+        ShortcutIconPicker.ask(
             context,
-            ShortcutInfoCompat.Builder(context, "web:${url.hashCode()}")
-                .setShortLabel(title.ifBlank { url }.take(24))
-                .setLongLabel(title.ifBlank { url }.take(40))
-                .setIcon(HomeIcons.glyphIcon(context, 0xFF0EA5E9.toInt(), ai.antigem.R.drawable.ic_home_browser))
-                .setIntent(HomeLinks.intent(context, HomeLinks.Target.Web(url)))
-                .build()
+            ShortcutIconPicker.Request(sid, name, { default(it) }) { c ->
+                pin(
+                    c,
+                    ShortcutInfoCompat.Builder(c, sid)
+                        .setShortLabel(name.take(24))
+                        .setLongLabel(name.take(40))
+                        .setIcon(ShortcutIcons.icon(c, sid) ?: default(c))
+                        .setIntent(HomeLinks.intent(c, HomeLinks.Target.Web(url)))
+                        .build()
+                )
+            }
         )
+    }
 
-    private fun pin(context: Context, info: ShortcutInfoCompat): Boolean {
+    /**
+     * Places [info] on the home screen; one already there (the icon dialog again, with another icon) is updated too,
+     * since launchers often ignore a second request for the same shortcut.
+     */
+    fun pin(context: Context, info: ShortcutInfoCompat): Boolean {
+        if (Build.VERSION.SDK_INT >= 25) runCatching {
+            if (ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).any { it.id == info.id }) {
+                ShortcutManagerCompat.updateShortcuts(context, listOf(info))
+            }
+        }
         if (!canPin(context)) {
             Toast.makeText(context, L.homescreen.homeShortcuts.thisHomeScreenAppCantAdd, Toast.LENGTH_LONG).show()
             return false
@@ -124,12 +169,15 @@ object HomeShortcuts {
         true
     }.onFailure { Log.w(TAG, "pin (Android 7): ${it.message}") }.getOrDefault(false)
 
+    private fun chatName(agent: AgentKind, title: String): String =
+        title.trim().takeIf { it.isNotBlank() && it != "New Chat" } ?: "${HomeIcons.agentLabel(agent)} chat"
+
     private fun chatInfo(context: Context, id: String, agent: AgentKind, title: String, rank: Int? = null): ShortcutInfoCompat {
-        val name = title.trim().takeIf { it.isNotBlank() && it != "New Chat" } ?: "${HomeIcons.agentLabel(agent)} chat"
+        val name = chatName(agent, title)
         return ShortcutInfoCompat.Builder(context, chatShortcutId(id))
             .setShortLabel(name.take(24))
             .setLongLabel(name.take(40))
-            .setIcon(HomeIcons.chat(context, agent, name))
+            .setIcon(ShortcutIcons.icon(context, chatShortcutId(id)) ?: HomeIcons.chat(context, agent, name))
             .setIntent(HomeLinks.intent(context, HomeLinks.Target.Chat(agent, id)))
             .apply { if (rank != null) setRank(rank) }
             .build()

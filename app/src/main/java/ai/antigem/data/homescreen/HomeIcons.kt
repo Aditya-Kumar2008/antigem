@@ -50,15 +50,18 @@ object HomeIcons {
 
     fun action(context: Context, action: HomeAction): IconCompat = glyphIcon(context, action.color.toInt(), action.glyph)
 
-    fun glyphIcon(context: Context, color: Int, glyph: Int): IconCompat =
-        IconCompat.createWithAdaptiveBitmap(draw(context, color) { c, unit, size ->
+    fun glyphIcon(context: Context, color: Int, glyph: Int): IconCompat = IconCompat.createWithAdaptiveBitmap(glyphBitmap(context, color, glyph))
+
+    /** [glyph] in white on [color]'s gradient, as a 108dp adaptive-icon bitmap (also the icon dialog's built-in icons). */
+    fun glyphBitmap(context: Context, color: Int, glyph: Int): Bitmap =
+        draw(context, color) { c, unit, size ->
             val d = ContextCompat.getDrawable(context, glyph)?.mutate() ?: return@draw
             d.setTint(Color.WHITE)
             val g = (42 * unit).toInt()
             val left = ((size - g) / 2f).toInt()
             d.setBounds(left, left, left + g, left + g)
             d.draw(c)
-        })
+        }
 
     fun chat(context: Context, agent: AgentKind, title: String): IconCompat {
         val color = agentColor(agent)

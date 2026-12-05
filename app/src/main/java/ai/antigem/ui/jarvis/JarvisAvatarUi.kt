@@ -76,9 +76,17 @@ private const val MAX_ZOOM = 6f
 /**
  * Crop screen for a new or existing avatar picture: drag to move it, pinch (or the slider) to zoom, rotate in quarter
  * turns; the circle shows what the orb will show. [onSave] gets the (possibly rotated) original and the round result.
+ * The home-screen icon dialog uses it too, with its own [title], [hint] and [render] (a launcher icon, not a circle).
  */
 @Composable
-internal fun AvatarCropDialog(source: Bitmap, onDismiss: () -> Unit, onSave: (source: Bitmap, round: Bitmap) -> Unit) {
+internal fun AvatarCropDialog(
+    source: Bitmap,
+    onDismiss: () -> Unit,
+    title: String = L.jarvis.settings.avatarAdjustTitle,
+    hint: String = L.jarvis.settings.avatarAdjustHint,
+    render: (src: Bitmap, viewport: Float, scale: Float, offX: Float, offY: Float) -> Bitmap = JarvisAvatar::renderRound,
+    onSave: (source: Bitmap, round: Bitmap) -> Unit
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var src by remember { mutableStateOf(source) }
@@ -102,7 +110,7 @@ internal fun AvatarCropDialog(source: Bitmap, onDismiss: () -> Unit, onSave: (so
                     return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(L.jarvis.settings.avatarAdjustTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
                     Canvas(
                         Modifier.size(side).clip(RoundedCornerShape(8.dp)).pointerInput(src, v) {
                             detectTransformGestures { _, pan, gestureZoom, _ ->
@@ -126,7 +134,7 @@ internal fun AvatarCropDialog(source: Bitmap, onDismiss: () -> Unit, onSave: (so
                         drawCircle(Color.White.copy(alpha = 0.85f), radius = size.minDimension / 2f - 1.dp.toPx(), style = Stroke(1.5.dp.toPx()))
                     }
                     Text(
-                        L.jarvis.settings.avatarAdjustHint, fontSize = 12.sp,
+                        hint, fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.fillMaxWidth()
                     )
                     Slider(
@@ -154,7 +162,7 @@ internal fun AvatarCropDialog(source: Bitmap, onDismiss: () -> Unit, onSave: (so
                             val o = offset
                             scope.launch {
                                 val round = withContext(Dispatchers.Default) {
-                                    try { JarvisAvatar.renderRound(cur, v, scale, o.x, o.y) } catch (_: Throwable) { null }
+                                    try { render(cur, v, scale, o.x, o.y) } catch (_: Throwable) { null }
                                 }
                                 if (round == null) {
                                     busy = false

@@ -33,6 +33,18 @@ object HomePrefs {
     /** Widgets show "Claude Code chat" instead of the chat's name, and no reply text (for a home screen others see). */
     val hideTitles: StateFlow<Boolean> = _hideTitles.asStateFlow()
 
+    /** How Settings → Home screen lists the scripts: [SORT_NAME] (Termux:Widget's order), [SORT_DATE] or [SORT_SIZE]. */
+    const val SORT_NAME = "name"
+    const val SORT_DATE = "date"
+    const val SORT_SIZE = "size"
+
+    private val _scriptsSort = MutableStateFlow(SORT_NAME)
+    val scriptsSort: StateFlow<String> = _scriptsSort.asStateFlow()
+
+    private val _scriptsSortDesc = MutableStateFlow(false)
+    /** Z to A, newest first, largest first. */
+    val scriptsSortDesc: StateFlow<Boolean> = _scriptsSortDesc.asStateFlow()
+
     @Synchronized
     fun init(context: Context) {
         if (sp != null) return
@@ -43,6 +55,14 @@ object HomePrefs {
         _opacity.value = p.getInt("opacity", 100).coerceIn(30, 100)
         _hideTitles.value = p.getBoolean("hide_titles", false)
         _menuScripts.value = p.getStringSet("menu_scripts", emptySet())?.toSet().orEmpty()
+        _scriptsSort.value = p.getString("scripts_sort", SORT_NAME)?.takeIf { it in listOf(SORT_NAME, SORT_DATE, SORT_SIZE) } ?: SORT_NAME
+        _scriptsSortDesc.value = p.getBoolean("scripts_sort_desc", false)
+    }
+
+    fun setScriptsSort(sort: String, desc: Boolean) {
+        _scriptsSort.value = sort
+        _scriptsSortDesc.value = desc
+        sp?.edit()?.putString("scripts_sort", sort)?.putBoolean("scripts_sort_desc", desc)?.apply()
     }
 
     fun setMenuScripts(ids: Set<String>) {
