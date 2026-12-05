@@ -6,7 +6,7 @@
 
 *A gem that defies gravity. A full coding environment, light enough to carry in your pocket.*
 
-**An AI coding workspace for Android: Antigravity, Claude Code, OpenCode and Codex agents, a real Linux terminal, a code editor and a browser the agent can control, all in one app.**
+**An AI coding workspace for Android: Antigravity, Claude Code, OpenCode, Codex and DeepSeek Harness agents, a real Linux terminal, a code editor and a browser the agent can control, all in one app.**
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Go](https://img.shields.io/badge/Bridge-Go-00ADD8?style=flat-square&logo=go&logoColor=white)](https://go.dev)
@@ -62,7 +62,7 @@ A full tour on a real phone: launch, chats, settings and themes, then Claude Cod
     <td colspan="4" align="center"><b>🤖 Agents that actually code</b></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><img src="docs/readme/screens/agent_picker.webp" alt="Pick Antigravity, Claude Code, OpenCode or Codex" width="200"><br><sub>Four agents, one app</sub></td>
+    <td align="center" width="25%"><img src="docs/readme/screens/agent_picker.webp" alt="Pick Antigravity, Claude Code, OpenCode or Codex" width="200"><br><sub>Pick your agent</sub></td>
     <td align="center" width="25%"><img src="docs/readme/screens/chat_agent_working.webp" alt="Claude Code working: thinking, to-do list and file edits" width="200"><br><sub>Thinking, to-dos and live edits</sub></td>
     <td align="center" width="25%"><img src="docs/readme/screens/chat_agent_summary.webp" alt="Claude Code summary with token stats" width="200"><br><sub>Tool cards and token stats</sub></td>
     <td align="center" width="25%"><img src="docs/readme/screens/model_picker_usage.webp" alt="Model picker with 5-hour and weekly plan usage" width="200"><br><sub>Models and plan usage</sub></td>
@@ -91,16 +91,17 @@ A full tour on a real phone: launch, chats, settings and themes, then Claude Cod
 
 ## What it is
 
-AntiGem runs four coding agents on your phone:
+AntiGem runs five coding agents on your phone:
 
 - **Antigravity (`agy`)**: Google's official `agy` CLI, installed with Google's own installer, runs inside the app's Linux environment.
 - **Claude Code**: Anthropic's official `claude` CLI runs inside the app's Linux environment, and the app talks to it over its stream-json protocol, with one CLI process per chat.
 - **OpenCode**: the open-source coding agent. It works with 200+ providers with your own keys, any OpenAI-compatible API, and free models.
 - **Codex**: OpenAI's official `codex` CLI runs inside the app's Linux environment, and the app talks to it through its `app-server` protocol, the same one the Codex VS Code extension uses. Sign in with your ChatGPT account.
+- **DeepSeek Harness (`dsh`)**: DeepSeek's coding agent (`@deepseek-ai/dsh`) runs inside the app's Linux environment, and the app talks to it through its SDK protocol. Use it with DeepSeek, OpenRouter, OpenAI, Anthropic, Google or any compatible API, with your own key.
 
-You can turn on any of the four agents, on first launch or later in **Settings → Agents**. An agent you turn off does not run.
+You can turn on any of the five agents, on first launch or later in **Settings → Agents**. An agent you turn off does not run. DeepSeek Harness is in the normal (arm64) app; the x86_64 build and the Ubuntu chroot don't have it yet.
 
-**Use the models you want:** OpenCode connects to 200+ providers, including local models with Ollama or LM Studio, and Claude Code can run on OpenRouter, Kimi, DeepSeek, Z.ai (GLM) or any Anthropic-compatible API. See [Bring your own models](#bring-your-own-models-third-party-providers).
+**Use the models you want:** OpenCode connects to 200+ providers, including local models with Ollama or LM Studio, Claude Code can run on OpenRouter, Kimi, DeepSeek, Z.ai (GLM) or any Anthropic-compatible API, and DeepSeek Harness works with 24 built-in providers plus your own OpenAI, Anthropic or Gemini-compatible endpoints. See [Bring your own models](#bring-your-own-models-third-party-providers).
 
 The app reads each agent's structured output, not its terminal text. That is how it shows streaming replies, tool approvals, the agent's questions, subagents and file changes as normal chat UI.
 
@@ -109,7 +110,7 @@ The app reads each agent's structured output, not its terminal text. That is how
 ## Features
 
 ### Bring your own models: third-party providers
-You are not tied to one company's models. Two of the agents can use other providers with your own keys, and their models show in the same model picker as everything else.
+You are not tied to one company's models. Three of the agents can use other providers with your own keys, and their models show in the same model picker as everything else.
 
 **OpenCode: 200+ providers**
 - Quick sign-in for the subscriptions people use most: ChatGPT / OpenAI, GitHub Copilot, your Claude subscription, SuperGrok / xAI, OpenCode Zen and Go, OpenRouter and the Anthropic API. Hundreds more are one search away, with an API key or a browser / device-code sign-in.
@@ -121,6 +122,10 @@ You are not tied to one company's models. Two of the agents can use other provid
 - One-tap presets for **OpenRouter, Kimi (Moonshot), DeepSeek and Z.ai (GLM)**, plus any other Anthropic-compatible API with its base URL and key.
 - Test the connection, then fetch the provider's model list. For OpenRouter you can fetch only the free models that can call tools.
 - Their models sit in the model picker next to Claude's own, so you can switch per chat.
+
+**DeepSeek Harness: built-in and custom providers**
+- 24 built-in providers, among them **DeepSeek, OpenRouter, OpenAI, Anthropic and Google**: add a key and their models appear.
+- **Custom providers** by base URL and key, speaking the OpenAI (Chat Completions or Responses), Anthropic or Gemini API, with extra headers and per-model settings. Fetch the model list and test the connection before you use it.
 
 Antigravity uses your Google account and Codex your ChatGPT account.
 
@@ -136,7 +141,7 @@ Antigravity uses your Google account and Codex your ChatGPT account.
 - A floating chat bubble you can use over other apps.
 
 ### Jarvis voice assistant
-Use the whole app hands-free by voice, on top of Antigravity, Claude Code, OpenCode or Codex. Full guide: **[docs/jarvis.md](docs/jarvis.md)**.
+Use the whole app hands-free by voice, on top of Antigravity, Claude Code, OpenCode, Codex or DeepSeek Harness. Full guide: **[docs/jarvis.md](docs/jarvis.md)**.
 - Open projects and files, switch screens, models and settings (theme too), search code, read chats, check your usage, set timers, and ask how the app works.
 - **Tasks:** hand over big jobs ("fix the failing tests and tell me when it's done"). Each runs in its own chat; Jarvis tells you when it finishes, fails, gets stuck, needs an approval or asks a question, and you can redirect or stop it by voice.
 - Approvals read out loud and answered by voice, with policies from "ask me each time" to "auto except risky".
@@ -173,6 +178,16 @@ Use the whole app hands-free by voice, on top of Antigravity, Claude Code, OpenC
 - Permissions for new chats: what Codex asks before it runs commands or edits files. Approvals are answered inside the chat.
 - Plan mode, `/review` of uncommitted changes, `/compact`, `/fork`, and messages you send while Codex is working are queued for the next turn.
 - MCP servers: the built-in presets and your own local (command) or remote (HTTP) servers.
+
+### DeepSeek Harness
+- Runs DeepSeek's `dsh` coding agent (`@deepseek-ai/dsh`, a version tested on the phone).
+- Install, update and remove it from **Settings → DeepSeek Harness → Install & server**. Installing takes a minute or two and about 0.7 GB. It starts by itself when a chat needs it, and can stop when idle.
+- Keys, your own endpoints and the default model in **Settings → DeepSeek Harness → Providers & models**. See [Bring your own models](#bring-your-own-models-third-party-providers).
+- Permissions for its commands and edits: Ask first, Auto-accept edits or Full access. Approvals and its questions are answered inside the chat.
+- Plan mode with plan review, to-dos, a context meter with `/compact`, `/goal`, images, and subagents that open as their own chats.
+- MCP servers (presets like the other agents), skills from GitHub, and dsh's own plugins from npm or GitHub.
+- **Browser access** (off by default): open the same chat in dsh's own web page, in the app's browser or yours.
+- Works with Jarvis, notifications, the floating pet and chat backups like the other agents.
 
 ### Built-in MCP servers
 Each one is a one-tap preset in **Settings → MCP Servers**, for every agent.
@@ -348,15 +363,15 @@ Then open Termux:X11. Don't install `termux-x11-nightly` from x11-repo: it only 
 ┌───────────────────────┴────────────────────────┐   ┌────┴────────────────┐
 │              agy_ide_bridge (Go)               │   │   Antigravity hub   │
 │      Git · files · plugins · agent relays      ├──►│      agy --hub      │
-│       starts and supervises every agent        │   │  (Google's agy CLI) │
-└───────┬──────────────────┬──────────────────┬──┘   └─────────────────────┘
-        │ stream-json      │ HTTP + SSE       │ JSON-RPC (stdio)
-        │                  │                  │
-┌───────┴────────┐ ┌───────┴────────┐ ┌───────┴────────┐
-│  Claude Code   │ │    OpenCode    │ │     Codex      │
-│  one process   │ │   one shared   │ │   one shared   │
-│    per chat    │ │ opencode serve │ │codex app-server│
-└────────────────┘ └────────────────┘ └────────────────┘
+│       starts and supervises every agent        ├─┐ │  (Google's agy CLI) │
+└───────┬──────────────────┬──────────────────┬──┘ │ └─────────────────────┘
+        │ stream-json      │ HTTP + SSE       │    └─ JSON-RPC (stdio) ─┐
+        │                  │                  │ JSON-RPC (stdio)        │
+┌───────┴────────┐ ┌───────┴────────┐ ┌───────┴────────┐ ┌──────────────┴─┐
+│  Claude Code   │ │    OpenCode    │ │     Codex      │ │DeepSeek Harness│
+│  one process   │ │   one shared   │ │   one shared   │ │   one shared   │
+│    per chat    │ │ opencode serve │ │codex app-server│ │   dsh process  │
+└────────────────┘ └────────────────┘ └────────────────┘ └────────────────┘
 ```
 
 ---
@@ -447,7 +462,7 @@ APKs are written to `app/build/outputs/apk/<variant>/<buildType>/` and `build/ou
 antigem/
 ├── app/src/main/
 │   ├── java/ai/antigem/
-│   │   ├── data/          # Agent backends (agy, claude, opencode, codex), terminal, ADB, automation, notes, updater
+│   │   ├── data/          # Agent backends (agy, claude, opencode, codex, dsh), terminal, ADB, automation, notes, updater
 │   │   ├── domain/        # Chat models and parsing
 │   │   └── ui/            # Compose screens: chat, IDE, browser, notes, settings
 │   ├── java/com/termux/   # Termux terminal-view widget
@@ -496,7 +511,7 @@ AntiGem uses [TelemetryDeck](https://telemetrydeck.com) only to count how many p
 
 ## Disclaimer
 
-AntiGem is an independent project. It is not affiliated with, endorsed by or sponsored by Google, Anthropic, OpenAI, OpenCode or any other AI provider. Antigravity, Claude, Claude Code, Codex and other product names are trademarks of their owners and are used here only to say which tools the app works with.
+AntiGem is an independent project. It is not affiliated with, endorsed by or sponsored by Google, Anthropic, OpenAI, OpenCode, DeepSeek or any other AI provider. Antigravity, Claude, Claude Code, Codex, DeepSeek and other product names are trademarks of their owners and are used here only to say which tools the app works with.
 
 AntiGem does not include these tools. You install each one from its official source and sign in with that tool's own login, and the app gives you an interface on top of it. Your use of each tool and account is covered by that provider's own terms, the same as when you use the tool from a terminal.
 
