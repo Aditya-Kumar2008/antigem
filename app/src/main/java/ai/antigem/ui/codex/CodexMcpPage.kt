@@ -78,6 +78,8 @@ import ai.antigem.ui.components.CodexAccent
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** A server being added or edited: remote (URL + headers) or local (a command Codex starts). */
 private data class McpDraft(
@@ -214,7 +216,12 @@ fun CodexMcpPage(backend: CodexChatBackend, onOpenRea: () -> Unit = {}, onOpenRe
                 else IconButton(onClick = { scope.launch { reload() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
             }
             Spacer(Modifier.height(10.dp))
-            Text(L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+            Text(
+                L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.CODEX_PAGE, L.common.quickPresets, keywords = "add mcp server browser terminal", page = "MCP"
+                )
+            )
             Spacer(Modifier.height(6.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.chunked(2).forEach { row ->

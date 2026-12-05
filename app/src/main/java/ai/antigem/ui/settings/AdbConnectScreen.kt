@@ -41,6 +41,8 @@ import ai.antigem.theme.QuotaGreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 internal val Amber: androidx.compose.ui.graphics.Color get() = ai.antigem.theme.AppColors.warning
 
@@ -68,7 +70,8 @@ private fun ModePicker(mode: DeviceAccess.Mode, cardBg: Color, cardBorder: Borde
     val modes = DeviceAccess.Mode.entries
     val su = if (AdbConnectManager.inChroot) "android-su -c" else "su -c"
     Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.searchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.howAntigemReachesThisPhone, keywords = "adb shizuku root mode access")
+            .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(L.settings.adbConnect.howAntigemReachesThisPhone, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 modes.forEachIndexed { i, m ->
@@ -134,164 +137,176 @@ private fun AdbSection(cardBg: Color, cardBorder: BorderStroke) {
         }
 
         // Step 1: adb in the terminal
-        StepCard(1, L.settings.adbConnect.installAdb, if (installed) L.common.installed else if (state.adbBroken != null) L.settings.adbConnect.broken else null, cardBg, cardBorder,
-            badgeColor = if (installed) QuotaGreen else MaterialTheme.colorScheme.error) {
-            when {
-                state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
-                installed && !state.installing -> Mono(state.adbVersion ?: "adb")
-                state.adbBroken != null && !state.installing -> {
-                    Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
-                    Mono(state.adbBroken!!)
-                    Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
-                    Button(onClick = AdbConnectManager::installAdb) {
-                        Icon(Icons.Outlined.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.repairAdb)
+        SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.installAdb, keywords = "platform tools terminal") {
+            StepCard(1, L.settings.adbConnect.installAdb, if (installed) L.common.installed else if (state.adbBroken != null) L.settings.adbConnect.broken else null, cardBg, cardBorder,
+                badgeColor = if (installed) QuotaGreen else MaterialTheme.colorScheme.error) {
+                when {
+                    state.adbInstalled == null -> Hint(L.settings.adbConnect.checkingTheTerminalForAdb)
+                    installed && !state.installing -> Mono(state.adbVersion ?: "adb")
+                    state.adbBroken != null && !state.installing -> {
+                        Text("adb is installed but can't start:", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                        Mono(state.adbBroken!!)
+                        Hint(L.settings.adbConnect.usuallyALibraryItNeedsSuch)
+                        Button(onClick = AdbConnectManager::installAdb) {
+                            Icon(Icons.Outlined.Build, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.repairAdb)
+                        }
+                    }
+                    !state.installing && AdbConnectManager.inChroot -> {
+                        // the Ubuntu chroot is the phone's runtime: its agents use Ubuntu's adb
+                        Hint("adb isn't installed in the Ubuntu chroot yet. This installs Ubuntu's adb and fastboot packages: they run as your user, no sudo needed (also for USB / OTG devices).")
+                        Button(onClick = AdbConnectManager::installAdb) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAdbAndFastboot)
+                        }
+                    }
+                    !state.installing -> {
+                        Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
+                        Button(onClick = AdbConnectManager::installAdb) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
+                        }
                     }
                 }
-                !state.installing && AdbConnectManager.inChroot -> {
-                    // the Ubuntu chroot is the phone's runtime: its agents use Ubuntu's adb
-                    Hint("adb isn't installed in the Ubuntu chroot yet. This installs Ubuntu's adb and fastboot packages: they run as your user, no sudo needed (also for USB / OTG devices).")
-                    Button(onClick = AdbConnectManager::installAdb) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAdbAndFastboot)
-                    }
+                if (state.installing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                    Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
                 }
-                !state.installing -> {
-                    Hint("adb isn't installed in the terminal yet. This installs the android-tools package (adb, fastboot).")
-                    Button(onClick = AdbConnectManager::installAdb) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.installAndroidTools)
-                    }
-                }
+                if (state.installLog.isNotEmpty()) LogBox(state.installLog)
+                state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
             }
-            if (state.installing) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-                Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
-            }
-            if (state.installLog.isNotEmpty()) LogBox(state.installLog)
-            state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
         }
 
         // Step 2: Wireless debugging
         val wirelessReady = devOptionsOn && wirelessOn
-        StepCard(2, L.settings.adbConnect.turnOnWirelessDebugging, if (wirelessReady) L.common.on else null, cardBg, cardBorder) {
-            if (!AdbConnectManager.isWirelessDebuggingSupported()) {
-                Hint(L.settings.adbConnect.wirelessDebuggingNeedsAndroid11Or)
-                return@StepCard
-            }
-            CheckRow(L.settings.adbConnect.developerOptions, devOptionsOn)
-            CheckRow(L.settings.adbConnect.wirelessDebugging, wirelessOn)
-            Hint(
-                when {
-                    !devOptionsOn -> L.settings.adbConnect.openAboutPhoneAndTapBuild
-                    !wirelessOn -> L.settings.adbConnect.inDeveloperOptionsTurnOnWireless
-                    else -> L.settings.adbConnect.readyWirelessDebuggingUsesANew
+        SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.turnOnWirelessDebugging, keywords = "developer options adb") {
+            StepCard(2, L.settings.adbConnect.turnOnWirelessDebugging, if (wirelessReady) L.common.on else null, cardBg, cardBorder) {
+                if (!AdbConnectManager.isWirelessDebuggingSupported()) {
+                    Hint(L.settings.adbConnect.wirelessDebuggingNeedsAndroid11Or)
+                    return@StepCard
                 }
-            )
-            if (!wirelessReady) OutlinedButton(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) {
-                Text(if (devOptionsOn) L.settings.adbConnect.openWirelessDebugging else L.settings.adbConnect.openAboutPhone)
+                CheckRow(L.settings.adbConnect.developerOptions, devOptionsOn)
+                CheckRow(L.settings.adbConnect.wirelessDebugging, wirelessOn)
+                Hint(
+                    when {
+                        !devOptionsOn -> L.settings.adbConnect.openAboutPhoneAndTapBuild
+                        !wirelessOn -> L.settings.adbConnect.inDeveloperOptionsTurnOnWireless
+                        else -> L.settings.adbConnect.readyWirelessDebuggingUsesANew
+                    }
+                )
+                if (!wirelessReady) OutlinedButton(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) {
+                    Text(if (devOptionsOn) L.settings.adbConnect.openWirelessDebugging else L.settings.adbConnect.openAboutPhone)
+                }
             }
         }
 
         // Step 3: one-time pairing through the notification
-        StepCard(3, L.settings.adbConnect.pairThisDevice, if (state.pairedOnce) L.settings.adbConnect.paired else L.settings.adbConnect.once, cardBg, cardBorder, badgeColor = if (state.pairedOnce) QuotaGreen else Amber) {
-            PairingSteps()
-            if (!notificationsOn) {
-                Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(L.settings.adbConnect.notificationsAreOffForAntigemThe, fontSize = 12.sp)
-                        TextButton(onClick = {
-                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
-                            runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        }, contentPadding = PaddingValues(0.dp)) { Text(L.settings.adbConnect.allowNotifications) }
+        SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.pairThisDevice, keywords = "pairing code adb") {
+            StepCard(3, L.settings.adbConnect.pairThisDevice, if (state.pairedOnce) L.settings.adbConnect.paired else L.settings.adbConnect.once, cardBg, cardBorder, badgeColor = if (state.pairedOnce) QuotaGreen else Amber) {
+                PairingSteps()
+                if (!notificationsOn) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.12f)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(L.settings.adbConnect.notificationsAreOffForAntigemThe, fontSize = 12.sp)
+                            TextButton(onClick = {
+                                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", context.packageName, null))
+                                runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            }, contentPadding = PaddingValues(0.dp)) { Text(L.settings.adbConnect.allowNotifications) }
+                        }
                     }
                 }
-            }
-            PairingStatus(state.pairing, state.host)
-            val pairingActive = state.pairing !is Pairing.Idle && state.pairing !is Pairing.Paired
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (pairingActive) {
-                    OutlinedButton(onClick = { AdbConnectManager.stopPairing(context) }) { Text(L.common.stop) }
-                    Button(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) { Text(L.settings.adbConnect.openWirelessDebugging) }
-                } else {
-                    Button(
-                        enabled = installed && wirelessReady,
-                        onClick = {
-                            AdbConnectManager.startPairing(context)
-                            AdbConnectManager.openWirelessDebuggingSettings(context)
-                        }
-                    ) { Text(if (state.pairedOnce) L.settings.adbConnect.pairAgain else L.settings.adbConnect.startPairing) }
+                PairingStatus(state.pairing, state.host)
+                val pairingActive = state.pairing !is Pairing.Idle && state.pairing !is Pairing.Paired
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (pairingActive) {
+                        OutlinedButton(onClick = { AdbConnectManager.stopPairing(context) }) { Text(L.common.stop) }
+                        Button(onClick = { AdbConnectManager.openWirelessDebuggingSettings(context) }) { Text(L.settings.adbConnect.openWirelessDebugging) }
+                    } else {
+                        Button(
+                            enabled = installed && wirelessReady,
+                            onClick = {
+                                AdbConnectManager.startPairing(context)
+                                AdbConnectManager.openWirelessDebuggingSettings(context)
+                            }
+                        ) { Text(if (state.pairedOnce) L.settings.adbConnect.pairAgain else L.settings.adbConnect.startPairing) }
+                    }
                 }
+                if (!installed || !wirelessReady) Hint(L.settings.adbConnect.finishTheStepsAboveFirst)
+                ManualPairing(enabled = installed && state.pairing !is Pairing.InProgress)
             }
-            if (!installed || !wirelessReady) Hint(L.settings.adbConnect.finishTheStepsAboveFirst)
-            ManualPairing(enabled = installed && state.pairing !is Pairing.InProgress)
         }
 
         // Step 4: connect
-        StepCard(4, L.common.connect, if (connected != null) L.settings.adbConnect.connected else null, cardBg, cardBorder) {
-            var host by remember(state.host) { mutableStateOf(state.host) }
-            var port by remember { mutableStateOf("") }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = host, onValueChange = { host = it.trim() }, label = { Text(L.settings.adbConnect.ip) }, singleLine = true,
-                    modifier = Modifier.weight(1.4f)
-                )
-                OutlinedTextField(
-                    value = port, onValueChange = { port = it.filter(Char::isDigit).take(5) }, label = { Text(L.common.port) },
-                    placeholder = { Text(L.common.auto) }, singleLine = true, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                )
-            }
-            Hint(L.settings.adbConnect.leaveThePortEmptyToFind)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    enabled = installed && state.busy == null,
-                    onClick = { AdbConnectManager.setHost(host); AdbConnectManager.connect(port.toIntOrNull()) }
-                ) { Text(L.common.connect) }
-                if (state.busy != null) {
-                    OutlinedButton(onClick = AdbConnectManager::cancelConnect) { Text(L.common.cancel) }
-                } else if (connected != null) {
-                    OutlinedButton(onClick = AdbConnectManager::disconnectAll) { Text(L.common.disconnect) }
+        SearchableSetting(SettingsSection.ADB_CONNECT, L.common.connect, keywords = "adb ip port host") {
+            StepCard(4, L.common.connect, if (connected != null) L.settings.adbConnect.connected else null, cardBg, cardBorder) {
+                var host by remember(state.host) { mutableStateOf(state.host) }
+                var port by remember { mutableStateOf("") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = host, onValueChange = { host = it.trim() }, label = { Text(L.settings.adbConnect.ip) }, singleLine = true,
+                        modifier = Modifier.weight(1.4f)
+                    )
+                    OutlinedTextField(
+                        value = port, onValueChange = { port = it.filter(Char::isDigit).take(5) }, label = { Text(L.common.port) },
+                        placeholder = { Text(L.common.auto) }, singleLine = true, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
                 }
-                if (state.busy != null) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(state.busy!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
+                Hint(L.settings.adbConnect.leaveThePortEmptyToFind)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        enabled = installed && state.busy == null,
+                        onClick = { AdbConnectManager.setHost(host); AdbConnectManager.connect(port.toIntOrNull()) }
+                    ) { Text(L.common.connect) }
+                    if (state.busy != null) {
+                        OutlinedButton(onClick = AdbConnectManager::cancelConnect) { Text(L.common.cancel) }
+                    } else if (connected != null) {
+                        OutlinedButton(onClick = AdbConnectManager::disconnectAll) { Text(L.common.disconnect) }
+                    }
+                    if (state.busy != null) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(state.busy!!, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.weight(1f))
+                    }
                 }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(state.autoReconnect, AdbConnectManager::setAutoReconnect)) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.settings.adbConnect.reconnectAutomatically, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                    Hint(L.settings.adbConnect.whenWirelessDebuggingTurnsOnAgain)
-                }
-                Spacer(Modifier.width(8.dp))
-                Switch(checked = state.autoReconnect, onCheckedChange = AdbConnectManager::setAutoReconnect, modifier = Modifier.mergedIntoRow())
-            }
-            if (AdbConnectManager.isWirelessDebuggingSupported()) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(state.autoWireless && state.secureSettings, { AdbConnectManager.setAutoWireless(it) }, enabled = !state.grantingSecureSettings)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.searchableSetting(
+                    SettingsSection.ADB_CONNECT, L.settings.adbConnect.reconnectAutomatically, hint = L.settings.adbConnect.whenWirelessDebuggingTurnsOnAgain, keywords = "auto connect adb"
+                ).toggleRowSemantics(state.autoReconnect, AdbConnectManager::setAutoReconnect)) {
                     Column(Modifier.weight(1f)) {
-                        Text(L.settings.adbConnect.turnWirelessDebuggingOnByItself, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                        Hint(L.settings.adbConnect.afterARebootOrWhenWi)
+                        Text(L.settings.adbConnect.reconnectAutomatically, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                        Hint(L.settings.adbConnect.whenWirelessDebuggingTurnsOnAgain)
                     }
                     Spacer(Modifier.width(8.dp))
-                    if (state.grantingSecureSettings) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Switch(checked = state.autoWireless && state.secureSettings, onCheckedChange = { AdbConnectManager.setAutoWireless(it) }, modifier = Modifier.mergedIntoRow())
+                    Switch(checked = state.autoReconnect, onCheckedChange = AdbConnectManager::setAutoReconnect, modifier = Modifier.mergedIntoRow())
                 }
-                if (state.autoWireless && !state.secureSettings) {
-                    Text(L.settings.adbConnect.thePermissionIsGoneItIs,
-                        fontSize = 12.sp, color = Amber)
+                if (AdbConnectManager.isWirelessDebuggingSupported()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.searchableSetting(
+                        SettingsSection.ADB_CONNECT, L.settings.adbConnect.turnWirelessDebuggingOnByItself, hint = L.settings.adbConnect.afterARebootOrWhenWi, keywords = "auto wireless debugging reboot"
+                    ).toggleRowSemantics(state.autoWireless && state.secureSettings, { AdbConnectManager.setAutoWireless(it) }, enabled = !state.grantingSecureSettings)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(L.settings.adbConnect.turnWirelessDebuggingOnByItself, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                            Hint(L.settings.adbConnect.afterARebootOrWhenWi)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        if (state.grantingSecureSettings) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Switch(checked = state.autoWireless && state.secureSettings, onCheckedChange = { AdbConnectManager.setAutoWireless(it) }, modifier = Modifier.mergedIntoRow())
+                    }
+                    if (state.autoWireless && !state.secureSettings) {
+                        Text(L.settings.adbConnect.thePermissionIsGoneItIs,
+                            fontSize = 12.sp, color = Amber)
+                    }
+                    if (state.autoWireless && state.secureSettings) WirelessIdleOffChoice(state.wirelessIdleOffMin)
                 }
-                if (state.autoWireless && state.secureSettings) WirelessIdleOffChoice(state.wirelessIdleOffMin)
-            }
-            if (state.devices.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                Text(L.settings.adbConnect.devices, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                state.devices.forEach { device ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(device.serial, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
-                        Pill(device.state, if (device.state == "device") QuotaGreen else Amber)
-                        IconButton(onClick = { AdbConnectManager.disconnect(device.serial) }) {
-                            Icon(Icons.Outlined.LinkOff, L.common.disconnect, Modifier.size(18.dp))
+                if (state.devices.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                    Text(L.settings.adbConnect.devices, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    state.devices.forEach { device ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(device.serial, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                            Pill(device.state, if (device.state == "device") QuotaGreen else Amber)
+                            IconButton(onClick = { AdbConnectManager.disconnect(device.serial) }) {
+                                Icon(Icons.Outlined.LinkOff, L.common.disconnect, Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
@@ -331,24 +346,30 @@ private fun ShizukuSection(cardBg: Color, cardBorder: BorderStroke) {
     }
     HeaderCard(icon, tint, title, subtitle, cardBg, cardBorder) { ShizukuShell.refresh() }
 
-    StepCard(1, L.settings.adbConnect.installShizuku, if (status.installed) L.common.installed else null, cardBg, cardBorder) {
-        Hint(L.settings.adbConnect.shizukuIsAFreeAppThat)
-        if (!status.installed) Button(onClick = { ShizukuShell.openShizuku(context) }) {
-            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.getShizuku)
+    SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.installShizuku, keywords = "shizuku app") {
+        StepCard(1, L.settings.adbConnect.installShizuku, if (status.installed) L.common.installed else null, cardBg, cardBorder) {
+            Hint(L.settings.adbConnect.shizukuIsAFreeAppThat)
+            if (!status.installed) Button(onClick = { ShizukuShell.openShizuku(context) }) {
+                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.adbConnect.getShizuku)
+            }
         }
     }
-    StepCard(2, L.settings.adbConnect.startShizuku, if (status.running) L.common.running else null, cardBg, cardBorder) {
-        Hint(L.settings.adbConnect.inTheShizukuAppStartIt)
-        if (status.installed && !status.running) OutlinedButton(onClick = { ShizukuShell.openShizuku(context) }) {
-            Text(if (status.appOff) L.settings.adbConnect.openShizukuAppInfo else L.settings.adbConnect.openShizuku)
+    SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.startShizuku, keywords = "shizuku service") {
+        StepCard(2, L.settings.adbConnect.startShizuku, if (status.running) L.common.running else null, cardBg, cardBorder) {
+            Hint(L.settings.adbConnect.inTheShizukuAppStartIt)
+            if (status.installed && !status.running) OutlinedButton(onClick = { ShizukuShell.openShizuku(context) }) {
+                Text(if (status.appOff) L.settings.adbConnect.openShizukuAppInfo else L.settings.adbConnect.openShizuku)
+            }
         }
     }
-    StepCard(3, L.settings.adbConnect.allowAntigem, if (status.granted) L.common.allowed else null, cardBg, cardBorder) {
-        Hint(L.settings.adbConnect.shizukuAsksYouOnceWhetherAntigem)
-        if (status.denied) Text(L.settings.adbConnect.deniedTapAllowAgainOrAllow, fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.error)
-        if (!status.granted) Button(enabled = status.running && !status.tooOld, onClick = { ShizukuShell.requestPermission() }) {
-            Text(L.settings.adbConnect.allowAntigem)
+    SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.allowAntigem, keywords = "shizuku permission grant") {
+        StepCard(3, L.settings.adbConnect.allowAntigem, if (status.granted) L.common.allowed else null, cardBg, cardBorder) {
+            Hint(L.settings.adbConnect.shizukuAsksYouOnceWhetherAntigem)
+            if (status.denied) Text(L.settings.adbConnect.deniedTapAllowAgainOrAllow, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error)
+            if (!status.granted) Button(enabled = status.running && !status.tooOld, onClick = { ShizukuShell.requestPermission() }) {
+                Text(L.settings.adbConnect.allowAntigem)
+            }
         }
     }
     if (status.ready) TestCard(DeviceAccess.Mode.SHIZUKU, cardBg, cardBorder)
@@ -385,11 +406,13 @@ private fun RootSection(cardBg: Color, cardBorder: BorderStroke) {
         }
     }
 
-    StepCard(1, L.settings.adbConnect.allowAntigemRoot, if (state.check == RootShell.Check.GRANTED) L.settings.adbConnect.granted else null, cardBg, cardBorder) {
-        Hint(L.settings.adbConnect.tapCheckRootYourRootManager)
-        state.message?.let { Text(it, fontSize = 12.sp, color = if (state.check == RootShell.Check.GRANTED) QuotaGreen else MaterialTheme.colorScheme.error) }
-        Button(enabled = state.check != RootShell.Check.CHECKING, onClick = { scope.launch { RootShell.check() } }) {
-            Text(if (state.check == RootShell.Check.GRANTED) L.common.checkAgain else L.settings.adbConnect.checkRoot)
+    SearchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.allowAntigemRoot, keywords = "su magisk superuser") {
+        StepCard(1, L.settings.adbConnect.allowAntigemRoot, if (state.check == RootShell.Check.GRANTED) L.settings.adbConnect.granted else null, cardBg, cardBorder) {
+            Hint(L.settings.adbConnect.tapCheckRootYourRootManager)
+            state.message?.let { Text(it, fontSize = 12.sp, color = if (state.check == RootShell.Check.GRANTED) QuotaGreen else MaterialTheme.colorScheme.error) }
+            Button(enabled = state.check != RootShell.Check.CHECKING, onClick = { scope.launch { RootShell.check() } }) {
+                Text(if (state.check == RootShell.Check.GRANTED) L.common.checkAgain else L.settings.adbConnect.checkRoot)
+            }
         }
     }
     if (state.check == RootShell.Check.GRANTED) TestCard(DeviceAccess.Mode.ROOT, cardBg, cardBorder)
@@ -635,7 +658,8 @@ internal fun LogBox(lines: List<String>) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun WirelessIdleOffChoice(minutes: Int) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.searchableSetting(SettingsSection.ADB_CONNECT, L.settings.adbConnect.turnItOffWhenUnused, hint = L.settings.adbConnect.turnItOffWhenUnusedHint, keywords = "idle wireless debugging timeout"),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(L.settings.adbConnect.turnItOffWhenUnused, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
         Hint(L.settings.adbConnect.turnItOffWhenUnusedHint)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

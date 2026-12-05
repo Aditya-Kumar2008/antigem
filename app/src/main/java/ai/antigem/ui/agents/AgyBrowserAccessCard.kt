@@ -2,6 +2,8 @@ package ai.antigem.ui.agents
 
 import ai.antigem.data.agent.agy.AgyWebAccess
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.GeminiBlue
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
@@ -65,7 +67,13 @@ fun AgyBrowserAccessCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(on, { set(it) })) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.AGY_CLI, L.agents.agyBrowserAccessCard.browserAccess, hint = L.agents.agyBrowserAccessCard.opensAntigravitysOwnWebPageWith,
+                    keywords = "web page chip proxy"
+                ).toggleRowSemantics(on, { set(it) })
+            ) {
                 Icon(Icons.Outlined.Language, null, tint = GeminiBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(L.agents.agyBrowserAccessCard.browserAccess, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))

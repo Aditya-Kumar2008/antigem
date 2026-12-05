@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** A question before an action: what is asked and what each answer does. */
 private class AccountsAsk(val title: String, val text: String, val confirm: String, val destructive: Boolean = false,
@@ -135,7 +137,7 @@ fun AgyAccountsCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.agents.agyAccountsUi.savedAccounts, keywords = "google switch multiple").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -39,6 +39,8 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.bouncyVerticalScroll
 import kotlinx.coroutines.delay
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** Settings → X11 Desktop: installs Termux:X11, its termux-x11 command and a desktop, then starts it. */
 @Composable
@@ -93,49 +95,51 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
 
         // Step 1: the Termux:X11 app (shows the desktop)
         val app = state.app
-        StepCard(
-            1, L.settings.x11Desktop.termuxX11App,
-            when {
-                app == null -> null
-                state.appOk -> L.common.installed
-                else -> L.settings.x11Desktop.wrongBuild
-            },
-            cardBg, cardBorder,
-            badgeColor = if (state.appOk) QuotaGreen else Amber
-        ) {
-            when {
-                app == null -> {
-                    Hint(L.settings.x11Desktop.antigemsOwnBuildOfTermuxX11)
-                    Button(enabled = !busy, onClick = X11DesktopManager::installApp) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.downloadInstall)
-                    }
-                }
-                state.appOk -> {
-                    Mono(
-                        "Termux:X11 ${app.versionName ?: ""}".trim() + "\n" + when {
-                            app.sameProcess -> L.settings.x11Desktop.antigemsBuildRunsInsideAntigem
-                            app.antigemBuild -> L.settings.x11Desktop.antigemsBuild
-                            else -> L.settings.x11Desktop.officialBuild
+        SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.termuxX11App, keywords = "x server display install download") {
+            StepCard(
+                1, L.settings.x11Desktop.termuxX11App,
+                when {
+                    app == null -> null
+                    state.appOk -> L.common.installed
+                    else -> L.settings.x11Desktop.wrongBuild
+                },
+                cardBg, cardBorder,
+                badgeColor = if (state.appOk) QuotaGreen else Amber
+            ) {
+                when {
+                    app == null -> {
+                        Hint(L.settings.x11Desktop.antigemsOwnBuildOfTermuxX11)
+                        Button(enabled = !busy, onClick = X11DesktopManager::installApp) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.downloadInstall)
                         }
-                    )
-                    OutlinedButton(enabled = !busy, onClick = X11DesktopManager::installApp) { Text(L.common.update) }
-                }
-                else -> {
-                    Text(
-                        if (app.antigemBuild) L.settings.x11Desktop.thisTermuxX11DoesntShareAntigems
-                        else L.settings.x11Desktop.theOfficialTermuxX11IsInstalled,
-                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error
-                    )
-                    Button(enabled = !busy, onClick = { X11DesktopManager.uninstallApp(context) }) {
-                        Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.uninstallTermuxX11)
+                    }
+                    state.appOk -> {
+                        Mono(
+                            "Termux:X11 ${app.versionName ?: ""}".trim() + "\n" + when {
+                                app.sameProcess -> L.settings.x11Desktop.antigemsBuildRunsInsideAntigem
+                                app.antigemBuild -> L.settings.x11Desktop.antigemsBuild
+                                else -> L.settings.x11Desktop.officialBuild
+                            }
+                        )
+                        OutlinedButton(enabled = !busy, onClick = X11DesktopManager::installApp) { Text(L.common.update) }
+                    }
+                    else -> {
+                        Text(
+                            if (app.antigemBuild) L.settings.x11Desktop.thisTermuxX11DoesntShareAntigems
+                            else L.settings.x11Desktop.theOfficialTermuxX11IsInstalled,
+                            fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error
+                        )
+                        Button(enabled = !busy, onClick = { X11DesktopManager.uninstallApp(context) }) {
+                            Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.uninstallTermuxX11)
+                        }
                     }
                 }
+                TextButton(
+                    onClick = { openUrl(context, X11DesktopManager.FORK_RELEASES_PAGE) },
+                    contentPadding = PaddingValues(0.dp)
+                ) { Text(L.settings.x11Desktop.openTheDownloadPage, fontSize = 12.5.sp) }
+                TaskOutput(state, Task.APP)
             }
-            TextButton(
-                onClick = { openUrl(context, X11DesktopManager.FORK_RELEASES_PAGE) },
-                contentPadding = PaddingValues(0.dp)
-            ) { Text(L.settings.x11Desktop.openTheDownloadPage, fontSize = 12.5.sp) }
-            TaskOutput(state, Task.APP)
         }
 
         // Step 2: the companion package (the termux-x11 command)
@@ -173,55 +177,62 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
         }
 
         // Step 3: a desktop
-        StepCard(3, L.settings.x11Desktop.desktop, if (state.desktopOk) L.common.installed else null, cardBg, cardBorder) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Desktop.entries.forEach { d ->
-                    FilterChip(
-                        selected = state.desktop == d,
-                        enabled = !busy && !state.running,
-                        onClick = { X11DesktopManager.setDesktop(d) },
-                        // "Installed", not the ✓ symbol's name
-                        label = { Text(if (d in state.installedDesktops) "${d.label} ✓" else d.label, modifier = Modifier.clearAndSetSemantics { contentDescription = if (d in state.installedDesktops) "${d.label}, ${L.common.installed}" else d.label }) }
-                    )
+        SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.desktop, keywords = "xfce lxqt environment install") {
+            StepCard(3, L.settings.x11Desktop.desktop, if (state.desktopOk) L.common.installed else null, cardBg, cardBorder) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Desktop.entries.forEach { d ->
+                        FilterChip(
+                            selected = state.desktop == d,
+                            enabled = !busy && !state.running,
+                            onClick = { X11DesktopManager.setDesktop(d) },
+                            // "Installed", not the ✓ symbol's name
+                            label = { Text(if (d in state.installedDesktops) "${d.label} ✓" else d.label, modifier = Modifier.clearAndSetSemantics { contentDescription = if (d in state.installedDesktops) "${d.label}, ${L.common.installed}" else d.label }) }
+                        )
+                    }
                 }
-            }
-            Hint(
-                when (state.desktop) {
-                    Desktop.XFCE -> L.settings.x11Desktop.xfceIsAFullLightDesktop
-                    Desktop.LXQT -> L.settings.x11Desktop.lxqtIsALightQtDesktop
-                } + if (state.chroot) L.settings.x11Desktop.itComesFromUbuntuAptAnd else L.settings.x11Desktop.itComesFromX11RepoAnd
-            )
-            if (!state.desktopOk) {
-                Button(enabled = !busy, onClick = X11DesktopManager::installDesktop) {
-                    Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.installLabel(state.desktop.label))
+                Hint(
+                    when (state.desktop) {
+                        Desktop.XFCE -> L.settings.x11Desktop.xfceIsAFullLightDesktop
+                        Desktop.LXQT -> L.settings.x11Desktop.lxqtIsALightQtDesktop
+                    } + if (state.chroot) L.settings.x11Desktop.itComesFromUbuntuAptAnd else L.settings.x11Desktop.itComesFromX11RepoAnd
+                )
+                if (!state.desktopOk) {
+                    Button(enabled = !busy, onClick = X11DesktopManager::installDesktop) {
+                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.installLabel(state.desktop.label))
+                    }
                 }
+                TaskOutput(state, Task.DESKTOP)
             }
-            TaskOutput(state, Task.DESKTOP)
         }
 
         // Step 4: start / open / stop
-        StepCard(4, L.settings.x11Desktop.startTheDesktop, if (state.running) L.common.running else null, cardBg, cardBorder) {
-            if (state.running) {
-                Hint(if (state.chroot) "The X server is running on display :0, shared with the Ubuntu chroot. Programs started in the chroot's terminal with DISPLAY=:0 show up on the desktop."
-                    else "The X server is running on display :0. Programs started from the terminal with DISPLAY=:0 show up on the desktop.")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !busy, onClick = { X11DesktopManager.open(context) }) {
-                        Icon(Icons.Outlined.DesktopWindows, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.openDesktop)
+        SearchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.startTheDesktop, keywords = "open stop run x server") {
+            StepCard(4, L.settings.x11Desktop.startTheDesktop, if (state.running) L.common.running else null, cardBg, cardBorder) {
+                if (state.running) {
+                    Hint(if (state.chroot) "The X server is running on display :0, shared with the Ubuntu chroot. Programs started in the chroot's terminal with DISPLAY=:0 show up on the desktop."
+                        else "The X server is running on display :0. Programs started from the terminal with DISPLAY=:0 show up on the desktop.")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !busy, onClick = { X11DesktopManager.open(context) }) {
+                            Icon(Icons.Outlined.DesktopWindows, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.openDesktop)
+                        }
+                        OutlinedButton(enabled = !busy, onClick = { X11DesktopManager.stop(context) }) { Text(L.common.stop) }
                     }
-                    OutlinedButton(enabled = !busy, onClick = { X11DesktopManager.stop(context) }) { Text(L.common.stop) }
+                } else {
+                    if (!state.canStart) Hint(L.settings.x11Desktop.finishTheStepsAboveFirst)
+                    Button(enabled = !busy && state.canStart, onClick = { X11DesktopManager.start(context) }) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.startLabel(state.desktop.label))
+                    }
                 }
-            } else {
-                if (!state.canStart) Hint(L.settings.x11Desktop.finishTheStepsAboveFirst)
-                Button(enabled = !busy && state.canStart, onClick = { X11DesktopManager.start(context) }) {
-                    Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.x11Desktop.startLabel(state.desktop.label))
-                }
+                TaskOutput(state, Task.START)
             }
-            TaskOutput(state, Task.START)
         }
 
         // Web Browser: Chromium or Firefox from tur-repo
         val browserInstalled = state.browser in state.installedBrowsers
-        Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+        Card(
+            shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder,
+            modifier = Modifier.searchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.webBrowser, keywords = "chromium firefox install")
+        ) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(L.settings.x11Desktop.webBrowser, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
@@ -269,7 +280,13 @@ fun X11DesktopScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbConnect: 
 
         // Optional: Android 12+ kills apps' extra processes past a limit, and a desktop starts many
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+            Card(
+                shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder,
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.X11_DESKTOP, L.settings.x11Desktop.ifTheDesktopClosesByItself, hint = L.settings.x11Desktop.android12AndNewerStopThe,
+                    keywords = "phantom process limit killed crash"
+                )
+            ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(L.settings.x11Desktop.ifTheDesktopClosesByItself, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
@@ -333,7 +350,10 @@ private fun ManualSetupCard(desktop: Desktop, cardBg: Color, cardBorder: BorderS
         L.settings.x11Desktop.n4UpdateYourPackagesThenInstall to "pkg upgrade -y && pkg install dbus ${desktop.packages}",
         L.settings.x11Desktop.n5StartItThenOpenTermux to start
     )
-    Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
+    Card(
+        shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder,
+        modifier = Modifier.searchableSetting(SettingsSection.X11_DESKTOP, L.settings.x11Desktop.setUpManually, hint = L.settings.x11Desktop.preferTheTerminalTheseAreThe, keywords = "commands terminal steps")
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.settings.x11Desktop.setUpManually, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })

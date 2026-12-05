@@ -94,6 +94,8 @@ import ai.antigem.ui.components.CodexAccent
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import kotlinx.coroutines.launch
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** Reasoning efforts Codex knows, least first. */
 private val EFFORTS = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max")
@@ -193,7 +195,12 @@ fun CodexProvidersPage(backend: CodexChatBackend) {
         }
 
         // ---- quick start
-        Text(L.codex.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+        Text(
+            L.codex.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+            modifier = Modifier.searchableSetting(
+                SettingsSection.CODEX_PAGE, L.codex.providers.addAProvider, keywords = "openrouter deepseek ollama api endpoint", page = "PROVIDERS"
+            )
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PRESETS.forEach { preset ->
                 OutlinedButton(onClick = { editing = preset.provider to preset.note }) { Text("+ ${preset.label}") }

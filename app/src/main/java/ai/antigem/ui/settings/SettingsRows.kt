@@ -47,7 +47,9 @@ fun SettingsRowList(
     groups: List<List<SettingsRowItem>>,
     cardBg: Color,
     modifier: Modifier = Modifier,
-    scrollState: ScrollState = rememberScrollState()
+    scrollState: ScrollState = rememberScrollState(),
+    // above the groups, scrolling with them (the main page's search pill)
+    header: (@Composable () -> Unit)? = null
 ) {
     // iOS-style bounce, also when the page is short and cannot scroll
     Column(
@@ -56,6 +58,7 @@ fun SettingsRowList(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        header?.invoke()
         groups.filter { it.isNotEmpty() }.forEach { SettingsRowGroup(it, cardBg) }
     }
 }

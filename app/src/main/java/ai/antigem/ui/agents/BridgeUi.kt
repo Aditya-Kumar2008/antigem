@@ -50,6 +50,8 @@ import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.data.remote.BridgeInfo
 import ai.antigem.data.remote.RemoteServerManager
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.components.label
 
@@ -169,7 +171,7 @@ fun AgyCliCard(modifier: Modifier = Modifier) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.agents.bridgeUi.antigravityCliAgy, keywords = "install update version").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -268,7 +270,7 @@ fun AgyAccountCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.searchableSetting(SettingsSection.AGY_CLI, L.common.account, keywords = "google sign in out login antigravity").fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(L.common.account, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.semantics { heading() })

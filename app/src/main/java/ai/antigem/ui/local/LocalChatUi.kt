@@ -68,6 +68,8 @@ import ai.antigem.ui.claude.ControlChip
 import ai.antigem.ui.claude.PickerOption
 import ai.antigem.ui.components.LocalAccent
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** 8192 → "8K", 32000 → "32K", 2140 → "2.1K", 512 → "512". */
 private fun short(tokens: Int): String = when {
@@ -450,7 +452,9 @@ fun LocalAgentSettingsScreen() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        ClaudeCard {
+        ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.LOCAL, L.local.chatUi.chatSettings, keywords = "system prompt reply length temperature compact"
+        )) {
             Text(L.local.chatUi.chatSettings, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
             LocalChatSettingsPanel(prefs, model = null)

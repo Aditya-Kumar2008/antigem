@@ -65,6 +65,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 private fun toast(msg: String, ok: Boolean = true) =
     AppToastHelper.showToast(msg, if (ok) ChatToastType.SUCCESS else ChatToastType.ERROR)
@@ -264,7 +266,10 @@ fun CodexPluginsPage(backend: CodexChatBackend) {
                         Hint(L.codex.plugins.aMarketplaceIsAGitRepository)
                     }
                     item(key = "add") {
-                        ClaudeCard {
+                        ClaudeCard(Modifier.searchableSetting(
+                            SettingsSection.CODEX_PAGE, L.codex.plugins.addAMarketplace, hint = L.codex.plugins.githubOwnerRepoOwnerRepoBranch,
+                            keywords = "plugin catalog repository", page = "PLUGINS"
+                        )) {
                             Text(L.codex.plugins.addAMarketplace, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Hint(L.codex.plugins.githubOwnerRepoOwnerRepoBranch)
                             lastFailed?.let { failed ->

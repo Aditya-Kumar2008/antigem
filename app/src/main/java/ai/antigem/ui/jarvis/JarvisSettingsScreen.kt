@@ -39,6 +39,9 @@ import ai.antigem.domain.model.AgentKind
 import ai.antigem.domain.model.McpServerSpec
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 private val JarvisCyan = Color(0xFF22D3EE)
 
@@ -66,17 +69,27 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         JCard(cardBg, cardBorder, L.common.jarvis) {
-            JSwitch(
-                L.jarvis.settings.turnOnJarvis,
-                L.jarvis.settings.aHandsFreeAssistantForThe,
-                enabled
-            ) { JarvisController.setEnabled(it) }
-            if (enabled) {
+            SearchableSetting(
+                SettingsSection.JARVIS, L.jarvis.settings.turnOnJarvis, hint = L.jarvis.settings.aHandsFreeAssistantForThe,
+                keywords = "enable assistant voice"
+            ) {
                 JSwitch(
-                    L.jarvis.settings.floatingButtonVoice,
-                    L.jarvis.settings.offChatOnlyNoFloatingButton,
-                    voiceSide
-                ) { JarvisController.setVoiceAssistant(it) }
+                    L.jarvis.settings.turnOnJarvis,
+                    L.jarvis.settings.aHandsFreeAssistantForThe,
+                    enabled
+                ) { JarvisController.setEnabled(it) }
+            }
+            if (enabled) {
+                SearchableSetting(
+                    SettingsSection.JARVIS, L.jarvis.settings.floatingButtonVoice, hint = L.jarvis.settings.offChatOnlyNoFloatingButton,
+                    keywords = "orb chat only"
+                ) {
+                    JSwitch(
+                        L.jarvis.settings.floatingButtonVoice,
+                        L.jarvis.settings.offChatOnlyNoFloatingButton,
+                        voiceSide
+                    ) { JarvisController.setVoiceAssistant(it) }
+                }
             }
             JHint(
                 if (!enabled || voiceSide) L.jarvis.settings.tapTheOrbToTalkLong
@@ -84,14 +97,16 @@ fun JarvisSettingsScreen(cardBg: Color, cardBorder: BorderStroke, onOpen: (Jarvi
             )
         }
         if (enabled && JarvisController.isAttached) {
-            JCard(cardBg, cardBorder, L.jarvis.settings.jarvisChatsInTheChatList) {
-                val inAll by P.jarvisInAll.state.collectAsState()
-                JChips(listOf("none" to L.jarvis.settings.onlyUnderJarvis, "text" to L.jarvis.settings.myJarvisChatsInAllToo, "all" to L.jarvis.settings.allJarvisChatsInAllToo), inAll) { P.jarvisInAll.set(it) }
-                JHint(when (inAll) {
-                    "text" -> L.jarvis.settings.theJarvisChatsYouOpenedYourself
-                    "all" -> L.jarvis.settings.everyJarvisChatTheVoiceChats
-                    else -> L.jarvis.settings.jarvisChatsAreListedOnlyUnder
-                })
+            SearchableSetting(SettingsSection.JARVIS, L.jarvis.settings.jarvisChatsInTheChatList, keywords = "show hide all chats") {
+                JCard(cardBg, cardBorder, L.jarvis.settings.jarvisChatsInTheChatList) {
+                    val inAll by P.jarvisInAll.state.collectAsState()
+                    JChips(listOf("none" to L.jarvis.settings.onlyUnderJarvis, "text" to L.jarvis.settings.myJarvisChatsInAllToo, "all" to L.jarvis.settings.allJarvisChatsInAllToo), inAll) { P.jarvisInAll.set(it) }
+                    JHint(when (inAll) {
+                        "text" -> L.jarvis.settings.theJarvisChatsYouOpenedYourself
+                        "all" -> L.jarvis.settings.everyJarvisChatTheVoiceChats
+                        else -> L.jarvis.settings.jarvisChatsAreListedOnlyUnder
+                    })
+                }
             }
         }
         if (!JarvisController.isAttached) {
@@ -211,7 +226,13 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
             JarvisSettingsPage.PERSONALITY -> {
                 JCard(cardBg, cardBorder, "") {
                     val persona by P.persona.state.collectAsState()
-                    Text(L.jarvis.settings.jarvisSpeaksAs, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.jarvisSpeaksAs, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_PERSONALITY, L.jarvis.settings.jarvisSpeaksAs, hint = L.jarvis.settings.theGrammaticalGenderJarvisUsesFor,
+                            keywords = "gender persona female male", jarvis = "jarvis_persona"
+                        )
+                    )
                     JChips(listOf("" to L.jarvis.settings.notSet, "female" to L.jarvis.settings.female, "male" to L.jarvis.settings.male, "neutral" to L.jarvis.settings.neutral), persona) { P.persona.set(it) }
                     JHint(L.jarvis.settings.theGrammaticalGenderJarvisUsesFor)
                     val about by P.aboutUser.state.collectAsState()
@@ -219,7 +240,10 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         value = about, onValueChange = { P.aboutUser.set(it.take(2000)) },
                         label = { Text(L.jarvis.settings.aboutYouAndExtraInstructions) },
                         placeholder = { Text(L.jarvis.settings.eGCallMeSantoshReply, fontSize = 12.sp) },
-                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_PERSONALITY, L.jarvis.settings.aboutYouAndExtraInstructions, hint = L.jarvis.settings.sentWithTheFirstMessageOf,
+                            keywords = "instructions notes prompt name"
+                        ).fillMaxWidth(), minLines = 3, maxLines = 8
                     )
                     JHint(L.jarvis.settings.sentWithTheFirstMessageOf)
                 }
@@ -275,40 +299,45 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             AgentKind.DSH -> dshConfig?.mcp?.any { it.name == name && !it.disabled } == true
                             else -> agyServers.any { it.name == name }
                         }
-                        JStep(
-                            L.jarvis.settings.n1AddTheJarvisMcpServer,
-                            if (mcpAdded) L.jarvis.settings.addedValue((mcpState?.let { " · $it" } ?: "")) else L.jarvis.settings.requiredTheseAreTheToolsJarvis,
-                            mcpAdded, if (mcpAdded) L.common.refresh else L.common.add
+                        SearchableSetting(
+                            SettingsSection.JARVIS_SETUP, L.jarvis.settings.n1AddTheJarvisMcpServer, hint = L.jarvis.settings.requiredTheseAreTheToolsJarvis,
+                            keywords = "tools connect"
                         ) {
-                            if (agent == AgentKind.DSH) {
-                                val cfg = dshConfig
-                                if (mcpAdded || cfg == null) vm.dshBackend.settings.refresh()
-                                else {
-                                    val server = ai.antigem.data.agent.dsh.DshMcpServer(name = name, transport = "streamable-http", url = url, headers = headers)
-                                    vm.dshBackend.settings.saveMcp(cfg.mcp.filter { it.name != name } + server) { err ->
-                                        Toast.makeText(context, err ?: L.jarvis.settings.addedToDsh, if (err == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                            JStep(
+                                L.jarvis.settings.n1AddTheJarvisMcpServer,
+                                if (mcpAdded) L.jarvis.settings.addedValue((mcpState?.let { " · $it" } ?: "")) else L.jarvis.settings.requiredTheseAreTheToolsJarvis,
+                                mcpAdded, if (mcpAdded) L.common.refresh else L.common.add
+                            ) {
+                                if (agent == AgentKind.DSH) {
+                                    val cfg = dshConfig
+                                    if (mcpAdded || cfg == null) vm.dshBackend.settings.refresh()
+                                    else {
+                                        val server = ai.antigem.data.agent.dsh.DshMcpServer(name = name, transport = "streamable-http", url = url, headers = headers)
+                                        vm.dshBackend.settings.saveMcp(cfg.mcp.filter { it.name != name } + server) { err ->
+                                            Toast.makeText(context, err ?: L.jarvis.settings.addedToDsh, if (err == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                                        }
                                     }
+                                } else if (agent == AgentKind.CODEX) {
+                                    if (mcpAdded) reloadCodexMcp()
+                                    else scope.launch {
+                                        vm.codexBackend.addRemoteMcp(name, url, headers)
+                                            .onSuccess { reloadCodexMcp(); Toast.makeText(context, L.jarvis.settings.addedToCodex, Toast.LENGTH_SHORT).show() }
+                                            .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.couldNotAddIt, Toast.LENGTH_LONG).show() }
+                                    }
+                                } else if (agent == AgentKind.OPENCODE) {
+                                    if (mcpAdded) reloadOpenCodeMcp()
+                                    else scope.launch {
+                                        vm.openCodeBackend.client.addRemoteMcp(name, url, headers)
+                                            .onSuccess { reloadOpenCodeMcp(); Toast.makeText(context, L.jarvis.settings.addedToOpencode, Toast.LENGTH_SHORT).show() }
+                                            .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.couldNotAddIt, Toast.LENGTH_LONG).show() }
+                                    }
+                                } else if (agent == AgentKind.CLAUDE) {
+                                    if (mcpAdded) vm.claudeConfig.loadMcp(null)
+                                    else vm.claudeConfig.addMcp(ClaudeMcpAddRequest(name = name, transport = "http", url = url, headers = headers), null)
+                                } else {
+                                    if (mcpAdded) vm.loadMcpServers()
+                                    else vm.saveMcpServer(McpServerSpec(serverName = name, serverUrl = url, headers = headers))
                                 }
-                            } else if (agent == AgentKind.CODEX) {
-                                if (mcpAdded) reloadCodexMcp()
-                                else scope.launch {
-                                    vm.codexBackend.addRemoteMcp(name, url, headers)
-                                        .onSuccess { reloadCodexMcp(); Toast.makeText(context, L.jarvis.settings.addedToCodex, Toast.LENGTH_SHORT).show() }
-                                        .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.couldNotAddIt, Toast.LENGTH_LONG).show() }
-                                }
-                            } else if (agent == AgentKind.OPENCODE) {
-                                if (mcpAdded) reloadOpenCodeMcp()
-                                else scope.launch {
-                                    vm.openCodeBackend.client.addRemoteMcp(name, url, headers)
-                                        .onSuccess { reloadOpenCodeMcp(); Toast.makeText(context, L.jarvis.settings.addedToOpencode, Toast.LENGTH_SHORT).show() }
-                                        .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.couldNotAddIt, Toast.LENGTH_LONG).show() }
-                                }
-                            } else if (agent == AgentKind.CLAUDE) {
-                                if (mcpAdded) vm.claudeConfig.loadMcp(null)
-                                else vm.claudeConfig.addMcp(ClaudeMcpAddRequest(name = name, transport = "http", url = url, headers = headers), null)
-                            } else {
-                                if (mcpAdded) vm.loadMcpServers()
-                                else vm.saveMcpServer(McpServerSpec(serverName = name, serverUrl = url, headers = headers))
                             }
                         }
 
@@ -317,11 +346,16 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             val settings by vm.claudeConfig.settings.collectAsState()
                             LaunchedEffect(Unit) { vm.claudeConfig.loadSettings() }
                             val allowed = settings != null && vm.claudeConfig.rules("allow").contains("mcp__$name")
-                            JStep(
-                                L.jarvis.settings.n2LetJarvisToolsRunWithout,
-                                if (allowed) L.common.allowed else L.jarvis.settings.otherwiseEverySpokenAnswerWouldNeed,
-                                allowed, L.common.allow
-                            ) { vm.claudeConfig.addRule("allow", "mcp__$name") }
+                            SearchableSetting(
+                                SettingsSection.JARVIS_SETUP, L.jarvis.settings.n2LetJarvisToolsRunWithout, hint = L.jarvis.settings.otherwiseEverySpokenAnswerWouldNeed,
+                                keywords = "permission allow approval"
+                            ) {
+                                JStep(
+                                    L.jarvis.settings.n2LetJarvisToolsRunWithout,
+                                    if (allowed) L.common.allowed else L.jarvis.settings.otherwiseEverySpokenAnswerWouldNeed,
+                                    allowed, L.common.allow
+                                ) { vm.claudeConfig.addRule("allow", "mcp__$name") }
+                            }
                         }
 
                         // 3. the microphone
@@ -336,15 +370,17 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         // 4. the optional skill
                         var skillInstalled by remember(agent) { mutableStateOf<Boolean?>(null) }
                         LaunchedEffect(agent) { skillInstalled = runCatching { JarvisSkill.isInstalled(agent) }.getOrDefault(false) }
-                        JStep(
-                            L.jarvis.settings.optionalInstallTheJarvisSkill,
-                            when (skillInstalled) { true -> L.common.installed; false -> L.jarvis.settings.notNeededTheGuideGoesWith; null -> L.common.checking },
-                            skillInstalled == true, if (skillInstalled == true) L.common.reinstall else L.common.install
-                        ) {
-                            scope.launch {
-                                JarvisSkill.install(agent)
-                                    .onSuccess { skillInstalled = true; Toast.makeText(context, L.jarvis.settings.installedValue(it), Toast.LENGTH_SHORT).show() }
-                                    .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.installFailed, Toast.LENGTH_LONG).show() }
+                        SearchableSetting(SettingsSection.JARVIS_SETUP, L.jarvis.settings.optionalInstallTheJarvisSkill, keywords = "guide reinstall") {
+                            JStep(
+                                L.jarvis.settings.optionalInstallTheJarvisSkill,
+                                when (skillInstalled) { true -> L.common.installed; false -> L.jarvis.settings.notNeededTheGuideGoesWith; null -> L.common.checking },
+                                skillInstalled == true, if (skillInstalled == true) L.common.reinstall else L.common.install
+                            ) {
+                                scope.launch {
+                                    JarvisSkill.install(agent)
+                                        .onSuccess { skillInstalled = true; Toast.makeText(context, L.jarvis.settings.installedValue(it), Toast.LENGTH_SHORT).show() }
+                                        .onFailure { Toast.makeText(context, it.message ?: L.jarvis.settings.installFailed, Toast.LENGTH_LONG).show() }
+                                }
                             }
                         }
                         JHint(L.jarvis.settings.theFirstMessageOfEveryJarvis)
@@ -354,7 +390,12 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
             JarvisSettingsPage.WAKE -> {
                 JCard(cardBg, cardBorder, "") {
                     val hotword by P.hotword.state.collectAsState()
-                    Text(L.jarvis.settings.trigger, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.trigger, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_WAKE, L.jarvis.settings.trigger, keywords = "wake phrase hotword button", jarvis = "jarvis_trigger"
+                        )
+                    )
                     JChips(listOf("push" to L.jarvis.settings.buttonTileHeadset, "phrase" to L.jarvis.settings.wakePhraseToo), hotword) { P.hotword.set(it) }
                     if (hotword == "phrase") {
                         val phrase by P.wakePhrase.state.collectAsState()
@@ -364,16 +405,26 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         JHint(L.jarvis.settings.heyJarvisOpenMyProjectStarts)
                     }
                     val hands by P.handsFree.state.collectAsState()
-                    JSwitch(
-                        L.jarvis.settings.handsFreeMode,
-                        L.jarvis.settings.keepsJarvisMicrophoneServiceRunningSo,
-                        hands, enabledSwitch = enabled
-                    ) { JarvisController.setHandsFree(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_WAKE, L.jarvis.settings.handsFreeMode, hint = L.jarvis.settings.keepsJarvisMicrophoneServiceRunningSo,
+                        keywords = "screen off background microphone"
+                    ) {
+                        JSwitch(
+                            L.jarvis.settings.handsFreeMode,
+                            L.jarvis.settings.keepsJarvisMicrophoneServiceRunningSo,
+                            hands, enabledSwitch = enabled
+                        ) { JarvisController.setHandsFree(it) }
+                    }
                     val headset by P.headsetButton.state.collectAsState()
-                    JSwitch(L.jarvis.settings.headsetButton, L.jarvis.settings.withHandsFreeOnOnePress, headset) { P.headsetButton.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_WAKE, L.jarvis.settings.headsetButton, hint = L.jarvis.settings.withHandsFreeOnOnePress,
+                        keywords = "earphones bluetooth media", jarvis = "jarvis_headset_button"
+                    ) {
+                        JSwitch(L.jarvis.settings.headsetButton, L.jarvis.settings.withHandsFreeOnOnePress, headset) { P.headsetButton.set(it) }
+                    }
                     JHint(L.jarvis.settings.quickSettingsTilePullDownThe)
                     JHint(L.jarvis.settings.alsoLongPressTheAntigemIcon)
-                    OutlinedButton(onClick = {
+                    OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.JARVIS_WAKE, L.common.addToHomeScreen, keywords = "shortcut launcher icon"), onClick = {
                         ai.antigem.data.jarvis.JarvisLauncher.askPin(context) { c ->
                             Toast.makeText(c, L.jarvis.settings.thisLauncherCantAddShortcutsLong, Toast.LENGTH_LONG).show()
                         }
@@ -384,11 +435,16 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                 JCard(cardBg, cardBorder, "") {
                     JHint(L.jarvis.settings.youCanAlwaysSendWithThe)
                     val auto by P.autoSend.state.collectAsState()
-                    JSwitch(
-                        L.jarvis.settings.sendAutomaticallyWhenIPause,
-                        L.jarvis.settings.offNothingIsSentWhileYou,
-                        auto
-                    ) { P.autoSend.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.sendAutomaticallyWhenIPause, hint = L.jarvis.settings.offNothingIsSentWhileYou,
+                        keywords = "auto send silence", jarvis = "jarvis_auto_send"
+                    ) {
+                        JSwitch(
+                            L.jarvis.settings.sendAutomaticallyWhenIPause,
+                            L.jarvis.settings.offNothingIsSentWhileYou,
+                            auto
+                        ) { P.autoSend.set(it) }
+                    }
                     if (auto) {
                         val mode by P.sendMode.state.collectAsState()
                         JChips(listOf("smart" to L.jarvis.settings.smartPause, "pause" to L.jarvis.settings.fixedPause), if (mode == "pause") "pause" else "smart") { P.sendMode.set(it) }
@@ -396,9 +452,18 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         else L.jarvis.settings.jarvisWaitsLongerWhenYouSound)
                     }
                     val silence by P.silenceMs.state.collectAsState()
-                    JSlider(L.jarvis.settings.pauseBeforeSending, silence.toFloat(), 600f..4000f, "%.1f s".format(silence / 1000f)) { P.silenceMs.set(it.toInt()) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.pauseBeforeSending, keywords = "silence delay seconds", jarvis = "jarvis_pause_seconds"
+                    ) {
+                        JSlider(L.jarvis.settings.pauseBeforeSending, silence.toFloat(), 600f..4000f, "%.1f s".format(silence / 1000f)) { P.silenceMs.set(it.toInt()) }
+                    }
                     val answers by P.answerSend.state.collectAsState()
-                    Text(L.jarvis.settings.answersToJarvisQuestions, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.answersToJarvisQuestions, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.answersToJarvisQuestions, keywords = "reply send pause", jarvis = "jarvis_answer_send"
+                        )
+                    )
                     JChips(listOf("same" to L.jarvis.settings.likeEverythingElse, "auto" to L.jarvis.settings.sendOnPause), answers) { P.answerSend.set(it) }
                     JHint(if (answers == "auto") L.jarvis.settings.whenJarvisJustAskedYouSomething
                     else L.jarvis.settings.answersAreSentExactlyLikeEverything)
@@ -410,7 +475,12 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     val cancelRaw by P.cancelPhrases.state.collectAsState()
                     val sendList = remember(sendRaw) { ai.antigem.data.jarvis.JarvisPhrases.parse(sendRaw) }
                     val cancelList = remember(cancelRaw) { ai.antigem.data.jarvis.JarvisPhrases.parse(cancelRaw) }
-                    JSwitch(L.jarvis.settings.sendWithAPhrase, L.jarvis.settings.endWithOneOfTheseAnd, sendOn) { P.sendPhrasesOn.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.sendWithAPhrase, hint = L.jarvis.settings.endWithOneOfTheseAnd,
+                        keywords = "send word voice command", jarvis = "jarvis_send_phrases_on"
+                    ) {
+                        JSwitch(L.jarvis.settings.sendWithAPhrase, L.jarvis.settings.endWithOneOfTheseAnd, sendOn) { P.sendPhrasesOn.set(it) }
+                    }
                     if (sendOn) {
                         FoldedPhrases(L.jarvis.settings.sendPhrases, sendList.size) {
                             PhraseEditor(sendList, cancelList, "cancel", ai.antigem.data.jarvis.JarvisPhrases.SUGGESTED_SEND) {
@@ -418,7 +488,12 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                             }
                         }
                     }
-                    JSwitch(L.jarvis.settings.cancelWithAPhrase, L.jarvis.settings.endWithOneOfTheseAnd2, cancelOn) { P.cancelPhrasesOn.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.cancelWithAPhrase, hint = L.jarvis.settings.endWithOneOfTheseAnd2,
+                        keywords = "discard word voice command", jarvis = "jarvis_cancel_phrases_on"
+                    ) {
+                        JSwitch(L.jarvis.settings.cancelWithAPhrase, L.jarvis.settings.endWithOneOfTheseAnd2, cancelOn) { P.cancelPhrasesOn.set(it) }
+                    }
                     if (cancelOn) {
                         FoldedPhrases(L.jarvis.settings.cancelPhrases, cancelList.size) {
                             PhraseEditor(cancelList, sendList, "send", ai.antigem.data.jarvis.JarvisPhrases.SUGGESTED_CANCEL) {
@@ -430,7 +505,13 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         JHint(L.jarvis.settings.aPhraseOnlyCountsAtThe)
                     }
                     val listenAfter by P.listenAfter.state.collectAsState()
-                    Text(L.jarvis.settings.afterJarvisSpeaksListenForYour, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.afterJarvisSpeaksListenForYour, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.afterJarvisSpeaksListenForYour, keywords = "follow up microphone reply",
+                            jarvis = "jarvis_listen_after"
+                        )
+                    )
                     JChips(listOf("auto" to L.jarvis.settings.whenItExpectsAnAnswer, "always" to L.common.always, "never" to L.common.never), listenAfter) { P.listenAfter.set(it) }
                     JHint(when (listenAfter) {
                         "always" -> L.jarvis.settings.theMicrophoneOpensAfterEveryAnswer
@@ -439,13 +520,29 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                     })
                     if (listenAfter != "never") {
                         val follow by P.followUpSeconds.state.collectAsState()
-                        JSlider(L.jarvis.settings.waitForAReply, follow.toFloat(), 3f..20f, "$follow s") { P.followUpSeconds.set(it.toInt()) }
+                        SearchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.waitForAReply, hint = L.jarvis.settings.ifYouSayNothingAtAll,
+                            keywords = "follow up seconds timeout", jarvis = "jarvis_follow_up_seconds"
+                        ) {
+                            JSlider(L.jarvis.settings.waitForAReply, follow.toFloat(), 3f..20f, "$follow s") { P.followUpSeconds.set(it.toInt()) }
+                        }
                         JHint(L.jarvis.settings.ifYouSayNothingAtAll)
                     }
                     val maxListen by P.maxListenSeconds.state.collectAsState()
-                    JSlider(L.jarvis.settings.longestSingleMessage, maxListen.toFloat(), 20f..240f, "$maxListen s") { P.maxListenSeconds.set(it.toInt()) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.longestSingleMessage, keywords = "max capture length seconds",
+                        jarvis = "jarvis_max_listen_seconds"
+                    ) {
+                        JSlider(L.jarvis.settings.longestSingleMessage, maxListen.toFloat(), 20f..240f, "$maxListen s") { P.maxListenSeconds.set(it.toInt()) }
+                    }
                     val side by P.sideTalk.state.collectAsState()
-                    Text(L.jarvis.settings.talkingToOtherPeopleNearby, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.talkingToOtherPeopleNearby, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.talkingToOtherPeopleNearby, keywords = "side talk ignore conversation",
+                            jarvis = "jarvis_side_talk"
+                        )
+                    )
                     JChips(listOf("off" to L.common.off, "smart" to L.jarvis.settings.smart, "strict" to L.jarvis.settings.strict), side) { P.sideTalk.set(it) }
                     JHint(when (side) {
                         "off" -> L.jarvis.settings.everythingHeardIsForJarvis
@@ -453,36 +550,59 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         else -> L.jarvis.settings.duringFollowUpListeningJarvisIgnores
                     })
                     val busyB by P.busyBehavior.state.collectAsState()
-                    Text(L.jarvis.settings.speakingWhileJarvisIsStillWorking, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.speakingWhileJarvisIsStillWorking, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.speakingWhileJarvisIsStillWorking, keywords = "interrupt queue busy",
+                            jarvis = "jarvis_busy_behavior"
+                        )
+                    )
                     JChips(listOf("queue" to L.jarvis.settings.waitForIt, "interrupt" to L.jarvis.settings.alwaysInterrupt, "smart" to L.jarvis.settings.myInterruptPhrases), busyB) { P.busyBehavior.set(it) }
                     if (busyB == "smart") JHint(L.jarvis.settings.onlyAMessageThatStartsWith)
                     val earcons by P.earcons.state.collectAsState()
-                    JSwitch(L.jarvis.settings.tonesWhenTheMicrophoneOpensAnd, null, earcons) { P.earcons.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_LISTEN, L.jarvis.settings.tonesWhenTheMicrophoneOpensAnd, keywords = "sound beep earcons", jarvis = "jarvis_earcons"
+                    ) {
+                        JSwitch(L.jarvis.settings.tonesWhenTheMicrophoneOpensAnd, null, earcons) { P.earcons.set(it) }
+                    }
                     val stt by P.sttEngine.state.collectAsState()
-                    Text(L.jarvis.settings.speechRecognition, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.speechRecognition, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_LISTEN, L.jarvis.settings.speechRecognition, hint = L.jarvis.settings.thisDeviceUsesAndroidsRecognizerAnd,
+                            keywords = "stt transcription dictation"
+                        )
+                    )
                     JChips(listOf("auto" to L.jarvis.settings.sameAsAgent, "claude" to L.common.claude, "agy" to L.common.antigravity, "android" to L.jarvis.settings.thisDevice), stt) { P.sttEngine.set(it) }
                     JHint(L.jarvis.settings.thisDeviceUsesAndroidsRecognizerAnd)
                     val lang by P.sttLanguage.state.collectAsState()
-                    JField(L.jarvis.settings.languageEGEnHiEs, lang) { P.sttLanguage.set(it) }
+                    SearchableSetting(SettingsSection.JARVIS_LISTEN, L.jarvis.settings.languageEGEnHiEs, keywords = "speech recognition locale") {
+                        JField(L.jarvis.settings.languageEGEnHiEs, lang) { P.sttLanguage.set(it) }
+                    }
                 }
-                JCard(cardBg, cardBorder, L.jarvis.settings.voiceShortcuts) {
-                    JHint(L.jarvis.settings.yourOwnPhrasesThatActAt)
-                    val J = ai.antigem.data.jarvis.JarvisPhrases
-                    listOf(
-                        Triple(L.jarvis.settings.stopEverything, P.cmdStop, "stop"),
-                        Triple(L.jarvis.settings.endTheConversation, P.cmdBye, "bye"),
-                        Triple(L.jarvis.settings.repeatTheLastAnswer, P.cmdRepeat, "repeat"),
-                        Triple(L.jarvis.settings.speakSlower, P.cmdSlower, "slower"),
-                        Triple(L.jarvis.settings.speakFaster, P.cmdFaster, "faster"),
-                        Triple(L.jarvis.settings.quietModeOn, P.cmdQuietOn, "quiet_on"),
-                        Triple(L.jarvis.settings.quietModeOff, P.cmdQuietOff, "quiet_off"),
-                        Triple(L.jarvis.settings.startANewSession, P.cmdNewSession, "new_session"),
-                        Triple(L.jarvis.settings.interruptJarvisWorkStartsAMessage, P.interruptPhrases, "interrupt")
-                    ).forEach { (title, pref, id) ->
-                        val raw by pref.state.collectAsState()
-                        val list = remember(raw) { J.parse(raw) }
-                        FoldedPhrases(title, list.size) {
-                            PhraseEditor(list, emptyList(), "other", J.SUGGESTED_SHORTCUTS[id].orEmpty()) { pref.set(J.format(it)) }
+                SearchableSetting(
+                    SettingsSection.JARVIS_LISTEN, L.jarvis.settings.voiceShortcuts, hint = L.jarvis.settings.yourOwnPhrasesThatActAt,
+                    keywords = "commands phrases stop repeat interrupt"
+                ) {
+                    JCard(cardBg, cardBorder, L.jarvis.settings.voiceShortcuts) {
+                        JHint(L.jarvis.settings.yourOwnPhrasesThatActAt)
+                        val J = ai.antigem.data.jarvis.JarvisPhrases
+                        listOf(
+                            Triple(L.jarvis.settings.stopEverything, P.cmdStop, "stop"),
+                            Triple(L.jarvis.settings.endTheConversation, P.cmdBye, "bye"),
+                            Triple(L.jarvis.settings.repeatTheLastAnswer, P.cmdRepeat, "repeat"),
+                            Triple(L.jarvis.settings.speakSlower, P.cmdSlower, "slower"),
+                            Triple(L.jarvis.settings.speakFaster, P.cmdFaster, "faster"),
+                            Triple(L.jarvis.settings.quietModeOn, P.cmdQuietOn, "quiet_on"),
+                            Triple(L.jarvis.settings.quietModeOff, P.cmdQuietOff, "quiet_off"),
+                            Triple(L.jarvis.settings.startANewSession, P.cmdNewSession, "new_session"),
+                            Triple(L.jarvis.settings.interruptJarvisWorkStartsAMessage, P.interruptPhrases, "interrupt")
+                        ).forEach { (title, pref, id) ->
+                            val raw by pref.state.collectAsState()
+                            val list = remember(raw) { J.parse(raw) }
+                            FoldedPhrases(title, list.size) {
+                                PhraseEditor(list, emptyList(), "other", J.SUGGESTED_SHORTCUTS[id].orEmpty()) { pref.set(J.format(it)) }
+                            }
                         }
                     }
                 }
@@ -490,7 +610,12 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
             JarvisSettingsPage.VOICE -> {
                 JCard(cardBg, cardBorder, "") {
                     val quiet by P.quietMode.state.collectAsState()
-                    JSwitch(L.jarvis.settings.quietMode, L.jarvis.settings.jarvisShowsItsAnswersOnThe, quiet) { P.quietMode.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_VOICE, L.jarvis.settings.quietMode, hint = L.jarvis.settings.jarvisShowsItsAnswersOnThe,
+                        keywords = "silent mute text only", jarvis = "jarvis_quiet_mode"
+                    ) {
+                        JSwitch(L.jarvis.settings.quietMode, L.jarvis.settings.jarvisShowsItsAnswersOnThe, quiet) { P.quietMode.set(it) }
+                    }
                     val engine by P.ttsEngine.state.collectAsState()
                     JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), engine) { P.ttsEngine.set(it) }
                     val voice by P.ttsVoice.state.collectAsState()
@@ -508,31 +633,52 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                                 }
                             }
                         }
-                        JField(L.jarvis.settings.languageOptionalEGEnUs, language) { P.ttsLanguage.set(it) }
+                        SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.languageOptionalEGEnUs, keywords = "tts locale accent") {
+                            JField(L.jarvis.settings.languageOptionalEGEnUs, language) { P.ttsLanguage.set(it) }
+                        }
                     } else {
                         val key by P.ttsApiKey.state.collectAsState()
-                        JField(L.common.apiKey, key, secret = true) { P.ttsApiKey.set(it) }
+                        SearchableSetting(SettingsSection.JARVIS_VOICE, L.common.apiKey, keywords = "tts google cloud openai token") {
+                            JField(L.common.apiKey, key, secret = true) { P.ttsApiKey.set(it) }
+                        }
                         if (engine == "google_cloud") {
-                            JField(L.jarvis.settings.voiceNameEGEnUs, voice) { P.ttsVoice.set(it) }
-                            JField(L.jarvis.settings.languageCodeEGEnUs, language) { P.ttsLanguage.set(it) }
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.voiceNameEGEnUs, keywords = "tts google cloud neural") {
+                                JField(L.jarvis.settings.voiceNameEGEnUs, voice) { P.ttsVoice.set(it) }
+                            }
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.languageCodeEGEnUs, keywords = "tts locale accent") {
+                                JField(L.jarvis.settings.languageCodeEGEnUs, language) { P.ttsLanguage.set(it) }
+                            }
                         } else {
                             val base by P.ttsBaseUrl.state.collectAsState()
                             val model by P.ttsModel.state.collectAsState()
                             JField("Base URL (default https://api.openai.com/v1)", base) { P.ttsBaseUrl.set(it) }
-                            JField(L.jarvis.settings.modelDefaultTts1, model) { P.ttsModel.set(it) }
-                            JField(L.jarvis.settings.voiceDefaultAlloy, voice) { P.ttsVoice.set(it) }
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.modelDefaultTts1, keywords = "tts openai") {
+                                JField(L.jarvis.settings.modelDefaultTts1, model) { P.ttsModel.set(it) }
+                            }
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.voiceDefaultAlloy, keywords = "tts openai") {
+                                JField(L.jarvis.settings.voiceDefaultAlloy, voice) { P.ttsVoice.set(it) }
+                            }
                         }
                         JHint(L.jarvis.settings.ifTheOnlineVoiceFailsJarvis)
                     }
                     val rate by P.ttsRate.state.collectAsState()
-                    JSlider(L.common.speed, rate, 0.5f..2f, "%.1fx".format(rate)) { P.ttsRate.set(it) }
+                    SearchableSetting(SettingsSection.JARVIS_VOICE, L.common.speed, keywords = "voice rate talking fast slow", jarvis = "jarvis_voice_speed") {
+                        JSlider(L.common.speed, rate, 0.5f..2f, "%.1fx".format(rate)) { P.ttsRate.set(it) }
+                    }
                     val pitch by P.ttsPitch.state.collectAsState()
-                    JSlider(L.jarvis.settings.pitch, pitch, 0.5f..2f, "%.1f".format(pitch)) { P.ttsPitch.set(it) }
+                    SearchableSetting(SettingsSection.JARVIS_VOICE, L.jarvis.settings.pitch, keywords = "voice tone high low", jarvis = "jarvis_voice_pitch") {
+                        JSlider(L.jarvis.settings.pitch, pitch, 0.5f..2f, "%.1f".format(pitch)) { P.ttsPitch.set(it) }
+                    }
                     val err by JarvisVoice.lastError.collectAsState()
                     err?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
                     OutlinedButton(onClick = { scope.launch { JarvisVoice.speak(L.jarvis.settings.helloImJarvisThisIsHow, wait = false) } }) { Text(L.jarvis.settings.testVoice) }
                     val progress by P.speakProgress.state.collectAsState()
-                    JSwitch(L.jarvis.settings.speakProgressUpdates, L.jarvis.settings.jarvisSaysAShortLineWhile, progress) { P.speakProgress.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_VOICE, L.jarvis.settings.speakProgressUpdates, hint = L.jarvis.settings.jarvisSaysAShortLineWhile,
+                        keywords = "status announce long work", jarvis = "jarvis_speak_progress"
+                    ) {
+                        JSwitch(L.jarvis.settings.speakProgressUpdates, L.jarvis.settings.jarvisSaysAShortLineWhile, progress) { P.speakProgress.set(it) }
+                    }
                     JHint(L.jarvis.settings.youCanAlsoSaySpeakSlower)
                 }
             }
@@ -540,53 +686,111 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                 JCard(cardBg, cardBorder, "") {
                     JHint(L.jarvis.settings.sayBuildTheReleaseAndTell)
                     val routing by P.eventRouting.state.collectAsState()
-                    Text(L.jarvis.settings.whenATaskFinishesFailsOr, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.whenATaskFinishesFailsOr, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_TASKS, L.jarvis.settings.whenATaskFinishesFailsOr, keywords = "task news announce routing",
+                            jarvis = "jarvis_event_routing"
+                        )
+                    )
                     JChips(listOf("model" to L.jarvis.settings.jarvisDecides, "speak" to L.jarvis.settings.justTellMe), routing) { P.eventRouting.set(it) }
                     JHint(if (routing == "model") L.jarvis.settings.jarvisReadsTheResultTellsYou
                     else L.jarvis.settings.jarvisJustAnnouncesItReleaseBuild)
                     val taskAppr by P.taskApprovals.state.collectAsState()
-                    Text(L.jarvis.settings.approvalsInsideTasks, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.approvalsInsideTasks, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_TASKS, L.jarvis.settings.approvalsInsideTasks, keywords = "permission allow", jarvis = "jarvis_task_approvals"
+                        )
+                    )
                     JChips(listOf("policy" to L.jarvis.settings.useMyApprovalRules, "jarvis" to L.jarvis.settings.jarvisDecides), taskAppr) { P.taskApprovals.set(it) }
                     JHint(if (taskAppr == "jarvis") L.jarvis.settings.jarvisApprovesWhatClearlyServesThe
                     else L.jarvis.settings.approvalsFollowApprovalsByVoiceBelow)
                     val stall by P.stallMinutes.state.collectAsState()
-                    Text(L.jarvis.settings.reportATaskWithNoProgress, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.reportATaskWithNoProgress, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_TASKS, L.jarvis.settings.reportATaskWithNoProgress, keywords = "stall stuck minutes", jarvis = "jarvis_stall_minutes"
+                        )
+                    )
                     JChips(listOf("0" to L.common.never, "5" to "5 min", "10" to "10 min", "20" to "20 min", "45" to "45 min"), stall.toString()) { P.stallMinutes.set(it.toInt()) }
                     val done by P.announceDone.state.collectAsState()
-                    JSwitch(L.jarvis.settings.sayWhenAnyOtherChatFinishes, L.jarvis.settings.chatTitleIsDonePleaseCheck, done) { P.announceDone.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_TASKS, L.jarvis.settings.sayWhenAnyOtherChatFinishes, hint = L.jarvis.settings.chatTitleIsDonePleaseCheck,
+                        keywords = "announce done finished", jarvis = "jarvis_announce_done"
+                    ) {
+                        JSwitch(L.jarvis.settings.sayWhenAnyOtherChatFinishes, L.jarvis.settings.chatTitleIsDonePleaseCheck, done) { P.announceDone.set(it) }
+                    }
                     if (done) {
                         val off by P.announceOffscreenOnly.state.collectAsState()
-                        JSwitch(L.jarvis.settings.notForTheChatImLooking, null, off) { P.announceOffscreenOnly.set(it) }
+                        SearchableSetting(SettingsSection.JARVIS_TASKS, L.jarvis.settings.notForTheChatImLooking, keywords = "announce offscreen current") {
+                            JSwitch(L.jarvis.settings.notForTheChatImLooking, null, off) { P.announceOffscreenOnly.set(it) }
+                        }
                     }
                     val sum by P.announceSummary.state.collectAsState()
-                    JSwitch(L.jarvis.settings.alsoReadTheStartOfThe, L.jarvis.settings.forAnnouncementsWithoutAModelTurn, sum) { P.announceSummary.set(it) }
-                    val low by P.announceUsageLow.state.collectAsState()
-                    JSwitch(L.jarvis.settings.warnWhenThe5HourUsage, L.jarvis.settings.oncePerWindowAtAbout15, low) { P.announceUsageLow.set(it) }
-                }
-                JCard(cardBg, cardBorder, L.jarvis.settings.commandCenter) {
-                    JHint(L.jarvis.settings.openTheJarvisTabInThe)
-                    val speakDefault by P.managerSpeakDefault.state.collectAsState()
-                    JSwitch(L.jarvis.settings.readRepliesOutLoudInNew, L.jarvis.settings.eachChatHasItsOwnVoice, speakDefault) {
-                        P.managerSpeakDefault.set(it)
+                    SearchableSetting(
+                        SettingsSection.JARVIS_TASKS, L.jarvis.settings.alsoReadTheStartOfThe, hint = L.jarvis.settings.forAnnouncementsWithoutAModelTurn,
+                        keywords = "summary announce reply", jarvis = "jarvis_announce_summary"
+                    ) {
+                        JSwitch(L.jarvis.settings.alsoReadTheStartOfThe, L.jarvis.settings.forAnnouncementsWithoutAModelTurn, sum) { P.announceSummary.set(it) }
                     }
-                    val guard by P.waitGuard.state.collectAsState()
-                    Text(L.jarvis.settings.whenJarvisSleepsOrPollsWhile, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    JChips(listOf("interrupt" to L.jarvis.settings.stopItHandItTheNews, "remind" to L.jarvis.settings.onlyRemindIt, "off" to L.jarvis.settings.leaveIt), guard) { P.waitGuard.set(it) }
-                    JHint(when (guard) {
-                        "interrupt" -> L.jarvis.settings.aTurnThatWaitsSleepWait
-                        "remind" -> L.jarvis.settings.theNextMessageTellsItNot
-                        else -> L.jarvis.settings.noGuardNewsWaitsUntilJarvis
-                    })
-                    val batch by P.eventBatchMs.state.collectAsState()
-                    Text(L.jarvis.settings.collectNewsBeforeSendingIt, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    JChips(listOf("0" to L.jarvis.settings.atOnce, "2000" to "2 s", "5000" to "5 s", "15000" to "15 s"), batch.toString()) { P.eventBatchMs.set(it.toInt()) }
-                    JHint(L.jarvis.settings.whateverComesInMeanwhileAndEverything)
-                    val nudges by P.autopilotMaxNudges.state.collectAsState()
-                    Text(L.jarvis.settings.autopilotGivesUpAfter, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    JChips(listOf("2" to "2 nudges", "4" to "4 nudges", "8" to "8 nudges", "15" to "15 nudges"), nudges.toString()) { P.autopilotMaxNudges.set(it.toInt()) }
-                    JHint(L.jarvis.settings.withAutopilotOnJarvisIsNudged)
-                    JHint(L.jarvis.settings.whetherJarvisChatsAlsoShowIn)
-                    JHint(L.jarvis.settings.severalJarvisChatsCanWorkAt)
+                    val low by P.announceUsageLow.state.collectAsState()
+                    SearchableSetting(
+                        SettingsSection.JARVIS_TASKS, L.jarvis.settings.warnWhenThe5HourUsage, hint = L.jarvis.settings.oncePerWindowAtAbout15,
+                        keywords = "limit quota", jarvis = "jarvis_announce_usage_low"
+                    ) {
+                        JSwitch(L.jarvis.settings.warnWhenThe5HourUsage, L.jarvis.settings.oncePerWindowAtAbout15, low) { P.announceUsageLow.set(it) }
+                    }
+                }
+                SearchableSetting(
+                    SettingsSection.JARVIS_TASKS, L.jarvis.settings.commandCenter, hint = L.jarvis.settings.openTheJarvisTabInThe,
+                    keywords = "manager autopilot"
+                ) {
+                    JCard(cardBg, cardBorder, L.jarvis.settings.commandCenter) {
+                        JHint(L.jarvis.settings.openTheJarvisTabInThe)
+                        val speakDefault by P.managerSpeakDefault.state.collectAsState()
+                        SearchableSetting(
+                            SettingsSection.JARVIS_TASKS, L.jarvis.settings.readRepliesOutLoudInNew, hint = L.jarvis.settings.eachChatHasItsOwnVoice,
+                            keywords = "speak voice"
+                        ) {
+                            JSwitch(L.jarvis.settings.readRepliesOutLoudInNew, L.jarvis.settings.eachChatHasItsOwnVoice, speakDefault) {
+                                P.managerSpeakDefault.set(it)
+                            }
+                        }
+                        val guard by P.waitGuard.state.collectAsState()
+                        Text(
+                            L.jarvis.settings.whenJarvisSleepsOrPollsWhile, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.searchableSetting(SettingsSection.JARVIS_TASKS, L.jarvis.settings.whenJarvisSleepsOrPollsWhile, keywords = "wait guard")
+                        )
+                        JChips(listOf("interrupt" to L.jarvis.settings.stopItHandItTheNews, "remind" to L.jarvis.settings.onlyRemindIt, "off" to L.jarvis.settings.leaveIt), guard) { P.waitGuard.set(it) }
+                        JHint(when (guard) {
+                            "interrupt" -> L.jarvis.settings.aTurnThatWaitsSleepWait
+                            "remind" -> L.jarvis.settings.theNextMessageTellsItNot
+                            else -> L.jarvis.settings.noGuardNewsWaitsUntilJarvis
+                        })
+                        val batch by P.eventBatchMs.state.collectAsState()
+                        Text(
+                            L.jarvis.settings.collectNewsBeforeSendingIt, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.searchableSetting(
+                                SettingsSection.JARVIS_TASKS, L.jarvis.settings.collectNewsBeforeSendingIt,
+                                hint = L.jarvis.settings.whateverComesInMeanwhileAndEverything, keywords = "batch delay events"
+                            )
+                        )
+                        JChips(listOf("0" to L.jarvis.settings.atOnce, "2000" to "2 s", "5000" to "5 s", "15000" to "15 s"), batch.toString()) { P.eventBatchMs.set(it.toInt()) }
+                        JHint(L.jarvis.settings.whateverComesInMeanwhileAndEverything)
+                        val nudges by P.autopilotMaxNudges.state.collectAsState()
+                        Text(
+                            L.jarvis.settings.autopilotGivesUpAfter, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.searchableSetting(
+                                SettingsSection.JARVIS_TASKS, L.jarvis.settings.autopilotGivesUpAfter, hint = L.jarvis.settings.withAutopilotOnJarvisIsNudged,
+                                keywords = "nudges retries"
+                            )
+                        )
+                        JChips(listOf("2" to "2 nudges", "4" to "4 nudges", "8" to "8 nudges", "15" to "15 nudges"), nudges.toString()) { P.autopilotMaxNudges.set(it.toInt()) }
+                        JHint(L.jarvis.settings.withAutopilotOnJarvisIsNudged)
+                        JHint(L.jarvis.settings.whetherJarvisChatsAlsoShowIn)
+                        JHint(L.jarvis.settings.severalJarvisChatsCanWorkAt)
+                    }
                 }
             }
             JarvisSettingsPage.APPROVALS -> {
@@ -615,21 +819,38 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         )
                     }
                     val allow by P.allowSettingChanges.state.collectAsState()
-                    JSwitch(
-                        L.jarvis.settings.letJarvisChangeAppSettings,
-                        L.jarvis.settings.themeChatFontSizeFloatingBubble,
-                        allow
-                    ) { P.allowSettingChanges.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_APPROVALS, L.jarvis.settings.letJarvisChangeAppSettings, hint = L.jarvis.settings.themeChatFontSizeFloatingBubble,
+                        keywords = "permission theme font", jarvis = "jarvis_allow_setting_changes"
+                    ) {
+                        JSwitch(
+                            L.jarvis.settings.letJarvisChangeAppSettings,
+                            L.jarvis.settings.themeChatFontSizeFloatingBubble,
+                            allow
+                        ) { P.allowSettingChanges.set(it) }
+                    }
                 }
             }
             JarvisSettingsPage.SCREEN -> {
                 JCard(cardBg, cardBorder, "") {
                     val screenOn by P.keepScreenOn.state.collectAsState()
-                    Text(L.jarvis.settings.keepTheScreenOn, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.keepTheScreenOn, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_SCREEN, L.jarvis.settings.keepTheScreenOn, hint = L.jarvis.settings.whileItsActiveWhileJarvisListens,
+                            keywords = "awake display wake lock", jarvis = "jarvis_keep_screen_on"
+                        )
+                    )
                     JChips(listOf("always" to L.jarvis.settings.whileJarvisIsOn, "active" to L.jarvis.settings.whileItsActive, "off" to L.common.never), screenOn) { P.keepScreenOn.set(it) }
                     JHint(L.jarvis.settings.whileItsActiveWhileJarvisListens)
                     val size by P.orbSize.state.collectAsState()
-                    Text(L.jarvis.settings.orbWhileIdle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.orbWhileIdle, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_SCREEN, L.jarvis.settings.orbWhileIdle, hint = L.jarvis.settings.dragTheOrbAnywhereItRests,
+                            keywords = "size bubble hide tiny", jarvis = "jarvis_idle_orb"
+                        )
+                    )
                     JChips(listOf("tiny" to L.jarvis.settings.tiny, "small" to L.jarvis.settings.small, "normal" to L.jarvis.settings.normal, "hidden" to L.jarvis.settings.hidden), size) { P.orbSize.set(it) }
                     JHint(L.jarvis.settings.dragTheOrbAnywhereItRests)
                     val style by P.orbStyle.state.collectAsState()
@@ -654,51 +875,95 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
                         }
                         Unit
                     }
-                    JSwitch(
-                        L.jarvis.settings.floatOverOtherApps,
-                        L.jarvis.settings.outsideAntigemTheOrbFloatsOver,
-                        floating
-                    ) { on ->
-                        P.floating.set(on)
-                        if (on) P.floatingHidden.set(false)
-                        if (on && !canDraw) openOverlaySettings()
+                    SearchableSetting(
+                        SettingsSection.JARVIS_SCREEN, L.jarvis.settings.floatOverOtherApps, hint = L.jarvis.settings.outsideAntigemTheOrbFloatsOver,
+                        keywords = "overlay draw orb bubble"
+                    ) {
+                        JSwitch(
+                            L.jarvis.settings.floatOverOtherApps,
+                            L.jarvis.settings.outsideAntigemTheOrbFloatsOver,
+                            floating
+                        ) { on ->
+                            P.floating.set(on)
+                            if (on) P.floatingHidden.set(false)
+                            if (on && !canDraw) openOverlaySettings()
+                        }
                     }
                     if (floating && !canDraw) {
                         JHint(L.jarvis.settings.needsDisplayOverOtherAppsFor)
                         OutlinedButton(onClick = openOverlaySettings) { Text(L.common.allow) }
                     }
                     val haptics by P.haptics.state.collectAsState()
-                    JSwitch(L.jarvis.settings.vibrateWhenListeningStarts, null, haptics) { P.haptics.set(it) }
+                    SearchableSetting(SettingsSection.JARVIS_SCREEN, L.jarvis.settings.vibrateWhenListeningStarts, keywords = "haptic buzz", jarvis = "jarvis_haptics") {
+                        JSwitch(L.jarvis.settings.vibrateWhenListeningStarts, null, haptics) { P.haptics.set(it) }
+                    }
                     val activity by P.showActivity.state.collectAsState()
-                    JSwitch(L.jarvis.settings.showWhatJarvisIsDoing, L.jarvis.settings.aSlimStatusLineCheckingThe, activity) { P.showActivity.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_SCREEN, L.jarvis.settings.showWhatJarvisIsDoing, hint = L.jarvis.settings.aSlimStatusLineCheckingThe,
+                        keywords = "activity status line", jarvis = "jarvis_show_activity"
+                    ) {
+                        JSwitch(L.jarvis.settings.showWhatJarvisIsDoing, L.jarvis.settings.aSlimStatusLineCheckingThe, activity) { P.showActivity.set(it) }
+                    }
                     val transcript by P.showTranscript.state.collectAsState()
-                    JSwitch(L.jarvis.settings.showWhatJarvisHeardAndSaid, null, transcript) { P.showTranscript.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_SCREEN, L.jarvis.settings.showWhatJarvisHeardAndSaid, keywords = "transcript captions subtitles",
+                        jarvis = "jarvis_show_transcript"
+                    ) {
+                        JSwitch(L.jarvis.settings.showWhatJarvisHeardAndSaid, null, transcript) { P.showTranscript.set(it) }
+                    }
                 }
                 JarvisAvatarSection(cardBg, cardBorder)
             }
             JarvisSettingsPage.CHAT -> {
                 JCard(cardBg, cardBorder, "") {
                     val ctx by P.contextInPrompt.state.collectAsState()
-                    JSwitch(L.jarvis.settings.sendLiveContextWithEveryMessage, L.jarvis.settings.screenProjectChatOnScreenTasks, ctx) { P.contextInPrompt.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_CHAT, L.jarvis.settings.sendLiveContextWithEveryMessage, hint = L.jarvis.settings.screenProjectChatOnScreenTasks,
+                        keywords = "context prompt screen", jarvis = "jarvis_context_in_prompt"
+                    ) {
+                        JSwitch(L.jarvis.settings.sendLiveContextWithEveryMessage, L.jarvis.settings.screenProjectChatOnScreenTasks, ctx) { P.contextInPrompt.set(it) }
+                    }
                     val idle by P.rotateIdleMinutes.state.collectAsState()
-                    Text(L.jarvis.settings.startAFreshChatAfterIdle, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.startAFreshChatAfterIdle, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_CHAT, L.jarvis.settings.startAFreshChatAfterIdle, keywords = "new session rotate minutes",
+                            jarvis = "jarvis_rotate_idle_minutes"
+                        )
+                    )
                     JChips(listOf("0" to L.common.never, "5" to "5 min", "15" to "15 min", "30" to "30 min", "60" to "1 h", "180" to "3 h"), idle.toString()) { P.rotateIdleMinutes.set(it.toInt()) }
                     val maxMsgs by P.rotateMaxMessages.state.collectAsState()
-                    Text(L.jarvis.settings.startAFreshChatAfterThis, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        L.jarvis.settings.startAFreshChatAfterThis, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_CHAT, L.jarvis.settings.startAFreshChatAfterThis, keywords = "new session rotate messages",
+                            jarvis = "jarvis_rotate_max_messages"
+                        )
+                    )
                     JChips(listOf("0" to L.common.never, "10" to "10", "20" to "20", "40" to "40", "80" to "80"), maxMsgs.toString()) { P.rotateMaxMessages.set(it.toInt()) }
                     JHint(L.jarvis.settings.bothAreOffByDefaultSo)
                     val carry by P.carryOver.state.collectAsState()
-                    JSwitch(L.jarvis.settings.carryTheConversationOver, L.jarvis.settings.aNewChatStartsWithThe, carry) { P.carryOver.set(it) }
+                    SearchableSetting(
+                        SettingsSection.JARVIS_CHAT, L.jarvis.settings.carryTheConversationOver, hint = L.jarvis.settings.aNewChatStartsWithThe,
+                        keywords = "summary new session"
+                    ) {
+                        JSwitch(L.jarvis.settings.carryTheConversationOver, L.jarvis.settings.aNewChatStartsWithThe, carry) { P.carryOver.set(it) }
+                    }
                     val count by P.currentChatMessages.state.collectAsState()
                     Text(L.jarvis.settings.currentChatMessages(count), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                    OutlinedButton(onClick = { JarvisController.newSession(carry = carry); Toast.makeText(context, L.jarvis.settings.theNextMessageStartsANew, Toast.LENGTH_SHORT).show() }) {
+                    OutlinedButton(
+                        modifier = Modifier.searchableSetting(SettingsSection.JARVIS_CHAT, L.jarvis.settings.startAFreshChatNow, keywords = "new session reset"),
+                        onClick = { JarvisController.newSession(carry = carry); Toast.makeText(context, L.jarvis.settings.theNextMessageStartsANew, Toast.LENGTH_SHORT).show() }
+                    ) {
                         Text(L.jarvis.settings.startAFreshChatNow)
                     }
                     val memory by P.memory.state.collectAsState()
                     OutlinedTextField(
                         value = memory, onValueChange = { P.memory.set(it.take(4000)) },
                         label = { Text(L.jarvis.settings.jarvisMemoryJarvisCanEditThis) },
-                        modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.JARVIS_CHAT, L.jarvis.settings.jarvisMemoryJarvisCanEditThis, keywords = "notes remember"
+                        ).fillMaxWidth(), minLines = 3, maxLines = 8
                     )
                 }
             }
@@ -853,7 +1118,12 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
     }
 
     JCard(cardBg, cardBorder, "") {
-        JSwitch(L.jarvis.settings.customAvatar, L.jarvis.settings.customAvatarHint, on) { P.avatarEnabled.set(it) }
+        SearchableSetting(
+            SettingsSection.JARVIS_SCREEN, L.jarvis.settings.customAvatar, hint = L.jarvis.settings.customAvatarHint,
+            keywords = "picture image photo face orb"
+        ) {
+            JSwitch(L.jarvis.settings.customAvatar, L.jarvis.settings.customAvatarHint, on) { P.avatarEnabled.set(it) }
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             JarvisAvatar.Slot.entries.forEach { slot ->
                 val img = previews[slot]
@@ -894,14 +1164,17 @@ private fun JarvisAvatarSection(cardBg: Color, cardBorder: BorderStroke) {
         if (on && JarvisAvatar.Slot.IDLE !in previews) JHint(L.jarvis.settings.avatarNoIdleHint)
         if (on && previews.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.searchableSetting(SettingsSection.JARVIS_SCREEN, L.jarvis.settings.avatarSize, keywords = "avatar scale").weight(1f)) {
                     JSlider(L.jarvis.settings.avatarSize, fill, 0.6f..1f, "${(fill * 100).toInt()}%") { P.avatarScale.set(it) }
                 }
                 Spacer(Modifier.width(12.dp))
                 IdleOrb(54.dp, 0, false)
             }
         }
-        OutlinedButton(enabled = !busy, onClick = {
+        OutlinedButton(modifier = Modifier.searchableSetting(
+            SettingsSection.JARVIS_SCREEN, L.jarvis.settings.avatarImportFolder, hint = L.jarvis.settings.avatarImportFolderHint,
+            keywords = "avatar pictures images"
+        ), enabled = !busy, onClick = {
             try { folderPicker.launch(null) } catch (_: Throwable) { toast(L.jarvis.settings.avatarNoPicker) }
         }) { Text(L.jarvis.settings.avatarImportFolder) }
         JHint(L.jarvis.settings.avatarImportFolderHint)

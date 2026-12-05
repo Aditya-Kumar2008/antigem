@@ -83,6 +83,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 // ===================================================================== Where agents run: the phone's two runtimes
 
@@ -108,50 +111,52 @@ fun ChrootRuntimeCard(
             onInstalled(inst)
         }
     }
-    ChrootSection(L.common.ubuntuChroot, when {
-            // the normal build has no Linux bridge: the setup page offers the chroot build
-            !ai.antigem.BuildConfig.HAS_CHROOT -> L.settings.chrootSettingsScreens.needsARootedPhoneAndThe
-            installs.isEmpty() -> L.settings.chrootSettingsScreens.notInstalledYetNeedsARooted
-            else -> L.settings.chrootSettingsScreens.aRealUbuntuAptGlibcSudo
-        },
-        Icons.Outlined.Storage, AppColors.success, cardBg, cardBorder) {
-        installs.forEach { inst ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (installs.size > 1) {
-                    androidx.compose.material3.RadioButton(
-                        selected = inst.path == activePath,
-                        onClick = { ChrootManager.setSelected(context, inst.path) },
-                        colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta)
-                    )
-                }
-                Column(Modifier.weight(1f).clickable { onManage(inst.path) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(inst.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                        val f = found?.firstOrNull { it.path == inst.path }
-                        when {
-                            f == null -> Unit
-                            f.running -> { Spacer(Modifier.width(6.dp)); ChrootTag("running", AppColors.success) }
-                            f.mounted -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.mountedNothingRunning, AppColors.warning) }
-                            else -> { Spacer(Modifier.width(6.dp)); ChrootTag("stopped", AppColors.textSecondary) }
-                        }
-                        if (inst.path == activePath && AuthPreferences(context).isChrootModeSync()) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.inUse, AppColors.info) }
-                        if (inst.legacy) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.firstVersion, AppColors.warning) }
+    SearchableSetting(SettingsSection.SERVERS, L.common.ubuntuChroot, keywords = "root linux apt runtime") {
+        ChrootSection(L.common.ubuntuChroot, when {
+                // the normal build has no Linux bridge: the setup page offers the chroot build
+                !ai.antigem.BuildConfig.HAS_CHROOT -> L.settings.chrootSettingsScreens.needsARootedPhoneAndThe
+                installs.isEmpty() -> L.settings.chrootSettingsScreens.notInstalledYetNeedsARooted
+                else -> L.settings.chrootSettingsScreens.aRealUbuntuAptGlibcSudo
+            },
+            Icons.Outlined.Storage, AppColors.success, cardBg, cardBorder) {
+            installs.forEach { inst ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (installs.size > 1) {
+                        androidx.compose.material3.RadioButton(
+                            selected = inst.path == activePath,
+                            onClick = { ChrootManager.setSelected(context, inst.path) },
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = ClaudeTerracotta)
+                        )
                     }
-                    Text("${inst.os} · ${inst.user}", fontSize = 11.5.sp, color = AppColors.textSecondary)
-                    Text(inst.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary)
+                    Column(Modifier.weight(1f).clickable { onManage(inst.path) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(inst.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                            val f = found?.firstOrNull { it.path == inst.path }
+                            when {
+                                f == null -> Unit
+                                f.running -> { Spacer(Modifier.width(6.dp)); ChrootTag("running", AppColors.success) }
+                                f.mounted -> { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.mountedNothingRunning, AppColors.warning) }
+                                else -> { Spacer(Modifier.width(6.dp)); ChrootTag("stopped", AppColors.textSecondary) }
+                            }
+                            if (inst.path == activePath && AuthPreferences(context).isChrootModeSync()) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.inUse, AppColors.info) }
+                            if (inst.legacy) { Spacer(Modifier.width(6.dp)); ChrootTag(L.settings.chrootSettingsScreens.firstVersion, AppColors.warning) }
+                        }
+                        Text("${inst.os} · ${inst.user}", fontSize = 11.5.sp, color = AppColors.textSecondary)
+                        Text(inst.path, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary)
+                    }
+                    TextButton(onClick = { onManage(inst.path) }) { Text("Manage ›", color = ClaudeTerracotta, fontSize = 12.5.sp) }
                 }
-                TextButton(onClick = { onManage(inst.path) }) { Text("Manage ›", color = ClaudeTerracotta, fontSize = 12.5.sp) }
+                HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
             }
-            HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f))
-        }
-        if (installs.size > 1) ChrootNote(L.settings.chrootSettingsScreens.theSelectedOneIsUsedA)
-        Spacer(Modifier.height(6.dp))
-        Button(onClick = { showSetup = true }, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
-            Text(when {
-                !ai.antigem.BuildConfig.HAS_CHROOT -> L.settings.chrootSettingsScreens.getTheChrootBuild
-                installs.isEmpty() -> L.settings.chrootSettingsScreens.installOrFindAnUbuntuChroot
-                else -> L.settings.chrootSettingsScreens.installAnotherFindExisting
-            })
+            if (installs.size > 1) ChrootNote(L.settings.chrootSettingsScreens.theSelectedOneIsUsedA)
+            Spacer(Modifier.height(6.dp))
+            Button(onClick = { showSetup = true }, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
+                Text(when {
+                    !ai.antigem.BuildConfig.HAS_CHROOT -> L.settings.chrootSettingsScreens.getTheChrootBuild
+                    installs.isEmpty() -> L.settings.chrootSettingsScreens.installOrFindAnUbuntuChroot
+                    else -> L.settings.chrootSettingsScreens.installAnotherFindExisting
+                })
+            }
         }
     }
 }
@@ -172,11 +177,13 @@ fun TermuxRuntimeCard(cardBg: Color, cardBorder: BorderStroke, onInstall: () -> 
         else L.settings.chrootSettingsScreens.notInstalledAntigemsBuiltInLinux,
         Icons.Outlined.Terminal, AppColors.accentIndigo, cardBg, cardBorder) {
         if (!installed) {
-            Button(onClick = onInstall, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
+            Button(onClick = onInstall, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.SERVERS, L.settings.chrootSettingsScreens.installAntigemsEnvironment, keywords = "termux linux setup")) {
                 Text(L.settings.chrootSettingsScreens.installAntigemsEnvironment)
             }
         } else {
-            OutlinedButton(onClick = onFactoryReset, border = BorderStroke(1.dp, AppColors.danger.copy(alpha = 0.5f)), shape = RoundedCornerShape(10.dp)) {
+            OutlinedButton(onClick = onFactoryReset, border = BorderStroke(1.dp, AppColors.danger.copy(alpha = 0.5f)), shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.SERVERS, L.settings.chrootSettingsScreens.deleteAllAppDataFactoryReset, keywords = "wipe erase clear everything")) {
                 Icon(Icons.Outlined.Delete, null, tint = AppColors.danger, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(L.settings.chrootSettingsScreens.deleteAllAppDataFactoryReset, color = AppColors.danger)
@@ -440,14 +447,16 @@ fun ChrootManageScreen(
                 if (isActiveRuntime && s?.bridgePid != null) {
                     OutlinedButton(onClick = {
                         action(L.settings.chrootSettingsScreens.restartBridge) { LocalServerManager.restartServerAndWait(context); followBridge() }
-                    }, enabled = busy == null, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.restartBridge) }
+                    }, enabled = busy == null, shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.restartBridge, keywords = "server reload")) { Text(L.settings.chrootSettingsScreens.restartBridge) }
                 }
                 if (isActiveRuntime) {
                     OutlinedButton(onClick = { LocalTerminalManager.createNewSession(context, sessionTitle = install.user); onOpenTerminal() },
                         shape = RoundedCornerShape(10.dp)) { Text(L.common.terminal) }
                     OutlinedButton(onClick = {
                         LocalTerminalManager.createNewSession(context, initialCommand = "sudo -i", sessionTitle = "root"); onOpenTerminal()
-                    }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.rootShell) }
+                    }, shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.rootShell, keywords = "sudo terminal admin")) { Text(L.settings.chrootSettingsScreens.rootShell) }
                 }
                 TextButton(onClick = { action(L.common.refresh) { ChrootManager.refreshStatus(context, install); null } }, enabled = busy == null) {
                     Text(L.common.refresh, color = ClaudeTerracotta)
@@ -461,7 +470,8 @@ fun ChrootManageScreen(
             HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { deleteText = ""; confirmDelete = true }, enabled = busy == null,
-                    border = BorderStroke(1.dp, AppColors.danger.copy(alpha = 0.5f)), shape = RoundedCornerShape(10.dp)) {
+                    border = BorderStroke(1.dp, AppColors.danger.copy(alpha = 0.5f)), shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.deleteThisUbuntu, keywords = "remove uninstall chroot")) {
                     Icon(Icons.Outlined.Delete, null, tint = AppColors.danger, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(L.settings.chrootSettingsScreens.deleteThisUbuntu, color = AppColors.danger)
@@ -473,19 +483,21 @@ fun ChrootManageScreen(
         }
 
         // ---------------- mounts
-        ChrootSection(L.settings.chrootSettingsScreens.mounts, L.settings.chrootSettingsScreens.whatIsMountedInsideItRight((s?.let { if (it.holderPid != null) L.settings.chrootSettingsScreens.inItsPrivateNamespace else if (it.mounts.isNotEmpty()) L.settings.chrootSettingsScreens.inAndroidsNamespace else "" } ?: "")),
-            Icons.Outlined.ViewList, AppColors.accentIndigo, cardBg, cardBorder) {
-            val mounts = s?.mounts.orEmpty()
-            if (mounts.isEmpty()) Text(L.settings.chrootSettingsScreens.nothingIsMounted, fontSize = 12.5.sp, color = AppColors.textSecondary)
-            mounts.forEach { m ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(m.mountPoint.removePrefix(install.path).ifEmpty { "/ (rootfs bind)" }, fontSize = 12.5.sp,
-                            fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                        Text("${m.fsType} · ${m.source}${if (m.readOnly) " · read-only" else ""}", fontSize = 11.sp, color = AppColors.textSecondary)
-                    }
-                    if (m.mountPoint != install.path) TextButton(onClick = { confirmUnmount = m.mountPoint }, enabled = busy == null) {
-                        Text(L.settings.chrootSettingsScreens.unmount2, color = AppColors.danger, fontSize = 12.sp)
+        SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.mounts, keywords = "unmount bind filesystem") {
+            ChrootSection(L.settings.chrootSettingsScreens.mounts, L.settings.chrootSettingsScreens.whatIsMountedInsideItRight((s?.let { if (it.holderPid != null) L.settings.chrootSettingsScreens.inItsPrivateNamespace else if (it.mounts.isNotEmpty()) L.settings.chrootSettingsScreens.inAndroidsNamespace else "" } ?: "")),
+                Icons.Outlined.ViewList, AppColors.accentIndigo, cardBg, cardBorder) {
+                val mounts = s?.mounts.orEmpty()
+                if (mounts.isEmpty()) Text(L.settings.chrootSettingsScreens.nothingIsMounted, fontSize = 12.5.sp, color = AppColors.textSecondary)
+                mounts.forEach { m ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(m.mountPoint.removePrefix(install.path).ifEmpty { "/ (rootfs bind)" }, fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                            Text("${m.fsType} · ${m.source}${if (m.readOnly) " · read-only" else ""}", fontSize = 11.sp, color = AppColors.textSecondary)
+                        }
+                        if (m.mountPoint != install.path) TextButton(onClick = { confirmUnmount = m.mountPoint }, enabled = busy == null) {
+                            Text(L.settings.chrootSettingsScreens.unmount2, color = AppColors.danger, fontSize = 12.sp)
+                        }
                     }
                 }
             }
@@ -498,59 +510,70 @@ fun ChrootManageScreen(
         }
 
         // ---------------- storage details
-        ChrootSection(L.settings.chrootSettingsScreens.storage, usage?.let { L.settings.chrootSettingsScreens.formatkbInAll(formatKb(it.totalKb)) } ?: L.settings.chrootSettingsScreens.whereItsSpaceGoes, Icons.Outlined.Storage, AppColors.info, cardBg, cardBorder) {
-            val u = usage
-            if (u != null && u.totalKb > 0) {
-                val parts = listOf("home" to L.settings.chrootSettingsScreens.homeFolders, "usr" to L.settings.chrootSettingsScreens.programsUsr, "var/lib/apt/lists" to "apt package lists",
-                    "var/cache/apt" to "apt download cache", "opt" to "/opt", "tmp" to "/tmp", "root" to L.settings.chrootSettingsScreens.rootsHome)
-                    .mapNotNull { (k, label) -> u.partsKb[k]?.takeIf { it > 0 }?.let { label to it } }
-                val other = (u.totalKb - parts.sumOf { it.second }).coerceAtLeast(0)
-                (parts + (L.settings.chrootSettingsScreens.everythingElse to other)).sortedByDescending { it.second }.forEach { (label, kb) ->
-                    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Row {
-                            Text(label, fontSize = 12.sp, color = AppColors.onBackground, modifier = Modifier.weight(1f))
-                            Text(formatKb(kb), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+        SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.storage, keywords = "disk space size usage") {
+            ChrootSection(L.settings.chrootSettingsScreens.storage, usage?.let { L.settings.chrootSettingsScreens.formatkbInAll(formatKb(it.totalKb)) } ?: L.settings.chrootSettingsScreens.whereItsSpaceGoes, Icons.Outlined.Storage, AppColors.info, cardBg, cardBorder) {
+                val u = usage
+                if (u != null && u.totalKb > 0) {
+                    val parts = listOf("home" to L.settings.chrootSettingsScreens.homeFolders, "usr" to L.settings.chrootSettingsScreens.programsUsr, "var/lib/apt/lists" to "apt package lists",
+                        "var/cache/apt" to "apt download cache", "opt" to "/opt", "tmp" to "/tmp", "root" to L.settings.chrootSettingsScreens.rootsHome)
+                        .mapNotNull { (k, label) -> u.partsKb[k]?.takeIf { it > 0 }?.let { label to it } }
+                    val other = (u.totalKb - parts.sumOf { it.second }).coerceAtLeast(0)
+                    (parts + (L.settings.chrootSettingsScreens.everythingElse to other)).sortedByDescending { it.second }.forEach { (label, kb) ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Row {
+                                Text(label, fontSize = 12.sp, color = AppColors.onBackground, modifier = Modifier.weight(1f))
+                                Text(formatKb(kb), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                            }
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { (kb.toFloat() / u.totalKb).coerceIn(0f, 1f) }, color = AppColors.info,
+                                modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
+                            )
                         }
-                        androidx.compose.material3.LinearProgressIndicator(
-                            progress = { (kb.toFloat() / u.totalKb).coerceIn(0f, 1f) }, color = AppColors.info,
-                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
-                        )
                     }
+                } else if (usageBusy) Text(L.settings.chrootSettingsScreens.measuring, fontSize = 12.5.sp, color = AppColors.textSecondary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    OutlinedButton(onClick = { measure() }, enabled = !usageBusy, shape = RoundedCornerShape(10.dp)) {
+                        Text(if (usageBusy) L.settings.chrootSettingsScreens.measuring else L.settings.chrootSettingsScreens.measureAgain)
+                    }
+                    OutlinedButton(onClick = {
+                        ChrootManager.runTask(context, L.settings.chrootSettingsScreens.cleaningTheAptCache) { log -> ChrootManager.execAsRoot(context, install.path, ChrootScripts.CLEAN_SCRIPT, log) }
+                    }, shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.cleanAptCache, keywords = "free space clear packages")) { Text(L.settings.chrootSettingsScreens.cleanAptCache) }
                 }
-            } else if (usageBusy) Text(L.settings.chrootSettingsScreens.measuring, fontSize = 12.5.sp, color = AppColors.textSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                OutlinedButton(onClick = { measure() }, enabled = !usageBusy, shape = RoundedCornerShape(10.dp)) {
-                    Text(if (usageBusy) L.settings.chrootSettingsScreens.measuring else L.settings.chrootSettingsScreens.measureAgain)
-                }
-                OutlinedButton(onClick = {
-                    ChrootManager.runTask(context, L.settings.chrootSettingsScreens.cleaningTheAptCache) { log -> ChrootManager.execAsRoot(context, install.path, ChrootScripts.CLEAN_SCRIPT, log) }
-                }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.cleanAptCache) }
             }
         }
 
         // ---------------- backup & restore
-        ChrootSection(L.settings.chrootSettingsScreens.backupRestore, L.settings.chrootSettingsScreens.oneFileWithEverythingOfThis, Icons.Outlined.Backup, AppColors.info, cardBg, cardBorder) {
-            ChrootManager.BackupFormat.entries.forEach { f ->
-                ChrootRadioRow(f.label, null, backupFormat == f) { backupFormat = f }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                Button(onClick = {
-                    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-                    val fileName = "${install.name}-$date.${backupFormat.ext}"
-                    if (backupFormat == ChrootManager.BackupFormat.GZIP) gzLauncher.launch(fileName) else xzLauncher.launch(fileName)
-                }, enabled = task?.running != true, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
-                    Text(L.settings.chrootSettingsScreens.backUp)
+        SearchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.backupRestore, hint = L.settings.chrootSettingsScreens.oneFileWithEverythingOfThis,
+            keywords = "save archive tar gzip xz"
+        ) {
+            ChrootSection(L.settings.chrootSettingsScreens.backupRestore, L.settings.chrootSettingsScreens.oneFileWithEverythingOfThis, Icons.Outlined.Backup, AppColors.info, cardBg, cardBorder) {
+                ChrootManager.BackupFormat.entries.forEach { f ->
+                    ChrootRadioRow(f.label, null, backupFormat == f) { backupFormat = f }
                 }
-                OutlinedButton(onClick = { showRestore = true }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.restoreABackup) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    Button(onClick = {
+                        val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                        val fileName = "${install.name}-$date.${backupFormat.ext}"
+                        if (backupFormat == ChrootManager.BackupFormat.GZIP) gzLauncher.launch(fileName) else xzLauncher.launch(fileName)
+                    }, enabled = task?.running != true, colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)) {
+                        Text(L.settings.chrootSettingsScreens.backUp)
+                    }
+                    OutlinedButton(onClick = { showRestore = true }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.restoreABackup) }
+                }
+                ChrootNote("Backing up works while it runs. Restoring installs the backup as a new copy (pick its name and folder); it keeps " +
+                    "its user, home, settings and packages.")
+                if (mounted && s?.holderPid == null) ChrootNote(L.settings.chrootSettingsScreens.itsMountsAreInAndroidsNamespace, AppColors.warning)
+                HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 10.dp))
+                Text(
+                L.settings.chrootSettingsScreens.cleanImageToShare, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground,
+                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.cleanImageToShare, keywords = "export rootfs prebuilt")
+            )
+                ChrootNote(L.settings.chrootSettingsScreens.leavesOutTheHomeFoldersLogins(ai.antigem.data.local.chroot.ChrootInstaller.prebuiltAsset(), ai.antigem.data.local.chroot.ChrootInstaller.PREBUILT_TAG))
+                OutlinedButton(onClick = { imageLauncher.launch(null) }, enabled = task?.running != true, shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.padding(top = 6.dp)) { Text(L.settings.chrootSettingsScreens.exportACleanImage) }
             }
-            ChrootNote("Backing up works while it runs. Restoring installs the backup as a new copy (pick its name and folder); it keeps " +
-                "its user, home, settings and packages.")
-            if (mounted && s?.holderPid == null) ChrootNote(L.settings.chrootSettingsScreens.itsMountsAreInAndroidsNamespace, AppColors.warning)
-            HorizontalDivider(color = AppColors.border.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 10.dp))
-            Text(L.settings.chrootSettingsScreens.cleanImageToShare, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-            ChrootNote(L.settings.chrootSettingsScreens.leavesOutTheHomeFoldersLogins(ai.antigem.data.local.chroot.ChrootInstaller.prebuiltAsset(), ai.antigem.data.local.chroot.ChrootInstaller.PREBUILT_TAG))
-            OutlinedButton(onClick = { imageLauncher.launch(null) }, enabled = task?.running != true, shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.padding(top = 6.dp)) { Text(L.settings.chrootSettingsScreens.exportACleanImage) }
         }
 
         // ---------------- packages
@@ -560,50 +583,64 @@ fun ChrootManageScreen(
         ChrootUserSection(install, cardBg, cardBorder)
 
         // ---------------- exit
-        ChrootSection(L.settings.chrootSettingsScreens.whenAntigemExits, L.settings.chrootSettingsScreens.exitFromTheMenuOrThe,
-            Icons.Outlined.ExitToApp, AppColors.warning, cardBg, cardBorder) {
-            ChrootExitBehavior.entries.forEach { b ->
-                ChrootRadioRow(b.label, b.description, exitBehavior == b) {
-                    exitBehavior = b
-                    ChrootManager.setExitBehavior(context, b)
+        SearchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.whenAntigemExits, hint = L.settings.chrootSettingsScreens.exitFromTheMenuOrThe,
+            keywords = "close quit stop chroot"
+        ) {
+            ChrootSection(L.settings.chrootSettingsScreens.whenAntigemExits, L.settings.chrootSettingsScreens.exitFromTheMenuOrThe,
+                Icons.Outlined.ExitToApp, AppColors.warning, cardBg, cardBorder) {
+                ChrootExitBehavior.entries.forEach { b ->
+                    ChrootRadioRow(b.label, b.description, exitBehavior == b) {
+                        exitBehavior = b
+                        ChrootManager.setExitBehavior(context, b)
+                    }
                 }
             }
         }
 
         // ---------------- processes
-        ChrootSection(L.settings.chrootSettingsScreens.processes, L.settings.chrootSettingsScreens.procsRunningInIt(procs), Icons.Outlined.Memory, AppColors.accentTeal, cardBg, cardBorder) {
-            TextButton(onClick = { showProcesses = !showProcesses }) { Text(if (showProcesses) L.common.hide else L.common.show, color = ClaudeTerracotta) }
-            if (showProcesses) s?.processes.orEmpty().forEach { p ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${p.pid}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary, modifier = Modifier.width(56.dp))
-                    Text(p.command, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.onBackground, maxLines = 2, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { action(L.settings.chrootSettingsScreens.killPid(p.pid)) { ChrootManager.killProcess(context, p.pid, install) } }, enabled = busy == null) {
-                        Text(L.settings.chrootSettingsScreens.kill, color = AppColors.danger, fontSize = 11.5.sp)
+        SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.processes, keywords = "kill pid running") {
+            ChrootSection(L.settings.chrootSettingsScreens.processes, L.settings.chrootSettingsScreens.procsRunningInIt(procs), Icons.Outlined.Memory, AppColors.accentTeal, cardBg, cardBorder) {
+                TextButton(onClick = { showProcesses = !showProcesses }) { Text(if (showProcesses) L.common.hide else L.common.show, color = ClaudeTerracotta) }
+                if (showProcesses) s?.processes.orEmpty().forEach { p ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("${p.pid}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.textSecondary, modifier = Modifier.width(56.dp))
+                        Text(p.command, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AppColors.onBackground, maxLines = 2, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { action(L.settings.chrootSettingsScreens.killPid(p.pid)) { ChrootManager.killProcess(context, p.pid, install) } }, enabled = busy == null) {
+                            Text(L.settings.chrootSettingsScreens.kill, color = AppColors.danger, fontSize = 11.5.sp)
+                        }
                     }
                 }
             }
         }
 
         // ---------------- repair, about
-        ChrootSection(L.settings.chrootSettingsScreens.repair, L.settings.chrootSettingsScreens.setsUpTheNetworkGroupsThe, Icons.Outlined.Build, AppColors.accentAlt, cardBg, cardBorder) {
-            OutlinedButton(onClick = {
-                ChrootManager.runTask(context, L.settings.chrootSettingsScreens.repairingName(install.name)) { log ->
-                    val st = ChrootManager.start(context, install, withBridge = true, onLine = log)
-                    if (!st.ok) return@runTask ChrootManager.SuResult(1, emptyList(), st.message)
-                    log("== the bridge: ${if (st.bridgeUpdated) "updated" else "current"}")
-                    ChrootManager.execAsRoot(context, install.path,
-                        ChrootScripts.userScript(install.user, android.os.Process.myUid(), "", sudoNoPassword = true, keepSudoers = true), log)
-                }
-            }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.repair) }
+        SearchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.repair, hint = L.settings.chrootSettingsScreens.setsUpTheNetworkGroupsThe,
+            keywords = "fix network groups bridge"
+        ) {
+            ChrootSection(L.settings.chrootSettingsScreens.repair, L.settings.chrootSettingsScreens.setsUpTheNetworkGroupsThe, Icons.Outlined.Build, AppColors.accentAlt, cardBg, cardBorder) {
+                OutlinedButton(onClick = {
+                    ChrootManager.runTask(context, L.settings.chrootSettingsScreens.repairingName(install.name)) { log ->
+                        val st = ChrootManager.start(context, install, withBridge = true, onLine = log)
+                        if (!st.ok) return@runTask ChrootManager.SuResult(1, emptyList(), st.message)
+                        log("== the bridge: ${if (st.bridgeUpdated) "updated" else "current"}")
+                        ChrootManager.execAsRoot(context, install.path,
+                            ChrootScripts.userScript(install.user, android.os.Process.myUid(), "", sudoNoPassword = true, keepSudoers = true), log)
+                    }
+                }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.repair) }
+            }
         }
-        ChrootSection(L.settings.chrootSettingsScreens.aboutThisPhone, null, Icons.Outlined.Info, AppColors.textSecondary, cardBg, cardBorder) {
-            val p = probe
-            ChrootKeyValue(L.common.root, p?.rootManager ?: "…")
-            ChrootKeyValue(L.settings.chrootSettingsScreens.mountTools, p?.let { if (it.canPrivateNs) "unshare + nsenter (${it.busybox ?: "toybox"})" else L.settings.chrootSettingsScreens.noUnshareNsenter } ?: "…")
-            ChrootKeyValue("SELinux", p?.selinux ?: "…")
-            ChrootKeyValue(L.settings.chrootSettingsScreens.kernel, p?.kernel ?: "…")
-            ChrootKeyValue(L.settings.chrootSettingsScreens.source, install.source)
-            ChrootKeyValue(L.settings.chrootSettingsScreens.controlScript, ChrootManager.ctlFile(context).absolutePath, mono = true)
+        SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.aboutThisPhone, keywords = "root selinux kernel info") {
+            ChrootSection(L.settings.chrootSettingsScreens.aboutThisPhone, null, Icons.Outlined.Info, AppColors.textSecondary, cardBg, cardBorder) {
+                val p = probe
+                ChrootKeyValue(L.common.root, p?.rootManager ?: "…")
+                ChrootKeyValue(L.settings.chrootSettingsScreens.mountTools, p?.let { if (it.canPrivateNs) "unshare + nsenter (${it.busybox ?: "toybox"})" else L.settings.chrootSettingsScreens.noUnshareNsenter } ?: "…")
+                ChrootKeyValue("SELinux", p?.selinux ?: "…")
+                ChrootKeyValue(L.settings.chrootSettingsScreens.kernel, p?.kernel ?: "…")
+                ChrootKeyValue(L.settings.chrootSettingsScreens.source, install.source)
+                ChrootKeyValue(L.settings.chrootSettingsScreens.controlScript, ChrootManager.ctlFile(context).absolutePath, mono = true)
+            }
         }
     }
 }
@@ -624,19 +661,39 @@ private fun ChrootConfigSection(install: ChrootInstall, conf: ChrootConfig, card
 
     ChrootSection(L.common.settings, "Saved into the rootfs (.antigem/chroot.conf); mounts change at the next start of the chroot",
         Icons.Outlined.Settings, ClaudeTerracotta, cardBg, cardBorder) {
-        ChrootSwitchRow(L.settings.chrootSettingsScreens.phoneStorageAtSdcard, null, sdcard) { sdcard = it }
-        if (sdcard) ChrootSwitchRow(L.settings.chrootSettingsScreens.readOnlySdcard, L.settings.chrootSettingsScreens.programsInTheChrootCannotChange, sdcardRo) { sdcardRo = it }
-        if (sdcard) ChrootSwitchRow(L.settings.chrootSettingsScreens.usbDrivesAndSdCardsStorage,
-            if (sdcardRo) L.settings.chrootSettingsScreens.offWithAReadOnlySdcard
-            else L.settings.chrootSettingsScreens.everyVolumeAtStorageAlsoDrives,
-            storage && !sdcardRo, enabled = !sdcardRo) { storage = it }
+        SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.phoneStorageAtSdcard, keywords = "internal files mount android") {
+            ChrootSwitchRow(L.settings.chrootSettingsScreens.phoneStorageAtSdcard, null, sdcard) { sdcard = it }
+        }
+        if (sdcard) SearchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.readOnlySdcard, hint = L.settings.chrootSettingsScreens.programsInTheChrootCannotChange,
+            keywords = "write protect storage"
+        ) {
+            ChrootSwitchRow(L.settings.chrootSettingsScreens.readOnlySdcard, L.settings.chrootSettingsScreens.programsInTheChrootCannotChange, sdcardRo) { sdcardRo = it }
+        }
+        if (sdcard) SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.usbDrivesAndSdCardsStorage, keywords = "otg external volume mount") {
+            ChrootSwitchRow(L.settings.chrootSettingsScreens.usbDrivesAndSdCardsStorage,
+                if (sdcardRo) L.settings.chrootSettingsScreens.offWithAReadOnlySdcard
+                else L.settings.chrootSettingsScreens.everyVolumeAtStorageAlsoDrives,
+                storage && !sdcardRo, enabled = !sdcardRo) { storage = it }
+        }
         ChrootNote(L.settings.chrootSettingsScreens.usbDevicesForFastbootAdbSerial(install.user))
-        ChrootSwitchRow(L.settings.chrootSettingsScreens.automaticDns, L.settings.chrootSettingsScreens.thePhonesDnsServersAtEvery, dnsAuto) { dnsAuto = it }
-        if (!dnsAuto) OutlinedTextField(dns, { dns = it }, label = { Text(L.settings.chrootSettingsScreens.dnsServers) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        SearchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.automaticDns, hint = L.settings.chrootSettingsScreens.thePhonesDnsServersAtEvery,
+            keywords = "network resolver internet"
+        ) {
+            ChrootSwitchRow(L.settings.chrootSettingsScreens.automaticDns, L.settings.chrootSettingsScreens.thePhonesDnsServersAtEvery, dnsAuto) { dnsAuto = it }
+        }
+        if (!dnsAuto) OutlinedTextField(
+            dns, { dns = it }, label = { Text(L.settings.chrootSettingsScreens.dnsServers) }, singleLine = true,
+            modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.dnsServers, keywords = "custom resolver nameserver").fillMaxWidth()
+        )
         OutlinedTextField(shm, { shm = it.filter(Char::isDigit).take(5) }, label = { Text("/dev/shm size (MB)") }, singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Spacer(Modifier.height(6.dp))
-        Text(L.settings.chrootSettingsScreens.mountNamespace, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+        Text(
+            L.settings.chrootSettingsScreens.mountNamespace, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground,
+            modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.mountNamespace, keywords = "private global unshare")
+        )
         ChrootRadioRow(ChrootNsMode.PRIVATE.label, L.settings.chrootSettingsScreens.mountsOnlyInsideTheChrootsOwn,
             ns == ChrootNsMode.PRIVATE) { ns = ChrootNsMode.PRIVATE }
         ChrootRadioRow(ChrootNsMode.GLOBAL.label, L.settings.chrootSettingsScreens.mountsVisibleToTheWholePhone,
@@ -668,38 +725,41 @@ private fun ChrootPackagesSection(install: ChrootInstall, cardBg: Color, cardBor
     var bundles by remember { mutableStateOf(emptySet<ChrootPackageBundle>()) }
     var extra by remember { mutableStateOf("") }
     val names = extra.split(Regex("[\\s,]+")).filter { it.isNotBlank() }
-    ChrootSection(L.settings.chrootSettingsScreens.packages, "apt inside the chroot (as root)", Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
-        ChrootPackageBundle.entries.forEach { b ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleRowSemantics(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b }, role = Role.Checkbox)) {
-                Checkbox(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b },
-                    colors = CheckboxDefaults.colors(checkedColor = ClaudeTerracotta), modifier = Modifier.mergedIntoRow())
-                Column(Modifier.weight(1f)) {
-                    Text(b.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
-                    Text(b.description, fontSize = 11.sp, color = AppColors.textSecondary)
+    SearchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.packages, keywords = "apt install software") {
+        ChrootSection(L.settings.chrootSettingsScreens.packages, "apt inside the chroot (as root)", Icons.Outlined.Inventory2, AppColors.success, cardBg, cardBorder) {
+            ChrootPackageBundle.entries.forEach { b ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().toggleRowSemantics(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b }, role = Role.Checkbox)) {
+                    Checkbox(b in bundles, { on -> bundles = if (on) bundles + b else bundles - b },
+                        colors = CheckboxDefaults.colors(checkedColor = ClaudeTerracotta), modifier = Modifier.mergedIntoRow())
+                    Column(Modifier.weight(1f)) {
+                        Text(b.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+                        Text(b.description, fontSize = 11.sp, color = AppColors.textSecondary)
+                    }
                 }
             }
-        }
-        OutlinedTextField(extra, { extra = it }, label = { Text(L.settings.chrootSettingsScreens.packagesSpaceSeparated) }, modifier = Modifier.fillMaxWidth())
-        val bad = names.filter { !ChrootScripts.isPackageName(it) }
-        if (bad.isNotEmpty()) ChrootNote(L.settings.chrootSettingsScreens.notPackageNamesValue(bad.joinToString(" ")), AppColors.danger)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-            Button(
-                onClick = {
-                    val pkgs = bundles.flatMap { it.packages } + names
-                    val node = bundles.any { it.nodeJs }
-                    ChrootManager.runTask(context, L.settings.chrootSettingsScreens.installingPackages) { log ->
-                        ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(pkgs, node, upgrade = false), log)
+            OutlinedTextField(extra, { extra = it }, label = { Text(L.settings.chrootSettingsScreens.packagesSpaceSeparated) }, modifier = Modifier.fillMaxWidth())
+            val bad = names.filter { !ChrootScripts.isPackageName(it) }
+            if (bad.isNotEmpty()) ChrootNote(L.settings.chrootSettingsScreens.notPackageNamesValue(bad.joinToString(" ")), AppColors.danger)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                Button(
+                    onClick = {
+                        val pkgs = bundles.flatMap { it.packages } + names
+                        val node = bundles.any { it.nodeJs }
+                        ChrootManager.runTask(context, L.settings.chrootSettingsScreens.installingPackages) { log ->
+                            ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(pkgs, node, upgrade = false), log)
+                        }
+                        bundles = emptySet(); extra = ""
+                    },
+                    enabled = (bundles.isNotEmpty() || names.isNotEmpty()) && bad.isEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)
+                ) { Text(L.common.install) }
+                OutlinedButton(onClick = {
+                    ChrootManager.runTask(context, L.settings.chrootSettingsScreens.updatingUbuntu) { log ->
+                        ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(emptyList(), nodeJs = false, upgrade = true), log)
                     }
-                    bundles = emptySet(); extra = ""
-                },
-                enabled = (bundles.isNotEmpty() || names.isNotEmpty()) && bad.isEmpty(),
-                colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta), shape = RoundedCornerShape(10.dp)
-            ) { Text(L.common.install) }
-            OutlinedButton(onClick = {
-                ChrootManager.runTask(context, L.settings.chrootSettingsScreens.updatingUbuntu) { log ->
-                    ChrootManager.execAsRoot(context, install.path, ChrootScripts.packagesScript(emptyList(), nodeJs = false, upgrade = true), log)
-                }
-            }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.updateUpgradeAll) }
+                }, shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.updateUpgradeAll, keywords = "apt ubuntu packages newer")) { Text(L.settings.chrootSettingsScreens.updateUpgradeAll) }
+            }
         }
     }
 }
@@ -718,13 +778,16 @@ private fun ChrootUserSection(install: ChrootInstall, cardBg: Color, cardBorder:
                 val p = password
                 password = ""
                 ChrootManager.runTask(context, L.settings.chrootSettingsScreens.changingThePassword) { log -> ChrootManager.execAsRoot(context, install.path, ChrootScripts.passwordScript(install.user, p), log) }
-            }, enabled = password.isNotBlank(), shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.setPassword) }
+            }, enabled = password.isNotBlank(), shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.setPassword, keywords = "user login change")) { Text(L.settings.chrootSettingsScreens.setPassword) }
             OutlinedButton(onClick = {
                 ChrootManager.runTask(context, "sudo without a password") { log -> ChrootManager.execAsRoot(context, install.path, ChrootScripts.sudoScript(install.user, true), log) }
-            }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.sudoNoPassword) }
+            }, shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.sudoNoPassword, keywords = "root admin nopasswd")) { Text(L.settings.chrootSettingsScreens.sudoNoPassword) }
             OutlinedButton(onClick = {
                 ChrootManager.runTask(context, "sudo asks for the password") { log -> ChrootManager.execAsRoot(context, install.path, ChrootScripts.sudoScript(install.user, false), log) }
-            }, shape = RoundedCornerShape(10.dp)) { Text(L.settings.chrootSettingsScreens.sudoAskPassword) }
+            }, shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.searchableSetting(SettingsSection.UBUNTU_CHROOT, L.settings.chrootSettingsScreens.sudoAskPassword, keywords = "root admin secure")) { Text(L.settings.chrootSettingsScreens.sudoAskPassword) }
         }
         ChrootNote(L.settings.chrootSettingsScreens.sudoAskPasswordNeedsAPassword)
     }

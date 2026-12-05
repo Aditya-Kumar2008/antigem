@@ -1474,6 +1474,19 @@ object JarvisMcp {
 
     private val P = JarvisPreferences
 
+    // ---- Settings search (Settings → search): a result shows the value, a true/false one is a switch there
+
+    /** [key] is a true/false setting (search shows a switch); false for others and unknown keys. */
+    internal fun searchIsSwitch(key: String): Boolean = settings.firstOrNull { it.key == key }?.let { it.values == "true|false" && !it.readOnly } == true
+
+    /** [key]'s value now, null when unknown or unreadable. */
+    internal suspend fun searchValue(key: String): Any? =
+        settings.firstOrNull { it.key == key }?.let { s -> runCatching { s.get() }.getOrNull() }
+
+    /** The user changed [key] from a search result (no Jarvis permission involved). Null = done, else the problem. */
+    internal suspend fun searchSet(key: String, value: String): String? =
+        settings.firstOrNull { it.key == key }?.set?.let { set -> runCatching { set(value) }.getOrElse { it.message ?: "failed" } } ?: "read-only"
+
     private val settings: List<Setting> by lazy {
         listOf(
             // ---- app (only when the user allowed it)

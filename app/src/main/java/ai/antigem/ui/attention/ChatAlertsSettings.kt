@@ -2,6 +2,9 @@ package ai.antigem.ui.attention
 
 import ai.antigem.data.attention.AgentNotifier
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import android.content.Intent
@@ -55,7 +58,9 @@ fun ChatAlertsSettings() {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
-            AlertRow(L.attention.settings.chatNotifications, L.attention.settings.chatNotificationsInfo, on, AgentNotifier::setNotificationsOn)
+            SearchableSetting(SettingsSection.AGENTS, L.attention.settings.chatNotifications, hint = L.attention.settings.chatNotificationsInfo, keywords = "alerts push notify") {
+                AlertRow(L.attention.settings.chatNotifications, L.attention.settings.chatNotificationsInfo, on, AgentNotifier::setNotificationsOn)
+            }
             if (on) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 if (!allowed) {
@@ -67,10 +72,19 @@ fun ChatAlertsSettings() {
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 }
-                AlertRow(L.attention.settings.needsYou, L.attention.settings.needsYouInfo, needsYou, AgentNotifier::setNotifyNeedsYou)
-                AlertRow(L.attention.settings.finished, L.attention.settings.finishedInfo, finished, AgentNotifier::setNotifyFinished)
-                AlertRow(L.attention.settings.banner, L.attention.settings.bannerInfo, banner, AgentNotifier::setInAppBanner)
-                Column(Modifier.fillMaxWidth().clickable(onClick = openSystem).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.needsYou, hint = L.attention.settings.needsYouInfo, keywords = "approval question alert") {
+                    AlertRow(L.attention.settings.needsYou, L.attention.settings.needsYouInfo, needsYou, AgentNotifier::setNotifyNeedsYou)
+                }
+                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.finished, hint = L.attention.settings.finishedInfo, keywords = "done complete alert reply") {
+                    AlertRow(L.attention.settings.finished, L.attention.settings.finishedInfo, finished, AgentNotifier::setNotifyFinished)
+                }
+                SearchableSetting(SettingsSection.AGENTS, L.attention.settings.banner, hint = L.attention.settings.bannerInfo, keywords = "in-app popup top notification") {
+                    AlertRow(L.attention.settings.banner, L.attention.settings.bannerInfo, banner, AgentNotifier::setInAppBanner)
+                }
+                Column(
+                    Modifier.searchableSetting(SettingsSection.AGENTS, L.attention.settings.soundAndPopUp, hint = L.attention.settings.soundAndPopUpInfo, keywords = "ringtone notification channel android")
+                        .fillMaxWidth().clickable(onClick = openSystem).padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
                     Text(L.attention.settings.soundAndPopUp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(L.attention.settings.soundAndPopUpInfo, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

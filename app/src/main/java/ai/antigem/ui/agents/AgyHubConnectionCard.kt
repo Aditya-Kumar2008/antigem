@@ -2,6 +2,8 @@ package ai.antigem.ui.agents
 
 import ai.antigem.data.remote.core.hubws.HubTransport
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.GeminiBlue
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
@@ -98,7 +100,13 @@ fun AgyHubConnectionCard(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(on, { pending = it })) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.AGY_CLI, L.agents.agyHubConnectionCard.websocketConnection, hint = L.agents.agyHubConnectionCard.antigemTalksToTheAntigravityHub,
+                    keywords = "grpc hub transport protocol"
+                ).toggleRowSemantics(on, { pending = it })
+            ) {
                 Icon(Icons.Outlined.Cable, null, tint = GeminiBlue, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Text(L.agents.agyHubConnectionCard.websocketConnection, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))

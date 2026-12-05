@@ -26,6 +26,7 @@ import ai.antigem.ui.browser.PluginVersions
 import ai.antigem.ui.browser.RepoPlugin
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → Custom AntiGem Plugins → Repositories: GitHub repositories of plugin folders, their plugins with
@@ -58,7 +59,7 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.hostYourOwnRepository, keywords = "guide publish github").fillMaxWidth()) {
             Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.settings.pluginRepositoriesTab.hostYourOwnRepository, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
@@ -68,7 +69,7 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
                 IconButton(onClick = { scope.launch { saveToDownloads(context, "antigem-plugin-repository.md", readBundledGuide(context)) } }) { Icon(Icons.Outlined.Download, L.settings.pluginRepositoriesTab.downloadGuide) }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.pluginSdkForPc, hint = L.settings.pluginRepositoriesTab.allPluginDocsAndExamplesAs, keywords = "download docs examples zip").fillMaxWidth()) {
             Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.settings.pluginRepositoriesTab.pluginSdkForPc, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
@@ -78,7 +79,8 @@ fun PluginRepositoriesTab(busy: Boolean, runOperation: (suspend () -> String?) -
             }
         }
         OutlinedTextField(value = input, onValueChange = { input = it; addError = null }, label = { Text(L.settings.pluginRepositoriesTab.githubRepository) },
-            placeholder = { Text(L.settings.pluginRepositoriesTab.ownerRepoOwnerRepoBranchOr) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(L.settings.pluginRepositoriesTab.ownerRepoOwnerRepoBranchOr) }, singleLine = true,
+            modifier = Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.pluginRepositoriesTab.githubRepository, hint = L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins, keywords = "add plugin source").fillMaxWidth(),
             isError = addError != null, supportingText = { Text(addError ?: L.settings.pluginRepositoriesTab.onlyAddRepositoriesYouTrustPlugins) })
         Button(enabled = input.isNotBlank(), onClick = {
             runCatching { PluginRepositories.parse(input).also { PluginRepositories.add(it) } }

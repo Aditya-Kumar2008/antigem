@@ -34,6 +34,7 @@ import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** The row on Settings → Agents that opens [GlobalContextScreen]. */
 @Composable
@@ -89,7 +90,9 @@ fun GlobalContextScreen() {
         // ----- built-in -----
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Row(Modifier.toggleRowSemantics(builtInOn, { GlobalContext.setBuiltInEnabled(it) }), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.searchableSetting(
+                    SettingsSection.GLOBAL_CONTEXT, L.settings.globalContext.builtInContext, hint = L.settings.globalContext.byAntigemReadOnlyFirstMessage, keywords = "system prompt environment"
+                ).toggleRowSemantics(builtInOn, { GlobalContext.setBuiltInEnabled(it) }), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(L.settings.globalContext.builtInContext, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +138,8 @@ fun GlobalContextScreen() {
 
         // ----- the user's own -----
         Spacer(Modifier.height(22.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.searchableSetting(SettingsSection.GLOBAL_CONTEXT, L.settings.globalContext.yourContext, hint = L.settings.globalContext.yourOwnInstructionsForEveryChat, keywords = "instructions prompt rules add"),
+            verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L.settings.globalContext.yourContext, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(L.settings.globalContext.yourOwnInstructionsForEveryChat, fontSize = 12.sp, color = muted)

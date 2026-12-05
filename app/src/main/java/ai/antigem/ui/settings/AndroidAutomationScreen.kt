@@ -32,6 +32,8 @@ import ai.antigem.theme.QuotaGreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Android Automation has no on/off switch: it is "on" once the user grants the Accessibility service here,
@@ -112,60 +114,66 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
         }
 
         // 1. Accessibility service (required)
-        StepCard(1, L.settings.androidAutomation.accessibilityService, if (running) L.common.allowed else L.common.required, cardBg, cardBorder, badgeColor = if (running) QuotaGreen else Amber) {
-            Hint(L.settings.androidAutomation.readsTheScreenTapsSwipesTypes)
-            CheckRow(L.settings.androidAutomation.antigemAndroidAutomation, running)
-            if (!running) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.openAccessibility) }
-                    if (accessReady) OutlinedButton(
-                        enabled = !enablingViaAdb,
-                        onClick = {
-                            enablingViaAdb = true; adbError = null
-                            scope.launch {
-                                AndroidAutomation.enableViaShell(context).onFailure { adbError = it.message }
-                                enablingViaAdb = false
+        SearchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.accessibilityService, hint = L.settings.androidAutomation.readsTheScreenTapsSwipesTypes, keywords = "permission tap control") {
+            StepCard(1, L.settings.androidAutomation.accessibilityService, if (running) L.common.allowed else L.common.required, cardBg, cardBorder, badgeColor = if (running) QuotaGreen else Amber) {
+                Hint(L.settings.androidAutomation.readsTheScreenTapsSwipesTypes)
+                CheckRow(L.settings.androidAutomation.antigemAndroidAutomation, running)
+                if (!running) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.openAccessibility) }
+                        if (accessReady) OutlinedButton(
+                            enabled = !enablingViaAdb,
+                            onClick = {
+                                enablingViaAdb = true; adbError = null
+                                scope.launch {
+                                    AndroidAutomation.enableViaShell(context).onFailure { adbError = it.message }
+                                    enablingViaAdb = false
+                                }
                             }
-                        }
-                    ) { Text(if (enablingViaAdb) L.settings.androidAutomation.turningOn else L.settings.androidAutomation.turnOnWithLabel(accessMode.label)) }
-                }
-                adbError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
-                Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.1f)) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(L.settings.androidAutomation.switchGreyedOutOrRestrictedSetting, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            L.settings.androidAutomation.android13BlocksThisForApps,
-                            fontSize = 12.sp
-                        )
-                        TextButton(contentPadding = PaddingValues(0.dp), onClick = {
-                            runCatching {
-                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        }) { Text(L.settings.androidAutomation.openAppInfo) }
+                        ) { Text(if (enablingViaAdb) L.settings.androidAutomation.turningOn else L.settings.androidAutomation.turnOnWithLabel(accessMode.label)) }
                     }
+                    adbError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                    Surface(shape = RoundedCornerShape(10.dp), color = Amber.copy(alpha = 0.1f)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(L.settings.androidAutomation.switchGreyedOutOrRestrictedSetting, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                L.settings.androidAutomation.android13BlocksThisForApps,
+                                fontSize = 12.sp
+                            )
+                            TextButton(contentPadding = PaddingValues(0.dp), onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }) { Text(L.settings.androidAutomation.openAppInfo) }
+                        }
+                    }
+                } else {
+                    OutlinedButton(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.turnOffInAccessibility) }
                 }
-            } else {
-                OutlinedButton(onClick = { AndroidAutomation.openAccessibilitySettings(context) }) { Text(L.settings.androidAutomation.turnOffInAccessibility) }
             }
         }
 
         // 2. Screenshots come with the service on Android 11+
         val screenshots = AndroidAutomation.canTakeScreenshots()
-        StepCard(2, L.settings.androidAutomation.screenshots, if (screenshots && running) L.common.allowed else null, cardBg, cardBorder) {
-            Hint(
-                if (screenshots) L.settings.androidAutomation.includedWithTheAccessibilityServiceApps
-                else L.settings.androidAutomation.android10AndOlderCantTake
-            )
+        SearchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.screenshots, keywords = "screen capture image") {
+            StepCard(2, L.settings.androidAutomation.screenshots, if (screenshots && running) L.common.allowed else null, cardBg, cardBorder) {
+                Hint(
+                    if (screenshots) L.settings.androidAutomation.includedWithTheAccessibilityServiceApps
+                    else L.settings.androidAutomation.android10AndOlderCantTake
+                )
+            }
         }
 
         // 3. Shell access (optional): ADB, Shizuku or root, picked in ADB Connect
-        StepCard(3, L.settings.androidAutomation.shellAccessOptional, if (accessReady) L.common.ready else L.common.optional, cardBg, cardBorder,
-            badgeColor = if (accessReady) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)) {
-            Hint(L.settings.androidAutomation.addsWhatAccessibilityCantDoPressing)
-            CheckRow("${accessMode.label} ready", accessReady)
-            accessDetail?.let { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
-            if (!accessReady) OutlinedButton(onClick = onOpenAdbConnect) { Text(L.settings.androidAutomation.openAdbConnect) }
+        SearchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.shellAccessOptional, hint = L.settings.androidAutomation.addsWhatAccessibilityCantDoPressing, keywords = "adb shizuku root") {
+            StepCard(3, L.settings.androidAutomation.shellAccessOptional, if (accessReady) L.common.ready else L.common.optional, cardBg, cardBorder,
+                badgeColor = if (accessReady) QuotaGreen else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)) {
+                Hint(L.settings.androidAutomation.addsWhatAccessibilityCantDoPressing)
+                CheckRow("${accessMode.label} ready", accessReady)
+                accessDetail?.let { Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp) }
+                if (!accessReady) OutlinedButton(onClick = onOpenAdbConnect) { Text(L.settings.androidAutomation.openAdbConnect) }
+            }
         }
 
         // 4. Virtual screen (Android 11+): apps the AI opens run on a hidden second screen
@@ -173,7 +181,8 @@ fun AndroidAutomationScreen(cardBg: Color, cardBorder: BorderStroke, onOpenAdbCo
 
         // Next step
         Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.searchableSetting(SettingsSection.ANDROID_AUTOMATION, L.settings.androidAutomation.thenAddTheMcp, hint = L.settings.androidAutomation.inSettingsMcpServersAntigravityOr, keywords = "mcp server tools")
+                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(L.settings.androidAutomation.thenAddTheMcp, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 Hint(L.settings.androidAutomation.inSettingsMcpServersAntigravityOr)
                 Text(AndroidAutomation.tools(context).let { t -> (0 until t.length()).joinToString(" · ") { t.getJSONObject(it).getString("name").removePrefix("android_") } },

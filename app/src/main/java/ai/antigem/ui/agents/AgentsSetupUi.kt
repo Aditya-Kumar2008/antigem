@@ -62,6 +62,8 @@ import ai.antigem.ui.components.label
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
 
 private data class AgentOption(val agent: AgentKind, val title: String, val description: String)
 
@@ -277,14 +279,24 @@ fun AgentsSettingsPage(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                VibrateRow(
-                    L.agents.setupUi.vibrateWhenAChatFinishes, L.agents.setupUi.oneLightBuzzWhenAChat,
-                    vibrateOnDone, { ai.antigem.data.agent.ChatCompletionMonitor.setVibrate(it) }
-                )
-                VibrateRow(
-                    L.agents.setupUi.vibrateWhenAChatNeedsYou, L.agents.setupUi.twoShortBuzzesWhenAChat,
-                    vibrateNeedsYou, { ai.antigem.data.attention.AgentNotifier.setVibrateNeedsYou(it) }
-                )
+                SearchableSetting(
+                    SettingsSection.AGENTS, L.agents.setupUi.vibrateWhenAChatFinishes, hint = L.agents.setupUi.oneLightBuzzWhenAChat,
+                    keywords = "buzz haptic done", jarvis = "vibrate_when_chat_done"
+                ) {
+                    VibrateRow(
+                        L.agents.setupUi.vibrateWhenAChatFinishes, L.agents.setupUi.oneLightBuzzWhenAChat,
+                        vibrateOnDone, { ai.antigem.data.agent.ChatCompletionMonitor.setVibrate(it) }
+                    )
+                }
+                SearchableSetting(
+                    SettingsSection.AGENTS, L.agents.setupUi.vibrateWhenAChatNeedsYou, hint = L.agents.setupUi.twoShortBuzzesWhenAChat,
+                    keywords = "buzz haptic question approval"
+                ) {
+                    VibrateRow(
+                        L.agents.setupUi.vibrateWhenAChatNeedsYou, L.agents.setupUi.twoShortBuzzesWhenAChat,
+                        vibrateNeedsYou, { ai.antigem.data.attention.AgentNotifier.setVibrateNeedsYou(it) }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(12.dp))

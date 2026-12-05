@@ -116,6 +116,9 @@ import ai.antigem.i18n.L
 import ai.antigem.ui.components.label
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** Pages of the Claude Code settings. */
 enum class ClaudeSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
@@ -253,7 +256,9 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
         deps.account.refreshUsage(force = true)
     }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.claudeCodeCli, keywords = "install update version", page = "ACCOUNT"
+    )) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(L.claude.settings.claudeCodeCli, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             IconButton(onClick = { deps.account.refreshStatus() }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
@@ -298,7 +303,10 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
         }
     }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.common.account, hint = L.claude.settings.signInWithYourClaudeSubscription,
+        keywords = "sign in login logout email subscription", page = "ACCOUNT"
+    )) {
         Text(L.common.account, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         val auth = status?.auth
@@ -336,7 +344,9 @@ private fun AccountPage(deps: ClaudeSettingsDeps) {
     val usageError by deps.account.usageError.collectAsState()
     val usageUpdatedAt by deps.account.usageUpdatedAt.collectAsState()
     if (usage != null || usageRefreshing || usageError != null) {
-        ClaudeCard {
+        ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE, L.claude.settings.planUsage, keywords = "limits quota weekly rate", page = "ACCOUNT"
+        )) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.claude.settings.planUsage, fontWeight = FontWeight.Bold)
@@ -396,7 +406,9 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
 
     Hint(L.claude.settings.theseApplyToNewClaudeChats)
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.defaultModel, keywords = "opus sonnet haiku new chats", page = "DEFAULTS"
+    )) {
         SectionTitle(L.claude.settings.defaultModel)
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -409,7 +421,9 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
         val levels = models.find { it.value == model }?.supportedEffortLevels ?: models.firstOrNull()?.supportedEffortLevels.orEmpty()
         if (levels.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SectionTitle(L.claude.settings.defaultEffort)
+            SearchableSetting(SettingsSection.CLAUDE_PAGE, L.claude.settings.defaultEffort, keywords = "reasoning level", page = "DEFAULTS") {
+                SectionTitle(L.claude.settings.defaultEffort)
+            }
             Spacer(Modifier.height(6.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 (listOf<String?>(null) + levels).forEach { level ->
@@ -420,7 +434,9 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(thinking, { deps.config.setValue("alwaysThinkingEnabled", JsonPrimitive(it)) })) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE, L.common.thinking, hint = L.claude.settings.reasonBeforeAnswering, keywords = "extended reasoning", page = "DEFAULTS"
+        ).toggleRowSemantics(thinking, { deps.config.setValue("alwaysThinkingEnabled", JsonPrimitive(it)) })) {
             Column(Modifier.weight(1f)) {
                 SectionTitle(L.common.thinking)
                 Hint(L.claude.settings.reasonBeforeAnswering)
@@ -430,7 +446,9 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
         }
     }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.defaultPermissionMode, keywords = "auto accept edits plan approval", page = "DEFAULTS"
+    )) {
         SectionTitle(L.claude.settings.defaultPermissionMode)
         Spacer(Modifier.height(6.dp))
         ClaudeChatBackend.PERMISSION_MODES.forEach { (value, label) ->
@@ -449,7 +467,10 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
     }
 
     if (styles.isNotEmpty()) {
-        ClaudeCard {
+        ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE, L.claude.settings.outputStyle, hint = L.claude.settings.howClaudeWritesItsReplies,
+            keywords = "explanatory learning reply format", page = "DEFAULTS"
+        )) {
             SectionTitle(L.claude.settings.outputStyle)
             Hint(L.claude.settings.howClaudeWritesItsReplies)
             Spacer(Modifier.height(6.dp))
@@ -463,7 +484,10 @@ private fun DefaultsPage(deps: ClaudeSettingsDeps) {
         }
     }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.dictationLanguage, hint = L.claude.settings.languageCodeForVoiceInputIn,
+        keywords = "voice speech locale", page = "DEFAULTS"
+    )) {
         SectionTitle(L.claude.settings.dictationLanguage)
         Hint(L.claude.settings.languageCodeForVoiceInputIn)
         Spacer(Modifier.height(6.dp))
@@ -492,7 +516,10 @@ private fun PermissionsPage(deps: ClaudeSettingsDeps) {
     ClaudeCard {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.toggleRowSemantics(sandbox?.enabled == true, { deps.config.setSandboxEnabled(it) }, enabled = sandbox?.available == true)
+            modifier = Modifier.searchableSetting(
+                SettingsSection.CLAUDE_PAGE, L.claude.settings.sandboxCommands, hint = L.claude.settings.runClaudesShellCommandsInAn,
+                keywords = "isolation safe shell bash", page = "PERMISSIONS"
+            ).toggleRowSemantics(sandbox?.enabled == true, { deps.config.setSandboxEnabled(it) }, enabled = sandbox?.available == true)
         ) {
             Column(Modifier.weight(1f)) {
                 SectionTitle(L.claude.settings.sandboxCommands)
@@ -515,7 +542,10 @@ private fun PermissionsPage(deps: ClaudeSettingsDeps) {
     }
 
     Hint(L.claude.settings.rulesUseTheCliSyntaxBash)
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.addARule, hint = L.claude.settings.rulesUseTheCliSyntaxBash,
+        keywords = "permission allow deny ask", page = "PERMISSIONS"
+    )) {
         SectionTitle(L.claude.settings.addARule)
         Spacer(Modifier.height(6.dp))
         OutlinedTextField(newRule, { newRule = it }, singleLine = true, placeholder = { Text(L.claude.settings.bashNpmRunTest) }, modifier = Modifier.fillMaxWidth())
@@ -625,7 +655,12 @@ private fun McpPage(deps: ClaudeSettingsDeps, onOpenRea: () -> Unit, onOpenReaGr
         )
         chooseWebViewExtension = false
     }
-    Text(L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+    Text(
+        L.common.quickPresets, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
+        modifier = Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE, L.common.quickPresets, keywords = "add mcp server browser terminal", page = "MCP"
+        )
+    )
     val tiles = listOf(
         ClaudeMcpPreset(L.common.customPluginMcp, L.common.pickAnInstalledPlugin, Icons.Outlined.Extension, ClaudeTerracotta, null),
     ) + presets +
@@ -1075,7 +1110,10 @@ private fun PluginsPage(deps: ClaudeSettingsDeps) {
                         Hint(L.claude.settings.aMarketplaceIsACatalogOf)
                     }
                     item(key = "add") {
-                        ClaudeCard {
+                        ClaudeCard(Modifier.searchableSetting(
+                            SettingsSection.CLAUDE_PAGE, L.claude.settings.addAMarketplace, hint = L.claude.settings.githubOwnerRepoAGitUrl,
+                            keywords = "plugin catalog repository", page = "PLUGINS"
+                        )) {
                             SectionTitle(L.claude.settings.addAMarketplace)
                             Hint(L.claude.settings.githubOwnerRepoAGitUrl)
                             lastFailed?.let { failed ->
@@ -1215,7 +1253,10 @@ private fun MemoryPage(deps: ClaudeSettingsDeps) {
     LaunchedEffect(cwd) { deps.config.loadAutoMemory(cwd) }
 
     // ---- CLAUDE.md
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.CLAUDE_PAGE, L.claude.settings.instructionsClaudeMd, hint = L.claude.settings.rulesClaudeFollowsInEveryChat,
+        keywords = "rules prompt project", page = "MEMORY"
+    )) {
         SectionTitle(L.claude.settings.instructionsClaudeMd)
         Hint(L.claude.settings.rulesClaudeFollowsInEveryChat)
         Spacer(Modifier.height(8.dp))

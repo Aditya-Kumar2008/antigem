@@ -96,6 +96,8 @@ import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** Subscriptions people sign in with most, shown as quick tiles (id → tile title and hint). */
 private val QUICK get() = listOf(
@@ -148,7 +150,9 @@ fun OpenCodeProvidersPage(backend: OpenCodeChatBackend) {
     LaunchedEffect(Unit) { reload() }
     val byId = integrations.associateBy { it.id }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.OPENCODE_PAGE, L.opencode.providers.yourProviders, keywords = "accounts sign in subscription credentials", page = "PROVIDERS"
+    )) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L.opencode.providers.yourProviders, fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -218,7 +222,9 @@ fun OpenCodeProvidersPage(backend: OpenCodeChatBackend) {
 
     ModelsCard(backend)
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.OPENCODE_PAGE, L.common.connect, keywords = "sign in login provider api key", page = "PROVIDERS"
+    )) {
         Text(L.common.connect, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Spacer(Modifier.height(8.dp))
         val tiles = QUICK.filter { byId.containsKey(it.first) }
@@ -281,7 +287,10 @@ private fun ModelsCard(backend: OpenCodeChatBackend) {
     val switchColors = SwitchDefaults.colors(checkedTrackColor = OpenCodeAccent)
     val dim = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.OPENCODE_PAGE, L.common.models, hint = L.opencode.providers.turnProvidersOrSingleModelsOff,
+        keywords = "hide show picker enable disable", page = "PROVIDERS"
+    )) {
         Text(L.common.models, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
             L.opencode.providers.turnProvidersOrSingleModelsOff,

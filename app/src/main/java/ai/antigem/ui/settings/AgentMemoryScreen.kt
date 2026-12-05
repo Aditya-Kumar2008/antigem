@@ -44,6 +44,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** The row on Settings → Agents that opens [AgentMemoryScreen]. */
 @Composable
@@ -135,7 +136,9 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
         // ----- master switch -----
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Row(Modifier.toggleRowSemantics(enabled, { AgentMemory.setEnabled(it) }), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.searchableSetting(
+                    SettingsSection.AGENT_MEMORY, L.settings.agentMemory.agentMemory, hint = L.settings.agentMemory.sharedByEveryAgent, keywords = "remember notes enable"
+                ).toggleRowSemantics(enabled, { AgentMemory.setEnabled(it) }), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(L.settings.agentMemory.agentMemory, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(L.settings.agentMemory.sharedByEveryAgent, fontSize = 12.sp, color = muted)
@@ -158,7 +161,8 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
         if (enabled) {
             // ----- per agent -----
             Spacer(Modifier.height(22.dp))
-            Text(L.settings.agentMemory.useWith, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(L.settings.agentMemory.useWith, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.useWith, hint = L.settings.agentMemory.aWeakModelMayNotFollow, keywords = "per agent claude codex"))
             Text(
                 L.settings.agentMemory.aWeakModelMayNotFollow,
                 fontSize = 12.sp, lineHeight = 16.sp, color = muted
@@ -182,7 +186,8 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
             // ----- how many are listed -----
             Spacer(Modifier.height(12.dp))
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.memoriesListedPerChat, hint = L.settings.agentMemory.memoriesSetToAlwaysAreAlways, keywords = "limit count number")
+                    .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(L.settings.agentMemory.memoriesListedPerChat, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -206,7 +211,9 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
             // ----- chat history -----
             Spacer(Modifier.height(12.dp))
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(14.dp).toggleRowSemantics(saveHistory, { AgentMemory.setSaveHistory(it) }), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.searchableSetting(
+                    SettingsSection.AGENT_MEMORY, L.settings.agentMemory.saveChatHistory, hint = L.settings.agentMemory.aCleanedCopyOfEveryChat, keywords = "history save chats"
+                ).padding(14.dp).toggleRowSemantics(saveHistory, { AgentMemory.setSaveHistory(it) }), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(L.settings.agentMemory.saveChatHistory, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(
@@ -239,7 +246,7 @@ fun AgentMemoryScreen(onOpenHistory: (() -> Unit)? = null) {
 
         // ----- the memories -----
         Spacer(Modifier.height(22.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.searchableSetting(SettingsSection.AGENT_MEMORY, L.settings.agentMemory.memories, keywords = "add search edit"), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(L.settings.agentMemory.memories, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(

@@ -9,6 +9,9 @@ import ai.antigem.data.agent.opencode.obj
 import ai.antigem.data.agent.opencode.str
 import ai.antigem.i18n.L
 import ai.antigem.i18n.LanguageManager
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
+import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.theme.QuotaAmber
 import ai.antigem.theme.QuotaRed
 import ai.antigem.ui.claude.ClaudeCard
@@ -813,11 +816,22 @@ fun DshPluginsPage(backend: ai.antigem.data.agent.dsh.DshChatBackend) {
             if (mine.isEmpty()) item(key = "none_mine") { DpHint(L.dsh.plugins.noneYetInstallOneAboveOr) }
             bundleItems(mine)
             if (shipped.isNotEmpty()) {
-                item(key = "h_shipped") { DpSection(L.dsh.plugins.shippedWithDeepseekHarness, L.dsh.plugins.switchedOnABundleLoadsWhen) }
+                item(key = "h_shipped") {
+                    SearchableSetting(
+                        SettingsSection.DSH_PAGE, L.dsh.plugins.shippedWithDeepseekHarness, hint = L.dsh.plugins.switchedOnABundleLoadsWhen,
+                        keywords = "bundled builtin plugins", page = "PLUGINS"
+                    ) {
+                        DpSection(L.dsh.plugins.shippedWithDeepseekHarness, L.dsh.plugins.switchedOnABundleLoadsWhen)
+                    }
+                }
                 bundleItems(shipped)
             }
             if (offered.isNotEmpty()) {
-                item(key = "h_offered") { DpSection(L.dsh.plugins.officialPluginsToDownload) }
+                item(key = "h_offered") {
+                    SearchableSetting(SettingsSection.DSH_PAGE, L.dsh.plugins.officialPluginsToDownload, keywords = "download install", page = "PLUGINS") {
+                        DpSection(L.dsh.plugins.officialPluginsToDownload)
+                    }
+                }
                 bundleItems(offered)
             }
             if (unlisted > 0) item(key = "unlisted") {
@@ -1031,7 +1045,10 @@ private fun DpInstallCard(
     onInstall: () -> Unit
 ) {
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.DSH_PAGE, L.dsh.plugins.installAPlugin, hint = L.dsh.plugins.anNpmPackageNameAGithub,
+        keywords = "npm github package add", page = "PLUGINS"
+    )) {
         Text(L.dsh.plugins.installAPlugin, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         DpHint(L.dsh.plugins.anNpmPackageNameAGithub)
         Spacer(Modifier.height(8.dp))

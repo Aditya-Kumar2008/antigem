@@ -51,6 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * The folders of the phone shared into the chroot: as many as the user likes, each with the path it gets inside
@@ -84,7 +86,13 @@ internal fun ChrootFoldersEditor(user: String, binds: List<ChrootBind>, onChange
         else pickError = L.settings.chrootFoldersEditor.thatFolderIsNotOnThe
     }
 
-    Text(L.settings.chrootFoldersEditor.sharedFolders, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground)
+    Text(
+        L.settings.chrootFoldersEditor.sharedFolders, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = AppColors.onBackground,
+        modifier = Modifier.searchableSetting(
+            SettingsSection.UBUNTU_CHROOT, L.settings.chrootFoldersEditor.sharedFolders, hint = L.settings.chrootFoldersEditor.foldersOfThePhoneYoursOr,
+            keywords = "bind mount phone directories"
+        )
+    )
     ChrootNote(L.settings.chrootFoldersEditor.foldersOfThePhoneYoursOr)
     Spacer(Modifier.height(4.dp))
     if (binds.isEmpty()) Text(L.settings.chrootFoldersEditor.noneYet, fontSize = 12.sp, color = AppColors.textSecondary)

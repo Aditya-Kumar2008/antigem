@@ -42,6 +42,9 @@ import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.label
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import androidx.compose.ui.semantics.Role
@@ -90,7 +93,10 @@ fun ProjectCheckpointsScreen() {
 
             SectionLabel(L.checkpoint.projectCheckpoints.checkpoints)
             val mode = s?.mode ?: CheckpointSettings.MODE_OFF
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.searchableSetting(
+                SettingsSection.PROJECT_CHECKPOINTS, L.checkpoint.projectCheckpoints.checkpoints, hint = L.checkpoint.projectCheckpoints.checkpointsWorkInGitProjectsOnly,
+                keywords = "restore undo git snapshot"
+            ), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     Triple(CheckpointSettings.MODE_OFF, L.common.off, L.checkpoint.projectCheckpoints.noCheckpointsAreMadeTheDefault),
                     Triple(CheckpointSettings.MODE_SELECTED, L.checkpoint.projectCheckpoints.projectsIChoose, L.checkpoint.projectCheckpoints.aNewChatInAProject),
@@ -122,17 +128,25 @@ fun ProjectCheckpointsScreen() {
                 SectionLabel(L.checkpoint.projectCheckpoints.keep)
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        ChoiceRow(L.checkpoint.projectCheckpoints.deleteCheckpointsOlderThan, s.retentionDays, listOf(7 to "7 days", 30 to "30 days", 90 to "90 days", 0 to L.common.never)) {
-                            scope.launch { ProjectCheckpoints.updateSettings(retentionDays = it).onFailure(::toastError) }
+                        SearchableSetting(SettingsSection.PROJECT_CHECKPOINTS, L.checkpoint.projectCheckpoints.deleteCheckpointsOlderThan, hint = L.checkpoint.projectCheckpoints.oldCheckpointsAreRemovedAutomaticallyThe, keywords = "retention days age cleanup") {
+                            ChoiceRow(L.checkpoint.projectCheckpoints.deleteCheckpointsOlderThan, s.retentionDays, listOf(7 to "7 days", 30 to "30 days", 90 to "90 days", 0 to L.common.never)) {
+                                scope.launch { ProjectCheckpoints.updateSettings(retentionDays = it).onFailure(::toastError) }
+                            }
                         }
-                        ChoiceRow(L.checkpoint.projectCheckpoints.atMostPerChat, s.maxPerChat, listOf(50 to "50", 100 to "100", 200 to "200", 0 to L.checkpoint.projectCheckpoints.noLimit)) {
-                            scope.launch { ProjectCheckpoints.updateSettings(maxPerChat = it).onFailure(::toastError) }
+                        SearchableSetting(SettingsSection.PROJECT_CHECKPOINTS, L.checkpoint.projectCheckpoints.atMostPerChat, keywords = "limit count maximum") {
+                            ChoiceRow(L.checkpoint.projectCheckpoints.atMostPerChat, s.maxPerChat, listOf(50 to "50", 100 to "100", 200 to "200", 0 to L.checkpoint.projectCheckpoints.noLimit)) {
+                                scope.launch { ProjectCheckpoints.updateSettings(maxPerChat = it).onFailure(::toastError) }
+                            }
                         }
-                        ChoiceRow(L.checkpoint.projectCheckpoints.spacePerProject, s.maxProjectMb, listOf(200 to "200 MB", 500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to L.checkpoint.projectCheckpoints.noLimit)) {
-                            scope.launch { ProjectCheckpoints.updateSettings(maxProjectMb = it).onFailure(::toastError) }
+                        SearchableSetting(SettingsSection.PROJECT_CHECKPOINTS, L.checkpoint.projectCheckpoints.spacePerProject, keywords = "storage size limit disk") {
+                            ChoiceRow(L.checkpoint.projectCheckpoints.spacePerProject, s.maxProjectMb, listOf(200 to "200 MB", 500 to "500 MB", 1024 to "1 GB", 2048 to "2 GB", 0 to L.checkpoint.projectCheckpoints.noLimit)) {
+                                scope.launch { ProjectCheckpoints.updateSettings(maxProjectMb = it).onFailure(::toastError) }
+                            }
                         }
-                        ChoiceRow(L.checkpoint.projectCheckpoints.skipFilesLargerThan, s.maxFileMb, listOf(5 to "5 MB", 20 to "20 MB", 50 to "50 MB", 100 to "100 MB")) {
-                            scope.launch { ProjectCheckpoints.updateSettings(maxFileMb = it).onFailure(::toastError) }
+                        SearchableSetting(SettingsSection.PROJECT_CHECKPOINTS, L.checkpoint.projectCheckpoints.skipFilesLargerThan, keywords = "file size limit big") {
+                            ChoiceRow(L.checkpoint.projectCheckpoints.skipFilesLargerThan, s.maxFileMb, listOf(5 to "5 MB", 20 to "20 MB", 50 to "50 MB", 100 to "100 MB")) {
+                                scope.launch { ProjectCheckpoints.updateSettings(maxFileMb = it).onFailure(::toastError) }
+                            }
                         }
                         Text(
                             L.checkpoint.projectCheckpoints.oldCheckpointsAreRemovedAutomaticallyThe,

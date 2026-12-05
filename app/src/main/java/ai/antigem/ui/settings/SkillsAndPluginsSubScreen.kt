@@ -43,6 +43,8 @@ import ai.antigem.ui.components.MarkdownContent
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.components.AgyAccent
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.data.skills.AgentSkillDto
 import ai.antigem.data.skills.AgentSkillsClient
 import ai.antigem.ui.components.AppToastHelper
@@ -168,6 +170,7 @@ fun SkillsAndPluginsSubScreen(
                 Tab(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
+                    modifier = Modifier.searchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.store, keywords = "google official plugins catalog marketplace"),
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Outlined.Storefront, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -180,10 +183,12 @@ fun SkillsAndPluginsSubScreen(
             // Tab Content
             when (selectedTab) {
                 0 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GitHubActionRow(
-                        L.settings.skillsAndPlugins.addSkillsFromGithub, L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate,
-                        L.settings.skillsAndPlugins.fromGithub, AgyAccent
-                    ) { showSkillsFromGitHub = true }
+                    SearchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.addSkillsFromGithub, hint = L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate, keywords = "repository install skill") {
+                        GitHubActionRow(
+                            L.settings.skillsAndPlugins.addSkillsFromGithub, L.settings.skillsAndPlugins.pickSkillsFromAnyRepositoryUpdate,
+                            L.settings.skillsAndPlugins.fromGithub, AgyAccent
+                        ) { showSkillsFromGitHub = true }
+                    }
                     SkillsTabView(
                         skills = skills,
                         isLoading = isSkillsLoading,
@@ -194,10 +199,12 @@ fun SkillsAndPluginsSubScreen(
                     )
                 }
                 1 -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GitHubActionRow(
-                        L.settings.skillsAndPlugins.installAPluginFromGithub, L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith,
-                        L.settings.skillsAndPlugins.fromGithub, AgyAccent
-                    ) { showPluginFromGitHub = true }
+                    SearchableSetting(SettingsSection.SKILLS_PLUGINS, L.settings.skillsAndPlugins.installAPluginFromGithub, hint = L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith, keywords = "repository plugin add") {
+                        GitHubActionRow(
+                            L.settings.skillsAndPlugins.installAPluginFromGithub, L.settings.skillsAndPlugins.antigravityOrClaudeCodePluginsWith,
+                            L.settings.skillsAndPlugins.fromGithub, AgyAccent
+                        ) { showPluginFromGitHub = true }
+                    }
                     InstalledPluginsTabView(
                         plugins = installedPlugins,
                         isLoading = isInstalledPluginsLoading,

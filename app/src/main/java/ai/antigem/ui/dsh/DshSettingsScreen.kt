@@ -61,6 +61,8 @@ import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.DshAccent
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** The pages of Settings → DeepSeek Harness (each opens from its row list). */
 enum class DshSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
@@ -181,7 +183,10 @@ private fun DshServerPage(backend: DshChatBackend) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val st = status
-        ClaudeCard {
+        ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.DSH_PAGE, L.dsh.settings.deepseekHarness, hint = L.dsh.settings.restartingOrStoppingEndsRepliesThat,
+            keywords = "install update restart stop version", page = "SERVER"
+        )) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ai.antigem.ui.agents.AgentMark(ai.antigem.domain.model.AgentKind.DSH, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
@@ -290,7 +295,10 @@ private fun DshServerPage(backend: DshChatBackend) {
 
         // ---- idle stop
         val cfg = config
-        if (st != null && st.installed && cfg != null) ClaudeCard {
+        if (st != null && st.installed && cfg != null) ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.DSH_PAGE, L.dsh.settings.stopWhenIdle, hint = L.dsh.settings.deepseekHarnessUsesAbout300Mb,
+            keywords = "idle memory ram minutes", page = "SERVER"
+        )) {
             Text(L.dsh.settings.stopWhenIdle, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Muted(L.dsh.settings.deepseekHarnessUsesAbout300Mb)
             Spacer(Modifier.height(8.dp))
@@ -317,7 +325,9 @@ private fun DshServerPage(backend: DshChatBackend) {
             )
         }
 
-        if (st != null && st.installed && st.custom_bin.isBlank()) ClaudeCard {
+        if (st != null && st.installed && st.custom_bin.isBlank()) ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.DSH_PAGE, L.dsh.settings.removeDeepseekHarness, keywords = "uninstall delete free storage", page = "SERVER"
+        )) {
             Text(L.dsh.settings.remove, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Muted(L.dsh.settings.freesAboutGbYourChatsStay(gb(st.install_size_bytes.takeIf { it > 0 } ?: 700_000_000L)))
             Spacer(Modifier.height(8.dp))
@@ -419,7 +429,12 @@ private fun DshPermissionsPage(backend: DshChatBackend) {
     val approvals by backend.approvals.collectAsState()
     LaunchedEffect(Unit) { backend.refreshApprovals() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(
+            L.dsh.settings.newChatsStartWith, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+            modifier = Modifier.searchableSetting(
+                SettingsSection.DSH_PAGE, L.dsh.settings.newChatsStartWith, keywords = "approval mode ask auto permission", page = "PERMISSIONS"
+            )
+        )
         ai.antigem.data.agent.dsh.DshApprovals.MODES.forEach { m ->
             ai.antigem.ui.claude.PickerOption(
                 title = ai.antigem.ui.dsh.dshApprovalLabel(m),

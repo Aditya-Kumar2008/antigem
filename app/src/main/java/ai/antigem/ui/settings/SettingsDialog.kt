@@ -2,6 +2,8 @@ package ai.antigem.ui.settings
 
 import ai.antigem.theme.pageWallpaper
 import ai.antigem.theme.chatPartBackground
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.ClaudeAccent
 import ai.antigem.ui.components.mergedIntoRow
@@ -97,7 +99,15 @@ import ai.antigem.data.daemon.ProjectItem
 import ai.antigem.data.daemon.IdeDaemonManager
 import ai.antigem.data.daemon.IdeApiClient
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchTarget
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
+/**
+ * The Settings pages. A new entry is found by Settings search on its own (title and subtitle). A new ROW on any page is
+ * found only when tagged where it is written: `SearchableSetting(SettingsSection.X, L.a.b.title, hint = …) { Row(…) }` or
+ * `Modifier.searchableSetting(…)` (see ui/settings/search/SettingsSearchApi.kt and the top of AGENTS.md).
+ */
 enum class SettingsSection(private val titleText: () -> String, private val subtitleText: () -> String) {
     MAIN({ L.settings.dialog.settingsPreferences }, { L.settings.dialog.configureYourAntigemExperience }),
     THEMES({ L.common.themes }, { L.settings.dialog.lightAndDarkModeAndThe }),
@@ -420,6 +430,35 @@ fun SettingsDialog(
     // Hoisted so the main list keeps its position while a sub-section is open
     val mainMenuScrollState = rememberScrollState()
 
+    // ---- search: open over the pages; a result opens its page, and Back from there comes back to the results
+    var searchOpen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var searchQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var searchReturn by remember { mutableStateOf<SettingsSection?>(null) }
+    // pages that can be opened now (an agent that is off has no pages)
+    val searchAvailable: (SettingsSection) -> Boolean = { s ->
+        when (s) {
+            SettingsSection.CLAUDE, SettingsSection.CLAUDE_PAGE -> claude != null && ai.antigem.domain.model.AgentKind.CLAUDE in enabledAgents
+            SettingsSection.OPENCODE, SettingsSection.OPENCODE_PAGE -> openCode != null && ai.antigem.domain.model.AgentKind.OPENCODE in enabledAgents
+            SettingsSection.CODEX, SettingsSection.CODEX_PAGE -> codex != null && ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
+            SettingsSection.DSH, SettingsSection.DSH_PAGE -> dsh != null && ai.antigem.domain.model.AgentKind.DSH in enabledAgents
+            SettingsSection.LOCAL -> ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
+            SettingsSection.ANTIGRAVITY, SettingsSection.AGY_CLI, SettingsSection.AGY_CLOUD, SettingsSection.AGY_VOICE,
+            SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.COMMANDS -> ai.antigem.domain.model.AgentKind.AGY in enabledAgents
+            else -> true
+        }
+    }
+    // built off the main thread when Settings opens (a few ms), again for another language or other agents
+    var searchIndex by remember { mutableStateOf<ai.antigem.ui.settings.search.SettingsSearchIndex?>(null) }
+    val mcpNames = mcpServers.map { it.name }
+    LaunchedEffect(ai.antigem.i18n.LanguageManager.currentId, ai.antigem.i18n.LanguageManager.version, enabledAgents, mcpNames, claude, openCode, codex, dsh) {
+        searchIndex = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching {
+                val search = ai.antigem.ui.settings.search.SettingsSearchData
+                search.build(searchAvailable, search.dynamic(context, mcpNames))
+            }.getOrNull()
+        }
+    }
+
     // Where agents run has edits not saved yet: every way out of it (Back, the back arrow, Done, Manage) asks first
     var serversUnsaved by remember { mutableStateOf(false) }
     // the way out the user took, waiting for their answer to "Unsaved server settings"
@@ -460,13 +499,46 @@ fun SettingsDialog(
 
     // Intercept system Back button
     BackHandler(enabled = true) {
-        leave {
-            if (currentSection != SettingsSection.MAIN) {
-                currentSection = currentSection.parent
-            } else {
-                onDismiss()
+        when {
+            searchOpen -> searchOpen = false
+            // a search result's page: back to the results
+            searchReturn == currentSection -> leave { searchReturn = null; searchOpen = true }
+            else -> leave {
+                searchReturn = null
+                if (currentSection != SettingsSection.MAIN) {
+                    currentSection = currentSection.parent
+                } else {
+                    onDismiss()
+                }
             }
         }
+    }
+
+    /** Opens a search result: its page (and sub-page), then the row scrolls into view and flashes. */
+    fun openSearchResult(e: ai.antigem.ui.settings.search.SettingsIndexEntry) {
+        leave {
+            when (e.section) {
+                SettingsSection.CLAUDE_PAGE -> e.page?.let { p -> ai.antigem.ui.claude.ClaudeSettingsPage.entries.firstOrNull { it.name == p }?.let { claudePage = it } }
+                SettingsSection.OPENCODE_PAGE -> e.page?.let { p -> ai.antigem.ui.opencode.OpenCodeSettingsPage.entries.firstOrNull { it.name == p }?.let { openCodePage = it } }
+                SettingsSection.CODEX_PAGE -> e.page?.let { p -> ai.antigem.ui.codex.CodexSettingsPage.entries.firstOrNull { it.name == p }?.let { codexPage = it } }
+                SettingsSection.DSH_PAGE -> e.page?.let { p -> ai.antigem.ui.dsh.DshSettingsPage.entries.firstOrNull { it.name == p }?.let { dshPage = it } }
+                SettingsSection.PET_EDIT -> e.page?.let { petEditId = it }
+                else -> Unit
+            }
+            val nav = ai.antigem.ui.settings.search.SettingsSearchNav
+            nav.target = if (e.kind == ai.antigem.ui.settings.search.SettingsIndexEntry.Kind.PAGE) null
+                else ai.antigem.ui.settings.search.SearchTarget(e.section, e.title, System.nanoTime())
+            searchOpen = false
+            currentSection = e.section
+            searchReturn = e.section
+        }
+    }
+    // a target whose row never showed (a long list that only builds what is on screen) doesn't wait for ever
+    val pendingTarget = ai.antigem.ui.settings.search.SettingsSearchNav.target
+    LaunchedEffect(pendingTarget?.token) {
+        val t = pendingTarget ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(4000)
+        ai.antigem.ui.settings.search.SettingsSearchNav.consume(t.token)
     }
 
     // the Language page's lists are read ahead (once, off the main thread), so it opens complete instead of filling in
@@ -522,7 +594,10 @@ fun SettingsDialog(
                 },
                 navigationIcon = {
                     IconButton(onClick = {
-                        leave {
+                        if (searchReturn == currentSection) {
+                            leave { searchReturn = null; searchOpen = true }
+                        } else leave {
+                            searchReturn = null
                             if (currentSection != SettingsSection.MAIN) {
                                 currentSection = currentSection.parent
                             } else {
@@ -538,6 +613,12 @@ fun SettingsDialog(
                     }
                 },
                 actions = {
+                    // the main page has the search field itself
+                    if (currentSection != SettingsSection.MAIN) {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Outlined.Search, L.settings.search.searchSettings, tint = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
                     TextButton(onClick = { leave(onDismiss) }) {
                         Text(
                             text = L.common.done,
@@ -610,6 +691,7 @@ fun SettingsDialog(
                         openCode = openCode,
                         codex = codex,
                         dsh = dsh,
+                        onSearch = { searchOpen = true },
                         onNavigate = { currentSection = it }
                     )
 
@@ -1020,6 +1102,32 @@ fun SettingsDialog(
                 }
             }
         }
+        // search over the pages (they stay as they were underneath, so Back from a result finds them unchanged)
+        AnimatedVisibility(
+            visible = searchOpen,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 24 },
+            exit = fadeOut(tween(140)),
+        ) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .pageWallpaper()
+                    .background(chatPartBackground())
+                    // touches stop here, not on the page underneath
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .windowInsetsPadding(WindowInsets.imeAnimationTarget)
+            ) {
+                ai.antigem.ui.settings.search.SettingsSearchScreen(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    index = searchIndex,
+                    onOpen = { openSearchResult(it) },
+                    onClose = { searchOpen = false }
+                )
+            }
+        }
     }
     } // ProvideBouncyOverscroll
 }
@@ -1044,6 +1152,7 @@ private fun MainSettingsMenu(
     codex: ai.antigem.data.agent.codex.CodexChatBackend? = null,
     dsh: ai.antigem.data.agent.dsh.DshChatBackend? = null,
     enabledAgents: Set<ai.antigem.domain.model.AgentKind> = setOf(ai.antigem.domain.model.AgentKind.AGY),
+    onSearch: (() -> Unit)? = null,
     onNavigate: (SettingsSection) -> Unit
 ) {
     val agyOn = ai.antigem.domain.model.AgentKind.AGY in enabledAgents
@@ -1128,6 +1237,7 @@ private fun MainSettingsMenu(
     SettingsRowList(
         scrollState = scrollState,
         cardBg = cardBg,
+        header = onSearch?.let { open -> { ai.antigem.ui.settings.search.SettingsSearchPill(open) } },
         groups = listOf(
             listOf(
                 row(SettingsSection.THEMES, Icons.Outlined.Palette, c.accentPink, ai.antigem.theme.ThemeManager.current.name),
@@ -1510,22 +1620,29 @@ private fun TermuxApiSubScreen(cardBg: Color, cardBorder: BorderStroke) {
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                TermuxApiModeOption(
-                    selected = mode == env.TERMUX_API_PROVIDER_BUILTIN,
-                    title = L.common.builtIn,
-                    tag = "No app needed",
-                    description = L.settings.dialog.antigemHandlesClipboardToastTorch,
-                    enabled = true,
-                    onClick = { choose(env.TERMUX_API_PROVIDER_BUILTIN) }
-                )
-                TermuxApiModeOption(
-                    selected = mode == env.TERMUX_API_PROVIDER_EXTERNAL,
-                    title = L.settings.dialog.antigemsTermuxApiApp,
-                    tag = if (appInstalled) null else "Install it first",
-                    description = "Every termux-* command goes to the app ($apiApp), all of them supported.",
-                    enabled = appInstalled || mode == env.TERMUX_API_PROVIDER_EXTERNAL,
-                    onClick = { choose(env.TERMUX_API_PROVIDER_EXTERNAL) }
-                )
+                SearchableSetting(
+                    SettingsSection.TERMUX_API, L.common.builtIn, hint = L.settings.dialog.antigemHandlesClipboardToastTorch,
+                    keywords = "handler commands clipboard torch"
+                ) {
+                    TermuxApiModeOption(
+                        selected = mode == env.TERMUX_API_PROVIDER_BUILTIN,
+                        title = L.common.builtIn,
+                        tag = "No app needed",
+                        description = L.settings.dialog.antigemHandlesClipboardToastTorch,
+                        enabled = true,
+                        onClick = { choose(env.TERMUX_API_PROVIDER_BUILTIN) }
+                    )
+                }
+                SearchableSetting(SettingsSection.TERMUX_API, L.settings.dialog.antigemsTermuxApiApp, keywords = "companion handler external") {
+                    TermuxApiModeOption(
+                        selected = mode == env.TERMUX_API_PROVIDER_EXTERNAL,
+                        title = L.settings.dialog.antigemsTermuxApiApp,
+                        tag = if (appInstalled) null else "Install it first",
+                        description = "Every termux-* command goes to the app ($apiApp), all of them supported.",
+                        enabled = appInstalled || mode == env.TERMUX_API_PROVIDER_EXTERNAL,
+                        onClick = { choose(env.TERMUX_API_PROVIDER_EXTERNAL) }
+                    )
+                }
                 if (mode == env.TERMUX_API_PROVIDER_EXTERNAL && !appInstalled) {
                     Text(
                         text = L.settings.dialog.theAppIsntInstalledTermuxCommands,
@@ -1682,7 +1799,9 @@ private fun ThemesSubScreen(
 
         // 3 Theme Options Cards
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.THEMES, L.settings.dialog.colorTheme, keywords = "dark light night mode system", jarvis = "theme_mode"
+            ).fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val themes = listOf(
@@ -1772,7 +1891,11 @@ private fun AppearanceSubScreen(
         // sample line; Apply saves it and restarts the screen, so every popup window takes it too (see AppFontScale)
         val appFontScale = ai.antigem.theme.LocalAppFontScale.current
         var pendingAppFontScale by remember(appFontScale) { mutableFloatStateOf(appFontScale) }
-        Column {
+        // its shown title has the size in it: search knows it by the plain one
+        Column(Modifier.searchableSetting(
+            SettingsSection.APPEARANCE, L.settings.dialog.appTextSize, hint = L.settings.dialog.settingsListsMenusAndDialogsChat,
+            keywords = "font zoom scale bigger smaller"
+        )) {
             Text(
                 text = L.settings.dialog.appTextSizeValue((pendingAppFontScale * 100).roundToInt()),
                 fontSize = 14.sp,
@@ -1850,7 +1973,10 @@ private fun AppearanceSubScreen(
 
         // Font Scaling Section
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.APPEARANCE, L.settings.dialog.chatTextSize, hint = L.settings.dialog.scalesMessagesMarkdownAndCodeBlocks,
+                keywords = "font zoom scale message bigger smaller", jarvis = "chat_font_scale"
+            ).fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1998,7 +2124,10 @@ private fun AppearanceSubScreen(
             shape = RoundedCornerShape(12.dp),
             color = cardBg,
             border = cardBorder,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.searchableSetting(
+                SettingsSection.APPEARANCE, L.settings.dialog.groupAgentSteps, hint = L.settings.dialog.runsOfThinkingAndToolCalls,
+                keywords = "fold collapse tool calls pill", jarvis = "group_agent_steps"
+            ).fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(
@@ -2040,7 +2169,10 @@ private fun AppearanceSubScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.foldAfterStepsInARow,
+                            keywords = "group agent minimum pill", jarvis = "group_steps_min"
+                        ).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         (1..6).forEach { n ->
@@ -2082,6 +2214,10 @@ private fun AppearanceSubScreen(
             Column {
                 Row(
                     modifier = Modifier
+                        .searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.showMessageStats, hint = L.settings.dialog.tokenCountsCachePercentageAndTime,
+                            keywords = "tokens usage time", jarvis = "show_message_stats"
+                        )
                         .fillMaxWidth()
                         .padding(16.dp)
                         .toggleRowSemantics(showMessageStats, onToggleShowMessageStats),
@@ -2123,6 +2259,10 @@ private fun AppearanceSubScreen(
                 )
                 Row(
                     modifier = Modifier
+                        .searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.showReplyCost, hint = L.settings.dialog.whatEachReplyCostWhenTheAgent,
+                            keywords = "price money dollars reply"
+                        )
                         .fillMaxWidth()
                         .alpha(if (showMessageStats) 1f else 0.45f)
                         .padding(start = 28.dp, end = 16.dp, top = 12.dp, bottom = 12.dp)
@@ -2174,7 +2314,12 @@ private fun AppearanceSubScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.APPEARANCE, L.settings.dialog.floatingAppSwitcher, hint = L.settings.dialog.theFloatingPillAcrossTheWhole,
+                        keywords = "pill pages overview handle"
+                    ).fillMaxWidth()
+                ) {
                     Text(
                         text = L.settings.dialog.floatingAppSwitcher,
                         fontSize = 14.sp,
@@ -2212,7 +2357,9 @@ private fun AppearanceSubScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.layoutOrientation, keywords = "switcher vertical horizontal direction"
+                        ).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val isVert = floatingSwitcherOrientation.equals("VERTICAL", ignoreCase = true)
@@ -2263,6 +2410,10 @@ private fun AppearanceSubScreen(
                 // Collapsed Pill Icon Selector
                 Text(
                     text = L.settings.dialog.collapsedIcon,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.APPEARANCE, L.settings.dialog.collapsedIcon, hint = L.settings.dialog.theIconOnTheSmallHandle,
+                        keywords = "switcher handle pill symbol"
+                    ),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -2335,7 +2486,10 @@ private fun AppearanceSubScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     val timeouts = listOf(0 to L.common.never, 3 to "3s", 5 to "5s", 10 to "10s", 15 to "15s")
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.APPEARANCE, L.settings.dialog.autoCollapseTimeout, hint = L.settings.dialog.automaticallyCollapsesIntoASmallHandle,
+                            keywords = "switcher hide seconds delay"
+                        ).fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         timeouts.forEach { (sec, label) ->
@@ -2370,6 +2524,9 @@ private fun AppearanceSubScreen(
                 // Customize Items Order & Visibility
                 Text(
                     text = L.settings.dialog.customizeIconsOrder,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.APPEARANCE, L.settings.dialog.customizeIconsOrder, keywords = "switcher reorder hide pages items"
+                    ),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -2496,7 +2653,9 @@ private fun AppearanceSubScreen(
                 // Reset Position Button
                 OutlinedButton(
                     onClick = onResetFloatingSwitcherPosition,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.APPEARANCE, L.settings.dialog.resetScreenPositionToRightCenter, keywords = "switcher pill move back"
+                    ).fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ClaudeTerracotta)
                 ) {
@@ -2541,7 +2700,10 @@ private fun AppearanceSubScreen(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(isTerminalLauncherEnabled, onToggleTerminalLauncher),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.APPEARANCE, L.settings.dialog.separateTerminalAppIcon, hint = L.settings.dialog.showADedicatedTerminalIconOn,
+                        keywords = "launcher home shortcut antiterm"
+                    ).fillMaxWidth().toggleRowSemantics(isTerminalLauncherEnabled, onToggleTerminalLauncher),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -2590,7 +2752,9 @@ private fun AppearanceSubScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f),
-                            modifier = Modifier.padding(bottom = 8.dp)
+                            modifier = Modifier.searchableSetting(
+                                SettingsSection.APPEARANCE, L.settings.dialog.launcherIconNameStyle, keywords = "antiterm termux terminal classic"
+                            ).padding(bottom = 8.dp)
                         )
 
                         // Option 1: AntiTerm
@@ -2836,7 +3000,10 @@ private fun ChatHeaderIconsCard(
         shape = RoundedCornerShape(14.dp),
         color = cardBg,
         border = cardBorder,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.searchableSetting(
+            SettingsSection.APPEARANCE, L.settings.dialog.chatHeaderIcons, hint = L.settings.dialog.shortcutButtonsInTheChatsTop,
+            keywords = "top bar toolbar buttons shortcuts"
+        ).fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -3120,7 +3287,9 @@ private fun McpSubScreen(
                     val isRefreshingAll = isRefreshing && refreshingServerName == null
                     OutlinedButton(
                         onClick = onRefreshAll,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.MCP, L.settings.dialog.testRefresh, keywords = "reload reconnect servers tools"
+                        ).weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         enabled = !isRefreshing && !isLoading,
                         contentPadding = PaddingValues(vertical = 10.dp, horizontal = 12.dp)
@@ -3147,7 +3316,9 @@ private fun McpSubScreen(
                             serverToEdit = null
                             showDialog = true
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.MCP, L.settings.dialog.addServer, keywords = "new mcp stdio remote url"
+                        ).weight(1f),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ClaudeTerracotta),
                         contentPadding = PaddingValues(vertical = 10.dp, horizontal = 12.dp)
@@ -3165,7 +3336,9 @@ private fun McpSubScreen(
                 // Browse Cascade MCP Marketplace button
                 OutlinedButton(
                     onClick = { showCascadeCatalogDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.MCP, L.settings.dialog.browseMcpCatalogMarketplace1Click, keywords = "store install servers"
+                    ).fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = ClaudeTerracotta),
                     border = BorderStroke(1.dp, ClaudeTerracotta.copy(alpha = 0.5f)),
@@ -3186,6 +3359,9 @@ private fun McpSubScreen(
         // Quick presets: a two-column grid of tiles, all visible without scrolling sideways
         Text(
             text = L.settings.dialog.quickPresetsTemplates,
+            modifier = Modifier.searchableSetting(
+                SettingsSection.MCP, L.settings.dialog.quickPresetsTemplates, keywords = "browser terminal notes stitch built-in"
+            ),
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
@@ -3429,7 +3605,8 @@ private fun McpSubScreen(
             }
 
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                // a server opened from Settings search
+                modifier = Modifier.searchTarget(SettingsSection.MCP, server.name).fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = CardDefaults.cardColors(containerColor = cardBg),
                 border = cardBorder
@@ -4445,7 +4622,8 @@ private fun TerminalSubScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().then(if (!remoteMode) Modifier.toggleRowSemantics(useSshTerminal, { onToggleUseSshTerminal(it) }) else Modifier),
+                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.useTerminalViaSsh, keywords = "remote shell termux sshd")
+                        .fillMaxWidth().then(if (!remoteMode) Modifier.toggleRowSemantics(useSshTerminal, { onToggleUseSshTerminal(it) }) else Modifier),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -4630,6 +4808,7 @@ private fun TerminalSubScreen(
         // Terminal Appearance Customization Card
         Text(
             text = L.settings.dialog.terminalCustomization,
+            modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.terminalCustomization, keywords = "appearance look style"),
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
@@ -4644,7 +4823,7 @@ private fun TerminalSubScreen(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Font Size
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.fontSize, keywords = "text zoom bigger smaller").fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4664,7 +4843,10 @@ private fun TerminalSubScreen(
 
                 // Cursor Style
                 Text(L.settings.dialog.cursorStyle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.cursorStyle, keywords = "caret block underline bar").fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     val cursorOptions = listOf("BLOCK" to "Block █", "UNDERLINE" to L.settings.dialog.underline, "BAR" to "Bar |")
                     cursorOptions.forEach { (style, label) ->
                         val isSel = cursorStyleState == style
@@ -4691,6 +4873,7 @@ private fun TerminalSubScreen(
                 Text(L.settings.dialog.scrollbackBuffer, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                 Row(
                     modifier = Modifier
+                        .searchableSetting(SettingsSection.TERMINAL, L.settings.dialog.scrollbackBuffer, keywords = "history lines rows")
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -4725,7 +4908,9 @@ private fun TerminalSubScreen(
 
                 // Floating session pill on/off
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(sessionPillEnabled, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalSessionPillEnabled(enabled) } }),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.TERMINAL, L.settings.dialog.floatingSessionPill, hint = L.settings.dialog.theSessionNameAtTheTop, keywords = "tab name label"
+                    ).fillMaxWidth().toggleRowSemantics(sessionPillEnabled, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalSessionPillEnabled(enabled) } }),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4751,7 +4936,10 @@ private fun TerminalSubScreen(
 
                 // The theme's wallpaper (or the user's picture) behind the terminal's text
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(ai.antigem.theme.ChatWallpaper.inTerminal, { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) }),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.TERMINAL, L.settings.dialog.wallpaperInTheTerminal, hint = L.settings.dialog.theThemesWallpaperOrYourPicture,
+                        keywords = "background picture image"
+                    ).fillMaxWidth().toggleRowSemantics(ai.antigem.theme.ChatWallpaper.inTerminal, { ai.antigem.theme.ChatWallpaper.changeInTerminal(it) }),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -4776,7 +4964,12 @@ private fun TerminalSubScreen(
                 }
 
                 // Where on the left edge the drawer swipe beats gesture navigation's Back
-                Column {
+                Column(
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.TERMINAL, L.settings.dialog.drawerSwipeArea, hint = L.settings.dialog.withGestureNavigationASwipeFrom,
+                        keywords = "gesture edge sessions back"
+                    )
+                ) {
                     Text(L.settings.dialog.drawerSwipeArea, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -4812,6 +5005,10 @@ private fun TerminalSubScreen(
                 var showExtraKeysEditor by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier
+                        .searchableSetting(
+                            SettingsSection.TERMINAL, L.settings.extraKeys.extraKeysAndShortcuts, hint = L.settings.extraKeys.theKeysAboveTheKeyboardAnd,
+                            keywords = "keyboard ctrl esc toolbar"
+                        )
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { showExtraKeysEditor = true }
@@ -4833,7 +5030,10 @@ private fun TerminalSubScreen(
 
                 // Keyboard input mode: text mode (keyboard toolbar + clipboard) or key presses only (TYPE_NULL)
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(charBasedInput, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalCharBasedInput(enabled) } }),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.TERMINAL, L.settings.dialog.characterBasedInput, hint = L.settings.dialog.forKeyboardsThatMisbehaveInThe,
+                        keywords = "keyboard ime typing"
+                    ).fillMaxWidth().toggleRowSemantics(charBasedInput, { enabled -> coroutineScope.launch { terminalPrefs.saveTerminalCharBasedInput(enabled) } }),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -5265,92 +5465,112 @@ private fun BackupsSubScreen(
 
         BackupSectionLabel(L.settings.dialog.backup)
 
-        BackupActionCard(
-            icon = Icons.Outlined.Inventory2,
-            title = L.settings.dialog.linuxEnvironment,
-            subtitle = L.settings.dialog.installedPackagesBinariesAndYourHome,
-            description = L.settings.dialog.aFullPortableCopyOfThe,
-            savesTo = StoragePaths.shortPath(envBackupDir) + "/bootrapz_<time>.zip",
-            cardBg = cardBg,
-            cardBorder = cardBorder
+        SearchableSetting(
+            SettingsSection.BACKUPS, L.settings.dialog.backUpEnvironment, hint = L.settings.dialog.installedPackagesBinariesAndYourHome,
+            keywords = "linux rootfs packages zip save"
         ) {
-            BackupPrimaryButton(
-                text = L.settings.dialog.backUpEnvironment,
-                icon = Icons.Outlined.Archive,
-                onClick = {
-                    if (isAnyServerRunning) {
-                        showServerRunningAlert = L.settings.dialog.backupRootfs
-                    } else {
-                        envBackupIncludeSecrets = false
-                        showEnvBackupDialog = true
+            BackupActionCard(
+                icon = Icons.Outlined.Inventory2,
+                title = L.settings.dialog.linuxEnvironment,
+                subtitle = L.settings.dialog.installedPackagesBinariesAndYourHome,
+                description = L.settings.dialog.aFullPortableCopyOfThe,
+                savesTo = StoragePaths.shortPath(envBackupDir) + "/bootrapz_<time>.zip",
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            ) {
+                BackupPrimaryButton(
+                    text = L.settings.dialog.backUpEnvironment,
+                    icon = Icons.Outlined.Archive,
+                    onClick = {
+                        if (isAnyServerRunning) {
+                            showServerRunningAlert = L.settings.dialog.backupRootfs
+                        } else {
+                            envBackupIncludeSecrets = false
+                            showEnvBackupDialog = true
+                        }
                     }
-                }
-            )
+                )
+            }
         }
 
-        BackupActionCard(
-            icon = Icons.Outlined.Chat,
-            title = L.settings.dialog.agentChats,
-            subtitle = L.settings.dialog.antigravityClaudeCodeCodexAndOpencode,
-            description = L.settings.dialog.chatsSettingsSkillsPluginsAndSign,
-            savesTo = StoragePaths.shortPath(StoragePaths.defaultBackupDir) + "/chats_backup_<time>.zip",
-            note = L.settings.dialog.includesYourAgentsSignIns,
-            cardBg = cardBg,
-            cardBorder = cardBorder
+        SearchableSetting(
+            SettingsSection.BACKUPS, L.settings.dialog.backUpChats, hint = L.settings.dialog.antigravityClaudeCodeCodexAndOpencode,
+            keywords = "agent history export save zip"
         ) {
-            BackupPrimaryButton(
-                text = L.settings.dialog.backUpChats,
-                icon = Icons.Outlined.CloudUpload,
-                onClick = {
-                    if (isAnyServerRunning) {
-                        showServerRunningAlert = L.settings.dialog.backupChats
-                    } else {
-                        showChatsBackupDialog = true
+            BackupActionCard(
+                icon = Icons.Outlined.Chat,
+                title = L.settings.dialog.agentChats,
+                subtitle = L.settings.dialog.antigravityClaudeCodeCodexAndOpencode,
+                description = L.settings.dialog.chatsSettingsSkillsPluginsAndSign,
+                savesTo = StoragePaths.shortPath(StoragePaths.defaultBackupDir) + "/chats_backup_<time>.zip",
+                note = L.settings.dialog.includesYourAgentsSignIns,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            ) {
+                BackupPrimaryButton(
+                    text = L.settings.dialog.backUpChats,
+                    icon = Icons.Outlined.CloudUpload,
+                    onClick = {
+                        if (isAnyServerRunning) {
+                            showServerRunningAlert = L.settings.dialog.backupChats
+                        } else {
+                            showChatsBackupDialog = true
+                        }
                     }
-                }
-            )
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
         BackupSectionLabel(L.settings.dialog.restore)
 
-        BackupActionCard(
-            icon = Icons.Outlined.SettingsBackupRestore,
-            title = L.settings.dialog.agentChats,
-            subtitle = L.settings.dialog.fromAChatsBackupZip,
-            description = L.settings.dialog.restoresTheAgentsYouPickFrom,
-            cardBg = cardBg,
-            cardBorder = cardBorder
+        SearchableSetting(
+            SettingsSection.BACKUPS, L.settings.dialog.restoreChats, hint = L.settings.dialog.fromAChatsBackupZip,
+            keywords = "agent history import zip"
         ) {
-            BackupSecondaryButton(
-                text = L.settings.dialog.restoreChats,
+            BackupActionCard(
                 icon = Icons.Outlined.SettingsBackupRestore,
-                onClick = {
-                    if (isAnyServerRunning) {
-                        showServerRunningAlert = L.settings.dialog.restoreChats2
-                    } else {
-                        showRestoreChatsDialog = true
+                title = L.settings.dialog.agentChats,
+                subtitle = L.settings.dialog.fromAChatsBackupZip,
+                description = L.settings.dialog.restoresTheAgentsYouPickFrom,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            ) {
+                BackupSecondaryButton(
+                    text = L.settings.dialog.restoreChats,
+                    icon = Icons.Outlined.SettingsBackupRestore,
+                    onClick = {
+                        if (isAnyServerRunning) {
+                            showServerRunningAlert = L.settings.dialog.restoreChats2
+                        } else {
+                            showRestoreChatsDialog = true
+                        }
                     }
-                }
-            )
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(4.dp))
         BackupSectionLabel(L.common.projects)
 
-        BackupActionCard(
-            icon = Icons.Outlined.Workspaces,
-            title = "IDE & AGY projects",
-            subtitle = L.settings.dialog.backUpOrRestoreSelectedProjects,
-            description = L.settings.dialog.pickProjectsFromTheIdeAnd,
-            cardBg = cardBg,
-            cardBorder = cardBorder
+        SearchableSetting(
+            SettingsSection.BACKUPS, L.settings.dialog.manageProjects, hint = L.settings.dialog.backUpOrRestoreSelectedProjects,
+            keywords = "ide agy workspace backup restore"
         ) {
-            BackupSecondaryButton(
-                text = L.settings.dialog.manageProjects,
-                icon = Icons.Outlined.FolderZip,
-                onClick = { showProjectsBackupRestoreDialog = true }
-            )
+            BackupActionCard(
+                icon = Icons.Outlined.Workspaces,
+                title = "IDE & AGY projects",
+                subtitle = L.settings.dialog.backUpOrRestoreSelectedProjects,
+                description = L.settings.dialog.pickProjectsFromTheIdeAnd,
+                cardBg = cardBg,
+                cardBorder = cardBorder
+            ) {
+                BackupSecondaryButton(
+                    text = L.settings.dialog.manageProjects,
+                    icon = Icons.Outlined.FolderZip,
+                    onClick = { showProjectsBackupRestoreDialog = true }
+                )
+            }
         }
     }
 
@@ -7020,7 +7240,9 @@ private fun DataProtectionSubScreen(
 
         // Feature 1: Accidental Uninstall Protection (Device Administrator)
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.DATA_PROTECTION, L.settings.dialog.accidentalUninstallProtection, keywords = "device admin remove app lock"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
@@ -7159,7 +7381,10 @@ private fun DataProtectionSubScreen(
 
         // Feature 2: Clear Data Shield (ManageSpaceActivity)
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.DATA_PROTECTION, L.settings.dialog.appInfoClearDataShield, hint = L.settings.dialog.replacesClearDataWithTheSpace,
+                keywords = "wipe storage manage space"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
@@ -7484,7 +7709,12 @@ private fun CommandsSubScreen(
         // ==========================================
         // 1. ARTIFACT REVIEW POLICY
         // ==========================================
-        Column {
+        Column(
+            modifier = Modifier.searchableSetting(
+                SettingsSection.COMMANDS, L.settings.dialog.artifactReviewPolicy, hint = L.settings.dialog.controlsWhetherTheAssistantAsksYou,
+                keywords = "approve documents plans turbo"
+            )
+        ) {
             Text(
                 text = L.settings.dialog.artifactReviewPolicy,
                 fontSize = 14.sp,
@@ -7600,7 +7830,12 @@ private fun CommandsSubScreen(
         // ==========================================
         // 2. SECURITY PRESETS
         // ==========================================
-        Column {
+        Column(
+            modifier = Modifier.searchableSetting(
+                SettingsSection.COMMANDS, L.settings.dialog.securityPresets, hint = L.settings.dialog.controlsTerminalCommandExecutionAndFile,
+                keywords = "auto run turbo full machine permissions"
+            )
+        ) {
             Text(
                 text = L.settings.dialog.securityPresets,
                 fontSize = 14.sp,
@@ -7836,7 +8071,10 @@ private fun CommandsSubScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(activeSandbox, { onSetGlobalTerminalSandbox(it) }),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.COMMANDS, L.settings.dialog.terminalSandboxIsolation, hint = L.settings.dialog.isolatesCommandsInASandboxWithout,
+                        keywords = "safe secure container commands"
+                    ).fillMaxWidth().toggleRowSemantics(activeSandbox, { onSetGlobalTerminalSandbox(it) }),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -7869,7 +8107,10 @@ private fun CommandsSubScreen(
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(requireApprovalForFileEdits, onSetRequireApprovalForFileEdits),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.COMMANDS, L.settings.dialog.reviewFileEditsWrites, hint = L.settings.dialog.promptForConfirmationBeforeAssistant,
+                        keywords = "approve confirm changes"
+                    ).fillMaxWidth().toggleRowSemantics(requireApprovalForFileEdits, onSetRequireApprovalForFileEdits),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -7925,7 +8166,10 @@ private fun CommandsSubScreen(
 
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.COMMANDS, L.settings.dialog.granularPermissionGrants, hint = L.settings.dialog.explicitAllowDenyAndAskRules,
+                    keywords = "allow deny ask rules add"
+                ).fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -8134,7 +8378,12 @@ private fun CommandsSubScreen(
         // ==========================================
         // 5. PROJECT OVERRIDES & INHERITANCE (NEW!)
         // ==========================================
-        Column {
+        Column(
+            modifier = Modifier.searchableSetting(
+                SettingsSection.COMMANDS, L.settings.dialog.projectOverridesInheritance, hint = L.settings.dialog.projectsCanInheritTheGlobalPolicy,
+                keywords = "per workspace policy repo"
+            )
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -8313,7 +8562,12 @@ private fun CommandsSubScreen(
         // ==========================================
         // 5. APPROVAL SCOPE & PERSISTENCE BANNER
         // ==========================================
-        Column {
+        Column(
+            modifier = Modifier.searchableSetting(
+                SettingsSection.COMMANDS, L.settings.dialog.defaultApprovalScope, hint = L.settings.dialog.whenYouClickApproveOnA,
+                keywords = "approve once chat workspace remember"
+            )
+        ) {
             Text(
                 text = L.settings.dialog.defaultApprovalScope,
                 fontSize = 14.sp,
@@ -8729,7 +8983,10 @@ private fun DiagnosticsSubScreen(
                     pendingInspectorRestart = targetState
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(isNetworkInspectorEnabled, onToggleNetworkInspector),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.DIAGNOSTICS, L.settings.dialog.networkInspectorLiveLogs, hint = L.settings.dialog.inspectIdeBridgeHttpAgyDaemon,
+                        keywords = "http requests traffic debug"
+                    ).fillMaxWidth().toggleRowSemantics(isNetworkInspectorEnabled, onToggleNetworkInspector),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -8792,7 +9049,10 @@ private fun DiagnosticsSubScreen(
 
                     // Floating Inspector Bubble toggle
                     Row(
-                        modifier = Modifier.fillMaxWidth().toggleRowSemantics(isFloatingNetworkInspectorEnabled, onToggleFloatingNetworkInspector),
+                        modifier = Modifier.searchableSetting(
+                            SettingsSection.DIAGNOSTICS, L.settings.dialog.floatingNetworkBubble, hint = L.settings.dialog.showOnScreenDraggablePillWith,
+                            keywords = "overlay pill inspector"
+                        ).fillMaxWidth().toggleRowSemantics(isFloatingNetworkInspectorEnabled, onToggleFloatingNetworkInspector),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -8857,7 +9117,10 @@ private fun DiagnosticsSubScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().toggleRowSemantics(isFloatingDiagnosticsEnabled, onToggleFloatingDiagnostics),
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.DIAGNOSTICS, L.settings.dialog.floatingDiagnosticsHud, hint = L.settings.dialog.liveOnScreenThreadQueueConnection,
+                        keywords = "performance overlay threads fps"
+                    ).fillMaxWidth().toggleRowSemantics(isFloatingDiagnosticsEnabled, onToggleFloatingDiagnostics),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -9057,7 +9320,11 @@ private fun DiagnosticsSubScreen(
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(
+                modifier = Modifier.searchableSetting(
+                    SettingsSection.DIAGNOSTICS, L.settings.dialog.crashThisApp, hint = L.settings.dialog.crashThisAppWarning, keywords = "test report debug"
+                ).padding(16.dp)
+            ) {
                 Text(
                     text = L.settings.dialog.crashThisApp,
                     fontSize = 14.5.sp,
@@ -9189,7 +9456,9 @@ private fun AboutSubScreen(
 
         // 2. Package & Environment Details
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.ABOUT, L.settings.dialog.buildPackageInformation, keywords = "version application id architecture variant"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
@@ -9321,7 +9590,10 @@ private fun AboutSubScreen(
 
         // 3. Updates Card
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.ABOUT, L.settings.dialog.softwareUpdates, hint = L.settings.dialog.checksGithubReleasesForNewVersions,
+                keywords = "check new version upgrade"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
@@ -9441,7 +9713,10 @@ private fun AboutSubScreen(
 
         // 4. AGY IDE Bridge Server & Downloads Card
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.ABOUT, L.settings.dialog.agyIdeBridgeBinary, hint = L.settings.dialog.exportTheCompiledAgyIdeBridge,
+                keywords = "export downloads save file"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder
@@ -9590,7 +9865,9 @@ private fun AboutSubScreen(
 
         // 5. GitHub & External Links
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.ABOUT, L.settings.dialog.resourcesRepository, keywords = "discord github community links help"
+            ).fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = CardDefaults.cardColors(containerColor = cardBg),
             border = cardBorder

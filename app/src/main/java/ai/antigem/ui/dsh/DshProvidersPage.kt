@@ -98,6 +98,8 @@ import ai.antigem.data.agent.dsh.DshModel
 import ai.antigem.data.agent.dsh.DshProviderTestResult
 import ai.antigem.data.agent.dsh.DshSettings
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.QuotaAmber
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.theme.QuotaRed
@@ -436,7 +438,10 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
         }
     }
 
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.DSH_PAGE, L.dsh.providers.defaultModel, hint = L.dsh.providers.usedWhenDeepseekHarnessStartsAnd,
+        keywords = "model picker new chats", page = "PROVIDERS"
+    )) {
         Text(L.dsh.providers.defaultModel, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
             L.dsh.providers.usedWhenDeepseekHarnessStartsAnd,
@@ -463,7 +468,10 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
 
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(L.dsh.providers.reasoningEffort, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+            Text(
+                L.dsh.providers.reasoningEffort, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+                modifier = Modifier.searchableSetting(SettingsSection.DSH_PAGE, L.dsh.providers.reasoningEffort, keywords = "thinking level", page = "PROVIDERS")
+            )
             if (effortSaving) {
                 Spacer(Modifier.width(8.dp))
                 CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = DshAccent)
@@ -490,7 +498,10 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
             OutlinedTextField(
                 maxText, { maxText = it.filter(Char::isDigit).take(9) }, label = { Text(L.dsh.providers.maxOutputTokens) }, singleLine = true,
                 isError = maxValue == null, placeholder = { Text("32768") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.searchableSetting(
+                    SettingsSection.DSH_PAGE, L.dsh.providers.maxOutputTokens, hint = L.dsh.providers.theMostOneReplyMayWrite,
+                    keywords = "limit length reply", page = "PROVIDERS"
+                ).weight(1f),
                 supportingText = { Text(L.dsh.providers.theMostOneReplyMayWrite) }
             )
             if (maxValue != null && maxValue != savedMax) {
@@ -512,7 +523,10 @@ private fun ProvDefaultModelCard(cfg: DshConfig, models: List<DshModel>, setting
         }
 
         Row(
-            Modifier.fillMaxWidth().padding(top = 4.dp).toggleRowSemantics(titles, { setTitles(it) }),
+            Modifier.searchableSetting(
+                SettingsSection.DSH_PAGE, L.dsh.providers.chatTitlesByTheModel, hint = L.dsh.providers.oneSmallExtraRequestPerChat,
+                keywords = "name rename automatic", page = "PROVIDERS"
+            ).fillMaxWidth().padding(top = 4.dp).toggleRowSemantics(titles, { setTitles(it) }),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
@@ -644,7 +658,10 @@ private fun ProvBuiltinCard(cfg: DshConfig, onOpen: (DshBuiltinProvider) -> Unit
     // the bridge lists DeepSeek and OpenRouter first; the rest open on demand (those with a key stay in view)
     val short = all.filterIndexed { i, p -> i < 6 || cfg.hasKey(p.id) || p.id == cfg.provider }
     val shown = if (showAll) all else short
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.DSH_PAGE, L.dsh.providers.builtInProviders, hint = L.dsh.providers.tapOneToAddItsKey,
+        keywords = "api key deepseek openrouter", page = "PROVIDERS"
+    )) {
         Text(L.dsh.providers.builtInProviders, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
             L.dsh.providers.tapOneToAddItsKey,
@@ -773,7 +790,10 @@ private fun ProvCustomCard(
     onDelete: (DshCustomProvider) -> Unit
 ) {
     val muted = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-    ClaudeCard {
+    ClaudeCard(Modifier.searchableSetting(
+        SettingsSection.DSH_PAGE, L.dsh.providers.customProviders, hint = L.dsh.providers.anyOtherEndpointAGatewaySail,
+        keywords = "endpoint base url gateway", page = "PROVIDERS"
+    )) {
         Text(L.dsh.providers.customProviders, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text(
             L.dsh.providers.anyOtherEndpointAGatewaySail,

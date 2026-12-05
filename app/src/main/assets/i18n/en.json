@@ -11231,7 +11231,22 @@
     "homescreen.shortcutIcon.couldntSaveTheIcon": "Couldn't save the icon.",
     "homescreen.shortcutIcon.iconNumber": "Icon {number}",
     "homescreen.shortcutIcon.colorNumber": "Color {number}",
-    "homescreen.shortcutIcon.noAppToPickAPicture": "No app to pick a picture with."
+    "homescreen.shortcutIcon.noAppToPickAPicture": "No app to pick a picture with.",
+    "settings.search.searchSettings": "Search settings",
+    "settings.search.recentSearches": "Recent searches",
+    "settings.search.recentlyOpened": "Recently opened",
+    "settings.search.searchEverySettingByItsName": "Search every setting by its name, what it does or another word for it.",
+    "settings.search.nothingFoundForQuery": "Nothing found for “{query}”",
+    "settings.search.tryOtherWordsLikeKeyboardOr": "Try other words, like “keyboard” or “buzz”.",
+    "settings.search.removeQuery": "Remove {query}",
+    "settings.search.clearSearch": "Clear search",
+    "settings.search.closeSearch": "Close search",
+    "settings.search.countResults": {
+      "one": "{count} result",
+      "other": "{count} results"
+    },
+    "settings.dialog.appTextSize": "App text size",
+    "settings.dialog.chatTextSize": "Chat text size"
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",

@@ -1,6 +1,7 @@
 package ai.antigem.ui.settings
 
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.ChatWallpaper
 import ai.antigem.theme.ClaudeTerracotta
 import ai.antigem.theme.ThemeManager
@@ -72,7 +73,10 @@ fun ChatWallpaperCard(cardBg: Color) {
         shape = RoundedCornerShape(12.dp),
         color = cardBg,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.searchableSetting(
+            SettingsSection.THEMES, L.settings.chatWallpaper.title, hint = L.settings.chatWallpaper.hint,
+            keywords = "background picture image photo"
+        ).fillMaxWidth()
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(L.settings.chatWallpaper.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
@@ -165,6 +169,10 @@ fun ChatWallpaperCard(cardBg: Color) {
                 Spacer(Modifier.height(6.dp))
                 Row(
                     Modifier
+                        .searchableSetting(
+                            SettingsSection.THEMES, L.settings.chatWallpaper.soften, hint = L.settings.chatWallpaper.softenHint,
+                            keywords = "blur wallpaper"
+                        )
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable(role = Role.Switch) { ChatWallpaper.changeSoften(!ChatWallpaper.soften) }

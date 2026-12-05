@@ -26,6 +26,7 @@ import ai.antigem.ui.browser.PluginRepositories
 import ai.antigem.ui.browser.PluginVersions
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 @Composable
 fun WebViewExtensionsScreen(onChanged: () -> Unit) {
@@ -84,7 +85,8 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
     Column(Modifier.fillMaxSize().bouncyVerticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TabRow(selectedTabIndex = tab) {
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(L.common.installed) })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(L.settings.webViewExtensions.repositories) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(L.settings.webViewExtensions.repositories) },
+                modifier = Modifier.searchableSetting(SettingsSection.WEBVIEW_EXTENSIONS, L.settings.webViewExtensions.repositories, keywords = "github plugin store sdk"))
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
@@ -98,7 +100,10 @@ fun WebViewExtensionsScreen(onChanged: () -> Unit) {
         Text(L.settings.webViewExtensions.installCustomAntigemPluginsFromZip, style = MaterialTheme.typography.bodyMedium)
         Text(L.settings.webViewExtensions.toCreateAPluginWithYour, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !busy, onClick = { update = null; picker.launch(arrayOf("*/*")) }) { Text(L.settings.webViewExtensions.installZip) }
+            Button(modifier = Modifier.searchableSetting(
+                SettingsSection.WEBVIEW_EXTENSIONS, L.settings.webViewExtensions.installZip, hint = L.settings.webViewExtensions.installCustomAntigemPluginsFromZip,
+                keywords = "plugin file add"
+            ), enabled = !busy, onClick = { update = null; picker.launch(arrayOf("*/*")) }) { Text(L.settings.webViewExtensions.installZip) }
             OutlinedButton(enabled = !busy, onClick = { runOperation { manager.refreshExtensions(); null } }) { Text(L.common.refresh) }
             if (busy) CircularProgressIndicator(Modifier.size(24.dp))
         }

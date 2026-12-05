@@ -46,6 +46,8 @@ import ai.antigem.ui.components.mergedIntoRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → REA: sets up REA (reverse engineering for agents) in a proot-distro Ubuntu container, part by part,
@@ -114,94 +116,112 @@ fun ReaScreen(
         }
 
         // Step 1: setup files, downloaded on demand (nothing of REA ships in the app)
-        StepCard(
-            1, L.settings.rea.setupFiles,
-            when {
-                state.filesUpdate != null -> L.common.update
-                state.filesVersion != null -> "v${state.filesVersion}"
-                else -> null
-            },
-            cardBg, cardBorder,
-            badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
-        ) {
-            Hint(L.settings.rea.reasSetupScriptsReaSetupSh)
-            SourceRow(state.source, enabled = !busy)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchableSetting(SettingsSection.REA, L.settings.rea.setupFiles, hint = L.settings.rea.reasSetupScriptsReaSetupSh, keywords = "download scripts update source") {
+            StepCard(
+                1, L.settings.rea.setupFiles,
                 when {
-                    state.filesVersion == null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.getSetupFiles)
+                    state.filesUpdate != null -> L.common.update
+                    state.filesVersion != null -> "v${state.filesVersion}"
+                    else -> null
+                },
+                cardBg, cardBorder,
+                badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+            ) {
+                Hint(L.settings.rea.reasSetupScriptsReaSetupSh)
+                SourceRow(state.source, enabled = !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        state.filesVersion == null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.getSetupFiles)
+                        }
+                        state.filesUpdate != null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.updateToVFilesupdate(state.filesUpdate))
+                        }
+                        else -> OutlinedButton(enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
                     }
-                    state.filesUpdate != null -> Button(enabled = !busy, onClick = ReaManager::downloadSetupFiles) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.updateToVFilesupdate(state.filesUpdate))
+                    if (state.filesVersion != null && state.filesUpdate == null) {
+                        TextButton(enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
                     }
-                    else -> OutlinedButton(enabled = !busy, onClick = ReaManager::downloadSetupFiles) { Text(L.settings.rea.downloadAgain) }
                 }
-                if (state.filesVersion != null && state.filesUpdate == null) {
-                    TextButton(enabled = !busy, onClick = ReaManager::checkForUpdate) { Text(L.common.checkForUpdate) }
-                }
+                ReaTaskOutput(state, "files")
             }
-            ReaTaskOutput(state, "files")
         }
 
         // Step 2: the parts, installed one by one or several at once
-        InstallStep(state, cardBg, cardBorder)
+        SearchableSetting(SettingsSection.REA, L.common.install, keywords = "jadx apktool ubuntu components") {
+            InstallStep(state, cardBg, cardBorder)
+        }
 
         // Step 3: which tools agents see
-        StepCard(
-            3, L.settings.rea.toolGroups,
-            if (state.groups.isNotEmpty()) "${state.groups.size} groups" else null,
-            cardBg, cardBorder
-        ) {
-            Hint(L.settings.rea.reaHasOver200ToolsTool)
-            if (state.groups.isNotEmpty()) {
-                val grouped = state.allToolNames.size - state.ungrouped.size
-                Mono(
-                    L.settings.rea.groupscountGroupsGroupedOf(state.groups.size, grouped, state.allToolNames.size, (if (state.ungrouped.isNotEmpty()) L.settings.rea.ungroupedcountToolsInNoGroup(state.ungrouped.size) else ""), (state.toolsServer?.let { L.settings.rea.toolListFromValue(it) } ?: L.settings.rea.toolListInstallReaToRead))
-                )
-            } else {
-                Hint(L.settings.rea.theDefaultGroupsComeWithThe)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = state.groups.isNotEmpty() || state.filesReady, onClick = onOpenGroups) {
-                    Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.editToolGroups)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.toolGroups, hint = L.settings.rea.reaHasOver200ToolsTool, keywords = "tools filter") {
+            StepCard(
+                3, L.settings.rea.toolGroups,
+                if (state.groups.isNotEmpty()) "${state.groups.size} groups" else null,
+                cardBg, cardBorder
+            ) {
+                Hint(L.settings.rea.reaHasOver200ToolsTool)
+                if (state.groups.isNotEmpty()) {
+                    val grouped = state.allToolNames.size - state.ungrouped.size
+                    Mono(
+                        L.settings.rea.groupscountGroupsGroupedOf(state.groups.size, grouped, state.allToolNames.size, (if (state.ungrouped.isNotEmpty()) L.settings.rea.ungroupedcountToolsInNoGroup(state.ungrouped.size) else ""), (state.toolsServer?.let { L.settings.rea.toolListFromValue(it) } ?: L.settings.rea.toolListInstallReaToRead))
+                    )
+                } else {
+                    Hint(L.settings.rea.theDefaultGroupsComeWithThe)
                 }
-                OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.rea.refreshToolList) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = state.groups.isNotEmpty() || state.filesReady, onClick = onOpenGroups) {
+                        Icon(Icons.Outlined.Category, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.editToolGroups)
+                    }
+                    OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.rea.refreshToolList) }
+                }
+                ReaTaskOutput(state, "tools")
             }
-            ReaTaskOutput(state, "tools")
         }
 
         // Step 4: connecting it to an agent happens in that agent's MCP settings, the same way for every agent
-        StepCard(4, L.settings.rea.connectReaToYourAgent, null, cardBg, cardBorder) {
-            ConnectGuide(state)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.connectReaToYourAgent, keywords = "mcp server claude codex") {
+            StepCard(4, L.settings.rea.connectReaToYourAgent, null, cardBg, cardBorder) {
+                ConnectGuide(state)
+            }
         }
 
         // Step 5: health check
-        StepCard(5, L.settings.rea.checkItWorks, null, cardBg, cardBorder) {
-            Hint(L.settings.rea.runsReaDoctorInUbuntuIt)
-            OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::runDoctor) {
-                Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.runHealthCheck)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.checkItWorks, hint = L.settings.rea.runsReaDoctorInUbuntuIt, keywords = "doctor health test") {
+            StepCard(5, L.settings.rea.checkItWorks, null, cardBg, cardBorder) {
+                Hint(L.settings.rea.runsReaDoctorInUbuntuIt)
+                OutlinedButton(enabled = !busy && state.usable, onClick = ReaManager::runDoctor) {
+                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.rea.runHealthCheck)
+                }
+                ReaTaskOutput(state, "doctor")
+                Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                listOf(
+                    L.settings.rea.useReaToFindTheApk,
+                    L.settings.rea.withReaIsComExampleApp,
+                    L.settings.rea.decompileTheMainactivityOfComExample
+                ).forEach { CopyLine(it) }
             }
-            ReaTaskOutput(state, "doctor")
-            Text(L.settings.rea.tryInChat, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            listOf(
-                L.settings.rea.useReaToFindTheApk,
-                L.settings.rea.withReaIsComExampleApp,
-                L.settings.rea.decompileTheMainactivityOfComExample
-            ).forEach { CopyLine(it) }
         }
 
-        SkillPluginCard(state, busy, cardBg, cardBorder, onOpenPlugins)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.reaSkillForAgentsOptional, hint = L.settings.rea.aSkillsOnlyPluginFromThe, keywords = "plugin skill install") {
+            SkillPluginCard(state, busy, cardBg, cardBorder, onOpenPlugins)
+        }
 
         // Optional: adb to this phone, for REA's device tools
-        InfoCard(L.settings.rea.phoneAccessOptional, cardBg, cardBorder, pill = if (adb.connectedDevice != null) L.settings.rea.connected to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
-            Hint(L.settings.rea.reasPhoneToolsInstalledAppsPulling)
-            val device = adb.connectedDevice
-            if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+        SearchableSetting(SettingsSection.REA, L.settings.rea.phoneAccessOptional, hint = L.settings.rea.reasPhoneToolsInstalledAppsPulling, keywords = "adb device") {
+            InfoCard(L.settings.rea.phoneAccessOptional, cardBg, cardBorder, pill = if (adb.connectedDevice != null) L.settings.rea.connected to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
+                Hint(L.settings.rea.reasPhoneToolsInstalledAppsPulling)
+                val device = adb.connectedDevice
+                if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+            }
         }
 
-        WebsitesCard(state, cardBg, cardBorder)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.websitesOptional, hint = L.settings.rea.letAgentsAnalyzeWebsitesOpenIn, keywords = "browser web devtools") {
+            WebsitesCard(state, cardBg, cardBorder)
+        }
 
-        ManualSetupCard(state, cardBg, cardBorder)
+        SearchableSetting(SettingsSection.REA, L.settings.rea.setUpInTheTerminal, hint = L.settings.rea.preferTheTerminalOrSettingUp, keywords = "manual commands shell") {
+            ManualSetupCard(state, cardBg, cardBorder)
+        }
 
         RemoveCard(state, busy, cardBg, cardBorder) { confirm = it }
     }
@@ -519,11 +539,13 @@ private fun WebsitesCard(state: ReaManager.State, cardBg: Color, cardBorder: Bor
         pill = if (bridge.reaOn) L.common.listening to Amber else null
     ) {
         Hint(L.settings.rea.letAgentsAnalyzeWebsitesOpenIn)
-        SwitchRow(
-            L.settings.rea.websiteAnalysis,
-            L.settings.rea.addsTheWebsitesToolGroupAnd,
-            state.webEnabled, enabled = state.ready
-        ) { ReaManager.setWebEnabled(it) }
+        SearchableSetting(SettingsSection.REA, L.settings.rea.websiteAnalysis, hint = L.settings.rea.addsTheWebsitesToolGroupAnd, keywords = "web tools browser") {
+            SwitchRow(
+                L.settings.rea.websiteAnalysis,
+                L.settings.rea.addsTheWebsitesToolGroupAnd,
+                state.webEnabled, enabled = state.ready
+            ) { ReaManager.setWebEnabled(it) }
+        }
         if (!state.webEnabled) return@InfoCard
         if (!state.usable) Hint(L.settings.rea.installReaAndTheMcpLauncher)
         Hint(L.settings.rea.reaServersYouAlreadyAddedOnly)
@@ -621,7 +643,8 @@ private fun RemoveCard(state: ReaManager.State, busy: Boolean, cardBg: Color, ca
     if (state.installed.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.searchableSetting(SettingsSection.REA, L.settings.rea.removeRea2, keywords = "uninstall delete container")
+            .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.common.remove, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { open = !open }) { Text(if (open) L.common.hide else L.common.show, fontSize = 12.5.sp) }

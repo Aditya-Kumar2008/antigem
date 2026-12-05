@@ -82,6 +82,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import androidx.compose.ui.semantics.Role
@@ -169,7 +172,12 @@ fun AgyCloudSettingsCard(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(enabled, { AgyCloud.setEnabled(it) })) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.AGY_CLOUD, L.cloud.agyCloudUi.cloudAgents, hint = L.cloud.agyCloudUi.antigravityChatsCanRunOnA, keywords = "remote vm google machine"
+                    ).toggleRowSemantics(enabled, { AgyCloud.setEnabled(it) })
+                ) {
                     Icon(Icons.Outlined.Cloud, null, tint = GeminiBlue, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(L.cloud.agyCloudUi.cloudAgents, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.weight(1f))
@@ -195,30 +203,34 @@ fun AgyCloudSettingsCard(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
-                    CloudSettingsRow(
-                        icon = Icons.Outlined.Cloud,
-                        title = L.cloud.agyCloudUi.cloudProjectsRepos,
-                        value = when {
-                            loading && projects.isEmpty() -> L.common.loading
-                            cloudError != null && projects.isEmpty() -> L.cloud.agyCloudUi.notReady
-                            projects.size == 1 -> "1 project"
-                            else -> "${projects.size} projects"
-                        },
-                        onClick = { dialogTab = 0 }
-                    )
+                    SearchableSetting(SettingsSection.AGY_CLOUD, L.cloud.agyCloudUi.cloudProjectsRepos, keywords = "repositories github vm") {
+                        CloudSettingsRow(
+                            icon = Icons.Outlined.Cloud,
+                            title = L.cloud.agyCloudUi.cloudProjectsRepos,
+                            value = when {
+                                loading && projects.isEmpty() -> L.common.loading
+                                cloudError != null && projects.isEmpty() -> L.cloud.agyCloudUi.notReady
+                                projects.size == 1 -> "1 project"
+                                else -> "${projects.size} projects"
+                            },
+                            onClick = { dialogTab = 0 }
+                        )
+                    }
                     HorizontalDivider(Modifier.padding(start = 48.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
-                    CloudSettingsRow(
-                        icon = Icons.Outlined.Link,
-                        title = L.cloud.agyCloudUi.connectionsGithubDrive,
-                        value = when {
-                            !githubChecked -> "…"
-                            github == null -> ""
-                            github!!.connected -> L.cloud.agyCloudUi.githubConnected
-                            github!!.expired -> L.cloud.agyCloudUi.githubExpired
-                            else -> L.cloud.agyCloudUi.githubNotConnected
-                        },
-                        onClick = { dialogTab = 1 }
-                    )
+                    SearchableSetting(SettingsSection.AGY_CLOUD, L.cloud.agyCloudUi.connectionsGithubDrive, keywords = "link accounts google plugins") {
+                        CloudSettingsRow(
+                            icon = Icons.Outlined.Link,
+                            title = L.cloud.agyCloudUi.connectionsGithubDrive,
+                            value = when {
+                                !githubChecked -> "…"
+                                github == null -> ""
+                                github!!.connected -> L.cloud.agyCloudUi.githubConnected
+                                github!!.expired -> L.cloud.agyCloudUi.githubExpired
+                                else -> L.cloud.agyCloudUi.githubNotConnected
+                            },
+                            onClick = { dialogTab = 1 }
+                        )
+                    }
                 }
             }
             cloudError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }

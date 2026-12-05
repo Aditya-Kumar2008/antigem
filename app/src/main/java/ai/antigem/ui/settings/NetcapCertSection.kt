@@ -4,6 +4,8 @@ import ai.antigem.data.netcap.NetcapCert
 import ai.antigem.data.netcap.NetcapCertTask
 import ai.antigem.data.netcap.NetcapManager
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.QuotaGreen
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
@@ -74,7 +76,9 @@ internal fun NetcapCertSection(cardBg: Color, cardBorder: BorderStroke, refreshK
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // what it is + where the phone stands
         Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.searchableSetting(
+                SettingsSection.NETWORK_INTERCEPTOR, L.netcap.screen.certificate, hint = L.netcap.cert.what, keywords = "ca https ssl trust"
+            ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(L.netcap.screen.certificate, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
                 Text(C.what, fontSize = 12.5.sp, color = dim)
                 val (icon, color, text) = when (trust) {
@@ -97,170 +101,181 @@ internal fun NetcapCertSection(cardBg: Color, cardBorder: BorderStroke, refreshK
         }
 
         // way 1: root
-        WayCard(cardBg, cardBorder, Icons.Outlined.AdminPanelSettings, C.rootTitle, C.rootBadge) {
-            Text(C.rootWhat, fontSize = 12.5.sp)
-            Fact(C.worksFor, C.rootWorksFor, dim)
-            Fact(C.needs, C.rootNeeds, dim)
-            Fact(C.undo, C.rootUndo, dim)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = hasCert && !task.running, onClick = { NetcapCertTask.install(context) }) { Text(L.netcap.screen.installWithRoot) }
-                OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.remove(context) }) { Text(L.common.remove) }
-                TextButton(enabled = hasCert, onClick = { showCommands = NetcapCert.installScriptPreview(context) }) { Text(C.showCommands) }
-            }
-            // the live log of the last root run
-            if (task.running || task.lines.isNotEmpty() || task.message != null) {
-                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (task.running) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
+        SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.rootTitle, hint = L.netcap.cert.rootWhat, keywords = "system store certificate install") {
+            WayCard(cardBg, cardBorder, Icons.Outlined.AdminPanelSettings, C.rootTitle, C.rootBadge) {
+                Text(C.rootWhat, fontSize = 12.5.sp)
+                Fact(C.worksFor, C.rootWorksFor, dim)
+                Fact(C.needs, C.rootNeeds, dim)
+                Fact(C.undo, C.rootUndo, dim)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = hasCert && !task.running, onClick = { NetcapCertTask.install(context) }) { Text(L.netcap.screen.installWithRoot) }
+                    OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.remove(context) }) { Text(L.common.remove) }
+                    TextButton(enabled = hasCert, onClick = { showCommands = NetcapCert.installScriptPreview(context) }) { Text(C.showCommands) }
+                }
+                // the live log of the last root run
+                if (task.running || task.lines.isNotEmpty() || task.message != null) {
+                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (task.running) {
+                                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                Text(
+                                    when (task.action) {
+                                        "install" -> C.logInstall
+                                        "remove" -> C.logRemove
+                                        "module_install" -> C.logModuleInstall
+                                        "browsers_install" -> C.logBrowsersInstall
+                                        "browsers_remove" -> C.logBrowsersRemove
+                                        else -> C.logModuleRemove
+                                    },
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
+                                )
+                                if (task.running) TextButton(onClick = { NetcapCertTask.cancel(C.cancelled) }) { Text(L.common.cancel) }
                             }
-                            Text(
-                                when (task.action) {
-                                    "install" -> C.logInstall
-                                    "remove" -> C.logRemove
-                                    "module_install" -> C.logModuleInstall
-                                    "browsers_install" -> C.logBrowsersInstall
-                                    "browsers_remove" -> C.logBrowsersRemove
-                                    else -> C.logModuleRemove
-                                },
-                                fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f)
-                            )
-                            if (task.running) TextButton(onClick = { NetcapCertTask.cancel(C.cancelled) }) { Text(L.common.cancel) }
-                        }
-                        task.lines.forEach { line ->
-                            Text("› $line", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
-                        }
-                        task.message?.let { msg ->
-                            Text(
-                                (if (task.ok == true) "✓ " else "✗ ") + msg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                color = if (task.ok == true) QuotaGreen else MaterialTheme.colorScheme.error
-                            )
+                            task.lines.forEach { line ->
+                                Text("› $line", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp)
+                            }
+                            task.message?.let { msg ->
+                                Text(
+                                    (if (task.ok == true) "✓ " else "✗ ") + msg, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (task.ok == true) QuotaGreen else MaterialTheme.colorScheme.error
+                                )
+                            }
                         }
                     }
                 }
-            }
-            // browsers: Chromium ones trust Android's user certificates, not added system ones
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            var forBrowsers by remember { mutableStateOf(false) }
-            LaunchedEffect(task.running, refreshKey) { forBrowsers = withContext(Dispatchers.IO) { NetcapCert.inUserStore(context) } }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(C.browsersTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (forBrowsers) {
-                    Surface(shape = RoundedCornerShape(50), color = QuotaGreen.copy(alpha = 0.14f)) {
-                        Text(C.moduleInstalled, fontSize = 11.sp, color = QuotaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                // browsers: Chromium ones trust Android's user certificates, not added system ones
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                var forBrowsers by remember { mutableStateOf(false) }
+                LaunchedEffect(task.running, refreshKey) { forBrowsers = withContext(Dispatchers.IO) { NetcapCert.inUserStore(context) } }
+                Row(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.browsersTitle, hint = L.netcap.cert.browsersWhat, keywords = "chrome chromium certificate"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(C.browsersTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (forBrowsers) {
+                        Surface(shape = RoundedCornerShape(50), color = QuotaGreen.copy(alpha = 0.14f)) {
+                            Text(C.moduleInstalled, fontSize = 11.sp, color = QuotaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        }
                     }
                 }
-            }
-            Text(C.browsersWhat, fontSize = 12.sp, color = dim)
-            Text(C.browsersMaybe, fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = hasCert && !task.running, onClick = { NetcapCertTask.installForBrowsers(context) }) {
-                    Text(if (forBrowsers) C.moduleReinstall else C.browsersInstall)
+                Text(C.browsersWhat, fontSize = 12.sp, color = dim)
+                Text(C.browsersMaybe, fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = hasCert && !task.running, onClick = { NetcapCertTask.installForBrowsers(context) }) {
+                        Text(if (forBrowsers) C.moduleReinstall else C.browsersInstall)
+                    }
+                    if (forBrowsers) OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.removeForBrowsers(context) }) { Text(L.common.remove) }
                 }
-                if (forBrowsers) OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.removeForBrowsers(context) }) { Text(L.common.remove) }
-            }
 
-            // the same at every boot: a small root module
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            val moduleOn = remember(task.running, refreshKey) { NetcapCert.moduleInstalled(context) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(C.moduleTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (moduleOn) {
-                    Surface(shape = RoundedCornerShape(50), color = QuotaGreen.copy(alpha = 0.14f)) {
-                        Text(C.moduleInstalled, fontSize = 11.sp, color = QuotaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                // the same at every boot: a small root module
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                val moduleOn = remember(task.running, refreshKey) { NetcapCert.moduleInstalled(context) }
+                Row(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.moduleTitle, hint = L.netcap.cert.moduleWhat, keywords = "magisk boot certificate"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(C.moduleTitle, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    if (moduleOn) {
+                        Surface(shape = RoundedCornerShape(50), color = QuotaGreen.copy(alpha = 0.14f)) {
+                            Text(C.moduleInstalled, fontSize = 11.sp, color = QuotaGreen, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                        }
                     }
                 }
-            }
-            Text(C.moduleWhat, fontSize = 12.sp, color = dim)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = hasCert && !task.running, onClick = { NetcapCertTask.installModule(context) }) {
-                    Text(if (moduleOn) C.moduleReinstall else C.moduleInstall)
+                Text(C.moduleWhat, fontSize = 12.sp, color = dim)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = hasCert && !task.running, onClick = { NetcapCertTask.installModule(context) }) {
+                        Text(if (moduleOn) C.moduleReinstall else C.moduleInstall)
+                    }
+                    if (moduleOn) OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.removeModule(context) }) { Text(C.moduleRemove) }
                 }
-                if (moduleOn) OutlinedButton(enabled = !task.running, onClick = { NetcapCertTask.removeModule(context) }) { Text(C.moduleRemove) }
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(C.autoTitle, fontSize = 13.5.sp)
-                    Text(C.autoHint, fontSize = 12.sp, color = dim)
+                HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                Row(Modifier.searchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.autoTitle, hint = L.netcap.cert.autoHint, keywords = "certificate automatic"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(C.autoTitle, fontSize = 13.5.sp)
+                        Text(C.autoHint, fontSize = 12.sp, color = dim)
+                    }
+                    Switch(checked = certAuto, onCheckedChange = { certAuto = it; NetcapManager.Prefs.setCertAuto(context, it) })
                 }
-                Switch(checked = certAuto, onCheckedChange = { certAuto = it; NetcapManager.Prefs.setCertAuto(context, it) })
             }
         }
 
         // way 2: by hand, as a user certificate
-        WayCard(cardBg, cardBorder, Icons.Outlined.TouchApp, C.userTitle, C.userBadge) {
-            Text(C.userWhat, fontSize = 12.5.sp)
-            Fact(C.worksFor, C.userWorksFor, dim)
-            val direct = remember { NetcapCert.installIntent(context) != null }
-            Step(1, C.step1)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(enabled = hasCert, onClick = {
-                    scope.launch {
-                        saved = runCatching { C.savedAt(NetcapCert.saveToDownloads(context).first) }.getOrElse { C.saveFailed(it.message ?: "?") }
+        SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.userTitle, hint = L.netcap.cert.userWhat, keywords = "user store certificate manual") {
+            WayCard(cardBg, cardBorder, Icons.Outlined.TouchApp, C.userTitle, C.userBadge) {
+                Text(C.userWhat, fontSize = 12.5.sp)
+                Fact(C.worksFor, C.userWorksFor, dim)
+                val direct = remember { NetcapCert.installIntent(context) != null }
+                Step(1, C.step1)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(enabled = hasCert, onClick = {
+                        scope.launch {
+                            saved = runCatching { C.savedAt(NetcapCert.saveToDownloads(context).first) }.getOrElse { C.saveFailed(it.message ?: "?") }
+                        }
+                    }) {
+                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(L.netcap.screen.saveToDownloads)
                     }
-                }) {
-                    Icon(Icons.Outlined.Download, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(L.netcap.screen.saveToDownloads)
                 }
-            }
-            saved?.let { Text(it, fontSize = 12.sp, color = dim) }
-            if (direct) {
-                // Android 7–10: the system's own install screen takes the certificate straight from the app
-                Step(2, C.step2Old)
-                Button(enabled = hasCert, onClick = {
-                    NetcapCert.installIntent(context)?.let { i -> runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-                }) { Text(C.installNow) }
-            } else {
-                Step(2, C.step2)
-                OutlinedButton(onClick = { NetcapCert.openSecuritySettings(context) }) {
-                    Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(C.openSecurity)
+                saved?.let { Text(it, fontSize = 12.sp, color = dim) }
+                if (direct) {
+                    // Android 7–10: the system's own install screen takes the certificate straight from the app
+                    Step(2, C.step2Old)
+                    Button(enabled = hasCert, onClick = {
+                        NetcapCert.installIntent(context)?.let { i -> runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                    }) { Text(C.installNow) }
+                } else {
+                    Step(2, C.step2)
+                    OutlinedButton(onClick = { NetcapCert.openSecuritySettings(context) }) {
+                        Icon(Icons.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(C.openSecurity)
+                    }
+                    Step(3, C.step3)
                 }
-                Step(3, C.step3)
+                Step(if (direct) 3 else 4, C.stepCheck)
+                Text(C.userMonitored, fontSize = 12.sp, color = dim)
+                Fact(C.undo, C.userUndo, dim)
+                TextButton(onClick = { NetcapCert.openTrustedCredentials(context) }) { Text(C.openTrusted) }
             }
-            Step(if (direct) 3 else 4, C.stepCheck)
-            Text(C.userMonitored, fontSize = 12.sp, color = dim)
-            Fact(C.undo, C.userUndo, dim)
-            TextButton(onClick = { NetcapCert.openTrustedCredentials(context) }) { Text(C.openTrusted) }
         }
 
         // way 3: the user's own app
-        WayCard(cardBg, cardBorder, Icons.Outlined.Code, C.devTitle, null) {
-            Text(C.devWhat, fontSize = 12.5.sp)
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) {
-                Box {
-                    Text(
-                        DEV_SNIPPET, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp,
-                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 44.dp, top = 10.dp, bottom = 10.dp)
-                    )
-                    IconButton(onClick = { clipboard.setText(AnnotatedString(DEV_SNIPPET)) }, modifier = Modifier.align(Alignment.TopEnd)) {
-                        Icon(Icons.Outlined.ContentCopy, L.common.copy)
+        SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.devTitle, hint = L.netcap.cert.devWhat, keywords = "network security config debug") {
+            WayCard(cardBg, cardBorder, Icons.Outlined.Code, C.devTitle, null) {
+                Text(C.devWhat, fontSize = 12.5.sp)
+                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)) {
+                    Box {
+                        Text(
+                            DEV_SNIPPET, fontSize = 11.sp, fontFamily = FontFamily.Monospace, lineHeight = 15.sp,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()).padding(start = 10.dp, end = 44.dp, top = 10.dp, bottom = 10.dp)
+                        )
+                        IconButton(onClick = { clipboard.setText(AnnotatedString(DEV_SNIPPET)) }, modifier = Modifier.align(Alignment.TopEnd)) {
+                            Icon(Icons.Outlined.ContentCopy, L.common.copy)
+                        }
                     }
                 }
             }
         }
 
         // other: the file for other tools
-        WayCard(cardBg, cardBorder, Icons.Outlined.Share, C.fileTitle, null) {
-            Text(C.fileWhat, fontSize = 12.5.sp, color = dim)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = hasCert, onClick = {
-                    runCatching {
-                        val f = NetcapCert.shareFile(context)
-                        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-                        val send = Intent(Intent.ACTION_SEND).setType("application/x-x509-ca-cert")
-                            .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        context.startActivity(Intent.createChooser(send, C.share).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { saved = C.saveFailed(it.message ?: "?") }
-                }) { Text(C.share) }
-                OutlinedButton(enabled = hasCert, onClick = {
-                    NetcapCert.certPem(context)?.let { clipboard.setText(AnnotatedString(it)) }
-                }) { Text(C.copyPem) }
+        SearchableSetting(SettingsSection.NETWORK_INTERCEPTOR, L.netcap.cert.fileTitle, hint = L.netcap.cert.fileWhat, keywords = "share export pem certificate") {
+            WayCard(cardBg, cardBorder, Icons.Outlined.Share, C.fileTitle, null) {
+                Text(C.fileWhat, fontSize = 12.5.sp, color = dim)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(enabled = hasCert, onClick = {
+                        runCatching {
+                            val f = NetcapCert.shareFile(context)
+                            val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                            val send = Intent(Intent.ACTION_SEND).setType("application/x-x509-ca-cert")
+                                .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            context.startActivity(Intent.createChooser(send, C.share).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure { saved = C.saveFailed(it.message ?: "?") }
+                    }) { Text(C.share) }
+                    OutlinedButton(enabled = hasCert, onClick = {
+                        NetcapCert.certPem(context)?.let { clipboard.setText(AnnotatedString(it)) }
+                    }) { Text(C.copyPem) }
+                }
             }
         }
     }

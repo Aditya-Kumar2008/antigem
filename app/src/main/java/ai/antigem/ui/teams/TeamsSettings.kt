@@ -45,6 +45,8 @@ import ai.antigem.data.teams.health.MemberHealth
 import ai.antigem.domain.model.AgentKind
 import ai.antigem.ui.chat.ChatViewModel
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 import kotlinx.coroutines.launch
 
 /** Settings → Teams (docs/teams/08-ui.md): fresh chats per agent and per model (02-runtime.md § Fresh chats), the chat list. */
@@ -88,7 +90,10 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.searchableSetting(
+                SettingsSection.TEAMS, L.teams.settings.showTeamChatsInTheChat, hint = L.teams.settings.chatsMembersMakeThemselvesGroupsTasks,
+                keywords = "list hide show"
+            ).fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(L.teams.settings.showTeamChatsInTheChat, style = MaterialTheme.typography.bodyLarge)
                     Text(L.teams.settings.chatsMembersMakeThemselvesGroupsTasks,
@@ -98,7 +103,9 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
             }
             SafetySettings()
             GrowthSettings()
-            Text(L.teams.settings.freshChats, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Text(L.teams.settings.freshChats, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+                SettingsSection.TEAMS, L.teams.settings.freshChats, hint = L.teams.settings.aiProvidersKeepAChatsStart, keywords = "new chat context reset summary"
+            ).padding(top = 12.dp))
             Text(
                 L.teams.settings.aiProvidersKeepAChatsStart,
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -112,7 +119,9 @@ fun TeamsSettingsContent(vm: ChatViewModel, modifier: Modifier = Modifier, onOpe
                 FreshCardEditor("${agent?.let { MemberHealth.agentName(it) } ?: key.substringBefore(':')} · ${key.substringAfter(':')}",
                     company.fresh[key], onChange = { save(key, it) }, onRemove = { save(key, null) })
             }
-            Text(L.teams.settings.addACardForOneModel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+            Text(L.teams.settings.addACardForOneModel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.searchableSetting(
+                SettingsSection.TEAMS, L.teams.settings.addACardForOneModel, keywords = "fresh chats per model"
+            ).padding(top = 12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 agents.forEach { a -> FilterChip(selected = newModelCard == a, onClick = { newModelCard = a }, label = { Text(MemberHealth.agentName(a)) }) }
             }
@@ -235,7 +244,9 @@ private fun SafetySettings() {
     val company by TeamCore.company.collectAsState()
     val version by TeamCore.version.collectAsState()
     fun save(c: ai.antigem.data.teams.CompanySettings) = TeamCore.saveCompany(c)
-    Text(L.teams.settings.notifications, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+    Text(L.teams.settings.notifications, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.notifications, hint = L.teams.settings.smartRepliesAndResultsYouAsked, keywords = "alerts notify"
+    ).padding(top = 12.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("smart" to L.teams.settings.smart, "needs_you" to L.teams.settings.onlyWhenWorkWaitsOnMe, "off" to L.teams.settings.off).forEach { (k, label) ->
             FilterChip(selected = company.notifyMode == k, onClick = { save(company.copy(notifyMode = k)) }, label = { Text(label) })
@@ -244,11 +255,13 @@ private fun SafetySettings() {
     Text(L.teams.settings.smartRepliesAndResultsYouAsked,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val q = company.quiet
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.searchableSetting(SettingsSection.TEAMS, L.teams.settings.quietWhileDoNotDisturbIs, keywords = "dnd silent")
+        .fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(L.teams.settings.quietWhileDoNotDisturbIs, modifier = Modifier.weight(1f))
         Switch(checked = q.followDnd, onCheckedChange = { save(company.copy(quiet = q.copy(followDnd = it))) })
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.searchableSetting(SettingsSection.TEAMS, L.teams.settings.myOwnQuietHours, keywords = "schedule night silent")
+        .fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(L.teams.settings.myOwnQuietHours, modifier = Modifier.weight(1f))
         Switch(checked = q.ownHours, onCheckedChange = { save(company.copy(quiet = q.copy(ownHours = it))) })
     }
@@ -259,7 +272,9 @@ private fun SafetySettings() {
         OutlinedTextField(value = q.to, onValueChange = { v -> if (Regex("\\d{0,2}:?\\d{0,2}").matches(v)) save(company.copy(quiet = q.copy(to = v))) },
             label = { Text(L.teams.settings.toHhMm) }, singleLine = true, modifier = Modifier.weight(1f))
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.stillTellMeWhenWorkWaits, hint = L.teams.settings.duringQuietHoursEverythingElseWaits, keywords = "blocked approval"
+    ).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(L.teams.settings.stillTellMeWhenWorkWaits)
             Text(L.teams.settings.duringQuietHoursEverythingElseWaits, style = MaterialTheme.typography.bodySmall,
@@ -269,7 +284,9 @@ private fun SafetySettings() {
     }
     // off unless the user turns it on (docs/teams/06-notifications.md § Step 5)
     val ms = company.morning
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.morningSummary, hint = L.teams.settings.oneQuietNotificationAtThisTime, keywords = "daily digest"
+    ).fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(L.teams.settings.morningSummary)
             Text(L.teams.settings.oneQuietNotificationAtThisTime, style = MaterialTheme.typography.bodySmall,
@@ -280,7 +297,9 @@ private fun SafetySettings() {
     if (ms.on) OutlinedTextField(value = ms.at, onValueChange = { v -> if (Regex("\\d{0,2}:?\\d{0,2}").matches(v)) save(company.copy(morning = ms.copy(at = v))) },
         label = { Text(L.teams.settings.timeHhMm) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-    Text(L.teams.settings.dailyBudget, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+    Text(L.teams.settings.dailyBudget, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.dailyBudget, hint = L.teams.settings.whenItIsUsedMembersStop, keywords = "turns limit cost day"
+    ).padding(top = 16.dp))
     val used = remember(version) { runCatching { ai.antigem.data.teams.safety.Budget.usedToday() }.getOrDefault(0 to 0) }
     Text(L.teams.settings.todayFirstMemberTurnsSecondOf(used.first, used.second),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -288,7 +307,9 @@ private fun SafetySettings() {
     Text(L.teams.settings.whenItIsUsedMembersStop,
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-    Text(L.teams.settings.fewerQuestionsForAWhile, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
+    Text(L.teams.settings.fewerQuestionsForAWhile, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.fewerQuestionsForAWhile, hint = L.teams.settings.neverAboveAMembersHighestLevel, keywords = "approval autonomy permission"
+    ).padding(top = 16.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(null to L.teams.settings.eachMembersOwnLevel, "auto" to L.teams.settings.autoForEveryone, "full" to L.teams.settings.fullForEveryone).forEach { (k, label) ->
             FilterChip(selected = company.raiseTo == k, onClick = { save(company.copy(raiseTo = k)) }, label = { Text(label) })
@@ -317,7 +338,9 @@ private fun GrowthSettings() {
     val g = ai.antigem.data.teams.growth.Growth
     Text(L.teams.settings.growth, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
     Text(L.teams.settings.copiesYourGlobalAgentMemoryNotes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextButton(enabled = !importing, onClick = {
+    TextButton(modifier = Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.importFromAgentMemory, hint = L.teams.settings.copiesYourGlobalAgentMemoryNotes, keywords = "growth notes copy"
+    ), enabled = !importing, onClick = {
         importing = true
         scope.launch {
             g.importAgentMemory().fold(
@@ -328,7 +351,9 @@ private fun GrowthSettings() {
             importing = false
         }
     }) { Text(L.teams.settings.importFromAgentMemory) }
-    Text(L.teams.settings.whatMembersKnowAboutYou, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+    Text(L.teams.settings.whatMembersKnowAboutYou, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+        SettingsSection.TEAMS, L.teams.settings.whatMembersKnowAboutYou, keywords = "profile facts growth"
+    ).padding(top = 8.dp))
     val lines = remember(version) { g.youLines() }
     if (lines.isEmpty()) Text(L.teams.settings.nothingYetMembersAddLinesWhen, style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant)

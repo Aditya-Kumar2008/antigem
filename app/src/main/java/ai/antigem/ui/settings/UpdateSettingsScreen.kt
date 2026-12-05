@@ -59,6 +59,7 @@ import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.ui.updater.AppUpdateDialog
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
 
 /**
  * Settings > Updates: beta updates ([BetaUpdates]) and how often AntiGem checks for a new version in the background
@@ -135,22 +136,27 @@ internal fun UpdateSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
         // Beta updates
         UpdatesCard(cardBg, cardBorder) {
             CardTitle(Icons.Outlined.NewReleases, L.settings.updateSettings.betaUpdates)
-            SwitchRow(
-                title = L.settings.updateSettings.getBetaUpdates2,
-                subtitle = L.settings.updateSettings.earlyVersionsWithNewFeaturesBefore,
-                checked = betaUpdates,
-                // on a beta it stays on until the next stable release: turning it off there would change nothing
-                enabled = !BuildConfig.IS_BETA,
-                onCheckedChange = { on ->
-                    if (on) {
-                        showBetaConfirm = true
-                    } else {
-                        BetaUpdates.setEnabled(context, false)
-                        betaUpdates = false
-                        betaTurnedOff = false
+            SearchableSetting(
+                SettingsSection.UPDATES, L.settings.updateSettings.getBetaUpdates2, hint = L.settings.updateSettings.earlyVersionsWithNewFeaturesBefore,
+                keywords = "preview testing early version"
+            ) {
+                SwitchRow(
+                    title = L.settings.updateSettings.getBetaUpdates2,
+                    subtitle = L.settings.updateSettings.earlyVersionsWithNewFeaturesBefore,
+                    checked = betaUpdates,
+                    // on a beta it stays on until the next stable release: turning it off there would change nothing
+                    enabled = !BuildConfig.IS_BETA,
+                    onCheckedChange = { on ->
+                        if (on) {
+                            showBetaConfirm = true
+                        } else {
+                            BetaUpdates.setEnabled(context, false)
+                            betaUpdates = false
+                            betaTurnedOff = false
+                        }
                     }
-                }
-            )
+                )
+            }
             Text(
                 text = when {
                     BuildConfig.IS_BETA -> L.settings.updateSettings.youreOnABetaVVersionname(BuildConfig.VERSION_NAME)
@@ -167,15 +173,20 @@ internal fun UpdateSettingsScreen(cardBg: Color, cardBorder: BorderStroke) {
         // Background checks
         UpdatesCard(cardBg, cardBorder) {
             CardTitle(Icons.Outlined.Schedule, L.settings.updateSettings.backgroundChecks)
-            SwitchRow(
-                title = L.settings.updateSettings.checkInTheBackground,
-                subtitle = L.settings.updateSettings.notifiesYouWhenANewVersion,
-                checked = backgroundOn,
-                onCheckedChange = { on ->
-                    backgroundOn = on
-                    saveInterval()
-                }
-            )
+            SearchableSetting(
+                SettingsSection.UPDATES, L.settings.updateSettings.checkInTheBackground, hint = L.settings.updateSettings.notifiesYouWhenANewVersion,
+                keywords = "automatic schedule interval notify"
+            ) {
+                SwitchRow(
+                    title = L.settings.updateSettings.checkInTheBackground,
+                    subtitle = L.settings.updateSettings.notifiesYouWhenANewVersion,
+                    checked = backgroundOn,
+                    onCheckedChange = { on ->
+                        backgroundOn = on
+                        saveInterval()
+                    }
+                )
+            }
             if (backgroundOn) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

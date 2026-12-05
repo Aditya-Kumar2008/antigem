@@ -89,6 +89,9 @@ import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import kotlinx.coroutines.flow.MutableStateFlow
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → Home screen: AntiGem's widgets, shortcuts (pages, new chats, one chat, scripts), the app icon's menu and
@@ -139,254 +142,278 @@ fun HomeScreenSettingsCard(modifier: Modifier = Modifier) {
     val canPinWidgets = HomeWidgets.canPin(context)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Section(Icons.Outlined.Widgets, L.homescreen.settings.widgets) {
-            Hint(L.homescreen.settings.liveAntigemOnYourHomeScreen)
-            Spacer(Modifier.height(8.dp))
-            WidgetKind.entries.forEach { k ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(k.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            val n = counts[k] ?: 0
-                            if (n > 0) {
-                                Spacer(Modifier.width(8.dp))
-                                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
-                                    Text(if (n == 1) L.homescreen.settings.onHomeScreen else L.homescreen.settings.nOnHomeScreen(n), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.widgets, hint = L.homescreen.settings.liveAntigemOnYourHomeScreen, keywords = "launcher add pin live") {
+            Section(Icons.Outlined.Widgets, L.homescreen.settings.widgets) {
+                Hint(L.homescreen.settings.liveAntigemOnYourHomeScreen)
+                Spacer(Modifier.height(8.dp))
+                WidgetKind.entries.forEach { k ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(k.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                val n = counts[k] ?: 0
+                                if (n > 0) {
+                                    Spacer(Modifier.width(8.dp))
+                                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)) {
+                                        Text(if (n == 1) L.homescreen.settings.onHomeScreen else L.homescreen.settings.nOnHomeScreen(n), fontSize = 10.5.sp, color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp))
+                                    }
                                 }
                             }
+                            Text(k.description, fontSize = 12.sp, color = subtle())
                         }
-                        Text(k.description, fontSize = 12.sp, color = subtle())
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    if (canPinWidgets) {
-                        OutlinedButton(onClick = { HomeWidgets.pin(context, k) }) { Text(L.common.add) }
-                    }
-                }
-            }
-            if (!canPinWidgets) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    L.homescreen.settings.toAddOneLongPressAn,
-                    fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary
-                )
-            } else {
-                Hint(L.homescreen.settings.orLongPressTheHomeScreen)
-            }
-        }
-
-        Section(Icons.Outlined.AppShortcut, L.homescreen.settings.shortcuts) {
-            Hint(L.homescreen.settings.anIconThatOpensOneThing)
-            Spacer(Modifier.height(10.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                HomeAction.entries.filter { it.availableFor(enabled) }.forEach { a ->
-                    Column(
-                        Modifier.width(74.dp).clickable { HomeShortcuts.pinAction(context, a) }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        ActionDisc(a, 44)
-                        Text(a.label, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-
-        Section(Icons.AutoMirrored.Outlined.Chat, L.homescreen.settings.aChatOnTheHomeScreen) {
-            Hint(
-                L.homescreen.settings.anIconThatOpensOneChat
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { pickingChat = true }) { Text(L.homescreen.settings.chooseAChat) }
-            Spacer(Modifier.height(4.dp))
-            Hint(L.homescreen.settings.alsoOnAChatInThe)
-        }
-
-        Section(Icons.Outlined.TouchApp, L.homescreen.settings.appIconMenu) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(recentOn, { HomePrefs.setRecentInMenu(it) })) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.homescreen.settings.newestChats, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Hint(L.homescreen.settings.longPressTheAntigemIconYour)
-                }
-                Switch(checked = recentOn, onCheckedChange = { HomePrefs.setRecentInMenu(it) }, modifier = Modifier.mergedIntoRow())
-            }
-        }
-
-        Section(Icons.Outlined.Terminal, L.homescreen.settings.scriptsShortcuts) {
-            Hint(L.homescreen.settings.likeTermuxWidgetFilesInShortcuts)
-            if (scriptList.chroot) {
-                Spacer(Modifier.height(4.dp))
-                Hint(L.homescreen.settings.inTheUbuntuChrootTheScripts)
-            }
-            Spacer(Modifier.height(6.dp))
-            when {
-                readingScripts && !scriptList.read -> Hint(L.homescreen.settings.readingUbuntusShortcuts)
-                scriptList.error != null -> Text(
-                    L.homescreen.homeScripts.couldNotReadTheUbuntuChroot(scriptList.error),
-                    fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error
-                )
-                scriptList.read && !scriptList.hasFolder -> OutlinedButton(onClick = {
-                    scope.launch {
-                        if (HomeScripts.ensureFolders(context)) {
-                            AppToastHelper.showToast(L.homescreen.settings.madeShortcutsAndShortcutsTasks, ChatToastType.SUCCESS)
-                            HomeWidgets.refreshScripts(context)
-                        } else {
-                            AppToastHelper.showToast(L.homescreen.settings.setUpTheTerminalFirst, ChatToastType.INFO)
+                        Spacer(Modifier.width(8.dp))
+                        if (canPinWidgets) {
+                            OutlinedButton(onClick = { HomeWidgets.pin(context, k) }) { Text(L.common.add) }
                         }
                     }
-                }) { Text(L.homescreen.settings.makeTheFolders) }
-                scripts.isEmpty() -> Text(L.homescreen.settings.noScriptsYet, fontSize = 12.5.sp, color = subtle())
-            }
-            val menuIds by HomePrefs.menuScripts.collectAsState()
-            // the app icon's long-press menu exists from Android 7.1
-            val hasIconMenu = Build.VERSION.SDK_INT >= 25
-            val sortBy by HomePrefs.scriptsSort.collectAsState()
-            val sortDesc by HomePrefs.scriptsSortDesc.collectAsState()
-            // name = Termux:Widget's order (files before folders, 2 before 10); ties keep it (sortedBy is stable)
-            val shownScripts = remember(scripts, sortBy, sortDesc) {
-                when (sortBy) {
-                    HomePrefs.SORT_DATE -> if (sortDesc) scripts.sortedByDescending { it.modified } else scripts.sortedBy { it.modified }
-                    HomePrefs.SORT_SIZE -> if (sortDesc) scripts.sortedByDescending { it.size } else scripts.sortedBy { it.size }
-                    else -> if (sortDesc) scripts.reversed() else scripts
                 }
-            }
-            if (scripts.size > 1) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf(
-                        HomePrefs.SORT_NAME to L.common.name,
-                        HomePrefs.SORT_DATE to L.homescreen.settings.date,
-                        HomePrefs.SORT_SIZE to L.common.size
-                    ).forEach { (id, label) ->
-                        FilterChip(selected = sortBy == id, onClick = { HomePrefs.setScriptsSort(id, sortDesc) }, label = { Text(label) })
-                    }
-                    FilterChip(
-                        selected = false,
-                        onClick = { HomePrefs.setScriptsSort(sortBy, !sortDesc) },
-                        leadingIcon = { Icon(if (sortDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward, null, Modifier.size(16.dp)) },
-                        label = {
-                            Text(
-                                when (sortBy) {
-                                    HomePrefs.SORT_DATE -> if (sortDesc) L.homescreen.settings.newestFirst else L.homescreen.settings.oldestFirst
-                                    HomePrefs.SORT_SIZE -> if (sortDesc) L.homescreen.settings.largestFirst else L.homescreen.settings.smallestFirst
-                                    else -> if (sortDesc) L.homescreen.settings.zToA else L.homescreen.settings.aToZ
-                                }
-                            )
-                        }
+                if (!canPinWidgets) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        L.homescreen.settings.toAddOneLongPressAn,
+                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.primary
                     )
+                } else {
+                    Hint(L.homescreen.settings.orLongPressTheHomeScreen)
                 }
             }
-            shownScripts.forEach { s ->
-                val inMenu = HomeShortcuts.scriptShortcutId(s) in menuIds
-                var moreOpen by remember(s.path, s.chroot) { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        }
+
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.shortcuts, hint = L.homescreen.settings.anIconThatOpensOneThing, keywords = "launcher icon pin quick") {
+            Section(Icons.Outlined.AppShortcut, L.homescreen.settings.shortcuts) {
+                Hint(L.homescreen.settings.anIconThatOpensOneThing)
+                Spacer(Modifier.height(10.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    HomeAction.entries.filter { it.availableFor(enabled) }.forEach { a ->
+                        Column(
+                            Modifier.width(74.dp).clickable { HomeShortcuts.pinAction(context, a) }.padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ActionDisc(a, 44)
+                            Text(a.label, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.aChatOnTheHomeScreen, hint = L.homescreen.settings.anIconThatOpensOneChat, keywords = "pin shortcut icon conversation") {
+            Section(Icons.AutoMirrored.Outlined.Chat, L.homescreen.settings.aChatOnTheHomeScreen) {
+                Hint(
+                    L.homescreen.settings.anIconThatOpensOneChat
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { pickingChat = true }) { Text(L.homescreen.settings.chooseAChat) }
+                Spacer(Modifier.height(4.dp))
+                Hint(L.homescreen.settings.alsoOnAChatInThe)
+            }
+        }
+
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.appIconMenu, keywords = "long press launcher shortcuts") {
+            Section(Icons.Outlined.TouchApp, L.homescreen.settings.appIconMenu) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.HOME_SCREEN, L.homescreen.settings.newestChats, hint = L.homescreen.settings.longPressTheAntigemIconYour, keywords = "recent app icon menu"
+                    ).toggleRowSemantics(recentOn, { HomePrefs.setRecentInMenu(it) })
+                ) {
                     Column(Modifier.weight(1f)) {
-                        Text(s.label, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            (if (s.background) L.homescreen.settings.inTheBackground else L.homescreen.settings.inATerminalTab) +
-                                if (inMenu) " · " + L.homescreen.settings.appIconMenu else "",
-                            fontSize = 11.5.sp, color = subtle()
+                        Text(L.homescreen.settings.newestChats, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Hint(L.homescreen.settings.longPressTheAntigemIconYour)
+                    }
+                    Switch(checked = recentOn, onCheckedChange = { HomePrefs.setRecentInMenu(it) }, modifier = Modifier.mergedIntoRow())
+                }
+            }
+        }
+
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.scriptsShortcuts, hint = L.homescreen.settings.likeTermuxWidgetFilesInShortcuts, keywords = "termux widget bash tasks") {
+            Section(Icons.Outlined.Terminal, L.homescreen.settings.scriptsShortcuts) {
+                Hint(L.homescreen.settings.likeTermuxWidgetFilesInShortcuts)
+                if (scriptList.chroot) {
+                    Spacer(Modifier.height(4.dp))
+                    Hint(L.homescreen.settings.inTheUbuntuChrootTheScripts)
+                }
+                Spacer(Modifier.height(6.dp))
+                when {
+                    readingScripts && !scriptList.read -> Hint(L.homescreen.settings.readingUbuntusShortcuts)
+                    scriptList.error != null -> Text(
+                        L.homescreen.homeScripts.couldNotReadTheUbuntuChroot(scriptList.error),
+                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error
+                    )
+                    scriptList.read && !scriptList.hasFolder -> OutlinedButton(onClick = {
+                        scope.launch {
+                            if (HomeScripts.ensureFolders(context)) {
+                                AppToastHelper.showToast(L.homescreen.settings.madeShortcutsAndShortcutsTasks, ChatToastType.SUCCESS)
+                                HomeWidgets.refreshScripts(context)
+                            } else {
+                                AppToastHelper.showToast(L.homescreen.settings.setUpTheTerminalFirst, ChatToastType.INFO)
+                            }
+                        }
+                    }) { Text(L.homescreen.settings.makeTheFolders) }
+                    scripts.isEmpty() -> Text(L.homescreen.settings.noScriptsYet, fontSize = 12.5.sp, color = subtle())
+                }
+                val menuIds by HomePrefs.menuScripts.collectAsState()
+                // the app icon's long-press menu exists from Android 7.1
+                val hasIconMenu = Build.VERSION.SDK_INT >= 25
+                val sortBy by HomePrefs.scriptsSort.collectAsState()
+                val sortDesc by HomePrefs.scriptsSortDesc.collectAsState()
+                // name = Termux:Widget's order (files before folders, 2 before 10); ties keep it (sortedBy is stable)
+                val shownScripts = remember(scripts, sortBy, sortDesc) {
+                    when (sortBy) {
+                        HomePrefs.SORT_DATE -> if (sortDesc) scripts.sortedByDescending { it.modified } else scripts.sortedBy { it.modified }
+                        HomePrefs.SORT_SIZE -> if (sortDesc) scripts.sortedByDescending { it.size } else scripts.sortedBy { it.size }
+                        else -> if (sortDesc) scripts.reversed() else scripts
+                    }
+                }
+                if (scripts.size > 1) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(
+                            HomePrefs.SORT_NAME to L.common.name,
+                            HomePrefs.SORT_DATE to L.homescreen.settings.date,
+                            HomePrefs.SORT_SIZE to L.common.size
+                        ).forEach { (id, label) ->
+                            FilterChip(selected = sortBy == id, onClick = { HomePrefs.setScriptsSort(id, sortDesc) }, label = { Text(label) })
+                        }
+                        FilterChip(
+                            selected = false,
+                            onClick = { HomePrefs.setScriptsSort(sortBy, !sortDesc) },
+                            leadingIcon = { Icon(if (sortDesc) Icons.Outlined.ArrowDownward else Icons.Outlined.ArrowUpward, null, Modifier.size(16.dp)) },
+                            label = {
+                                Text(
+                                    when (sortBy) {
+                                        HomePrefs.SORT_DATE -> if (sortDesc) L.homescreen.settings.newestFirst else L.homescreen.settings.oldestFirst
+                                        HomePrefs.SORT_SIZE -> if (sortDesc) L.homescreen.settings.largestFirst else L.homescreen.settings.smallestFirst
+                                        else -> if (sortDesc) L.homescreen.settings.zToA else L.homescreen.settings.aToZ
+                                    }
+                                )
+                            }
                         )
                     }
-                    TextButton(onClick = { scope.launch { HomeShortcuts.pinScript(context, s) } }) { Text(L.homescreen.settings.addIcon) }
-                    if (hasIconMenu || s.link) {
-                        Box {
-                            IconButton(onClick = { moreOpen = true }) {
-                                Icon(Icons.Outlined.MoreVert, L.homescreen.settings.moreForName(s.label))
-                            }
-                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                                if (hasIconMenu) {
-                                    DropdownMenuItem(
-                                        text = { Text(L.homescreen.settings.inAppIconMenu) },
-                                        leadingIcon = {
-                                            Icon(if (inMenu) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null)
-                                        },
-                                        onClick = {
-                                            moreOpen = false
-                                            if (!HomeShortcuts.setInMenu(context, s, !inMenu)) {
-                                                AppToastHelper.showToast(
-                                                    L.homescreen.settings.upToCountScriptsFitIn(HomeShortcuts.MENU_SCRIPTS_MAX), ChatToastType.INFO
-                                                )
-                                            }
-                                        }
-                                    )
+                }
+                shownScripts.forEach { s ->
+                    val inMenu = HomeShortcuts.scriptShortcutId(s) in menuIds
+                    var moreOpen by remember(s.path, s.chroot) { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(s.label, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                (if (s.background) L.homescreen.settings.inTheBackground else L.homescreen.settings.inATerminalTab) +
+                                    if (inMenu) " · " + L.homescreen.settings.appIconMenu else "",
+                                fontSize = 11.5.sp, color = subtle()
+                            )
+                        }
+                        TextButton(onClick = { scope.launch { HomeShortcuts.pinScript(context, s) } }) { Text(L.homescreen.settings.addIcon) }
+                        if (hasIconMenu || s.link) {
+                            Box {
+                                IconButton(onClick = { moreOpen = true }) {
+                                    Icon(Icons.Outlined.MoreVert, L.homescreen.settings.moreForName(s.label))
                                 }
-                                if (s.link) {
-                                    // a link added here (or by ln -s): only the link goes, the script stays
-                                    DropdownMenuItem(
-                                        text = { Text(L.common.remove) },
-                                        onClick = {
-                                            moreOpen = false
-                                            scope.launch {
-                                                if (HomeScripts.removeLink(context, s)) {
-                                                    AppToastHelper.showToast(L.homescreen.settings.removedNameTheScriptItself(s.label), ChatToastType.SUCCESS)
-                                                    HomeWidgets.refreshScripts(context)
-                                                } else {
-                                                    AppToastHelper.showToast(L.homescreen.settings.couldNotRemoveName(s.label), ChatToastType.ERROR)
+                                DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                    if (hasIconMenu) {
+                                        DropdownMenuItem(
+                                            text = { Text(L.homescreen.settings.inAppIconMenu) },
+                                            leadingIcon = {
+                                                Icon(if (inMenu) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank, null)
+                                            },
+                                            onClick = {
+                                                moreOpen = false
+                                                if (!HomeShortcuts.setInMenu(context, s, !inMenu)) {
+                                                    AppToastHelper.showToast(
+                                                        L.homescreen.settings.upToCountScriptsFitIn(HomeShortcuts.MENU_SCRIPTS_MAX), ChatToastType.INFO
+                                                    )
                                                 }
                                             }
-                                        }
-                                    )
+                                        )
+                                    }
+                                    if (s.link) {
+                                        // a link added here (or by ln -s): only the link goes, the script stays
+                                        DropdownMenuItem(
+                                            text = { Text(L.common.remove) },
+                                            onClick = {
+                                                moreOpen = false
+                                                scope.launch {
+                                                    if (HomeScripts.removeLink(context, s)) {
+                                                        AppToastHelper.showToast(L.homescreen.settings.removedNameTheScriptItself(s.label), ChatToastType.SUCCESS)
+                                                        HomeWidgets.refreshScripts(context)
+                                                    } else {
+                                                        AppToastHelper.showToast(L.homescreen.settings.couldNotRemoveName(s.label), ChatToastType.ERROR)
+                                                    }
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-            if (scriptList.hasFolder || scriptList.chroot) {
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (scriptList.hasFolder) {
-                        OutlinedButton(onClick = { addingScript = true }) { Text(L.homescreen.settings.addAScript) }
-                        Spacer(Modifier.width(4.dp))
-                    }
-                    IconButton(onClick = {
-                        scope.launch {
-                            readingScripts = true
-                            HomeScripts.refresh(context)
-                            HomeWidgets.refreshScripts(context)
-                            readingScripts = false
+                if (scriptList.hasFolder || scriptList.chroot) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (scriptList.hasFolder) {
+                            OutlinedButton(onClick = { addingScript = true }) { Text(L.homescreen.settings.addAScript) }
+                            Spacer(Modifier.width(4.dp))
                         }
-                    }) { Icon(Icons.Outlined.Refresh, L.homescreen.settings.lookAgain) }
-                    Hint(L.homescreen.settings.addedOrRenamedScriptsLookAgain)
+                        IconButton(onClick = {
+                            scope.launch {
+                                readingScripts = true
+                                HomeScripts.refresh(context)
+                                HomeWidgets.refreshScripts(context)
+                                readingScripts = false
+                            }
+                        }) { Icon(Icons.Outlined.Refresh, L.homescreen.settings.lookAgain) }
+                        Hint(L.homescreen.settings.addedOrRenamedScriptsLookAgain)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 30 && (scriptList.hasFolder || scriptList.chroot)) {
+                    Spacer(Modifier.height(6.dp))
+                    Hint(L.homescreen.settings.deviceControlsYourScriptsCanAlso)
                 }
             }
-            if (Build.VERSION.SDK_INT >= 30 && (scriptList.hasFolder || scriptList.chroot)) {
+        }
+
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.widgetLook, keywords = "colors background opacity glass") {
+            Section(Icons.Outlined.Palette, L.homescreen.settings.widgetLook) {
+                Text(L.homescreen.settings.colors, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = colors == HomePrefs.COLORS_APP, onClick = { HomePrefs.setColors(HomePrefs.COLORS_APP); HomeWidgets.refreshAll(context) },
+                        label = { Text(L.homescreen.settings.antigemTheme) })
+                    if (Build.VERSION.SDK_INT >= 31) {
+                        FilterChip(selected = colors == HomePrefs.COLORS_WALLPAPER, onClick = { HomePrefs.setColors(HomePrefs.COLORS_WALLPAPER); HomeWidgets.refreshAll(context) },
+                            label = { Text(L.homescreen.settings.wallpaperColors) })
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
-                Hint(L.homescreen.settings.deviceControlsYourScriptsCanAlso)
+                Text(L.homescreen.settings.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(100 to L.homescreen.settings.solid, 85 to L.homescreen.settings.glass, 60 to L.common.clear).forEach { (v, label) ->
+                        FilterChip(selected = opacity == v, onClick = { HomePrefs.setOpacity(v); HomeWidgets.refreshAll(context) }, label = { Text(label) })
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.HOME_SCREEN, L.homescreen.settings.hideChatNames, hint = L.homescreen.settings.widgetsShowClaudeCodeChatAnd, keywords = "privacy titles widget"
+                    ).toggleRowSemantics(hideTitles, { HomePrefs.setHideTitles(it); HomeWidgets.refreshAll(context) })
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(L.homescreen.settings.hideChatNames, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Hint(L.homescreen.settings.widgetsShowClaudeCodeChatAnd)
+                    }
+                    Switch(checked = hideTitles, onCheckedChange = { HomePrefs.setHideTitles(it); HomeWidgets.refreshAll(context) }, modifier = Modifier.mergedIntoRow())
+                }
             }
         }
 
-        Section(Icons.Outlined.Palette, L.homescreen.settings.widgetLook) {
-            Text(L.homescreen.settings.colors, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = colors == HomePrefs.COLORS_APP, onClick = { HomePrefs.setColors(HomePrefs.COLORS_APP); HomeWidgets.refreshAll(context) },
-                    label = { Text(L.homescreen.settings.antigemTheme) })
-                if (Build.VERSION.SDK_INT >= 31) {
-                    FilterChip(selected = colors == HomePrefs.COLORS_WALLPAPER, onClick = { HomePrefs.setColors(HomePrefs.COLORS_WALLPAPER); HomeWidgets.refreshAll(context) },
-                        label = { Text(L.homescreen.settings.wallpaperColors) })
-                }
+        SearchableSetting(SettingsSection.HOME_SCREEN, L.homescreen.settings.linkKey, hint = L.homescreen.settings.shortcutsAndWidgetsCarryAKey, keywords = "security new reset leaked") {
+            Section(Icons.Outlined.Key, L.homescreen.settings.linkKey) {
+                Hint(L.homescreen.settings.shortcutsAndWidgetsCarryAKey)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { askNewKey = true }) { Text(L.homescreen.settings.newKey) }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(L.homescreen.settings.background, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(100 to L.homescreen.settings.solid, 85 to L.homescreen.settings.glass, 60 to L.common.clear).forEach { (v, label) ->
-                    FilterChip(selected = opacity == v, onClick = { HomePrefs.setOpacity(v); HomeWidgets.refreshAll(context) }, label = { Text(label) })
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(hideTitles, { HomePrefs.setHideTitles(it); HomeWidgets.refreshAll(context) })) {
-                Column(Modifier.weight(1f)) {
-                    Text(L.homescreen.settings.hideChatNames, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Hint(L.homescreen.settings.widgetsShowClaudeCodeChatAnd)
-                }
-                Switch(checked = hideTitles, onCheckedChange = { HomePrefs.setHideTitles(it); HomeWidgets.refreshAll(context) }, modifier = Modifier.mergedIntoRow())
-            }
-        }
-
-        Section(Icons.Outlined.Key, L.homescreen.settings.linkKey) {
-            Hint(L.homescreen.settings.shortcutsAndWidgetsCarryAKey)
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = { askNewKey = true }) { Text(L.homescreen.settings.newKey) }
         }
     }
 

@@ -64,6 +64,8 @@ import ai.antigem.ui.claude.ClaudeCard
 import ai.antigem.ui.components.CodexAccent
 import kotlinx.coroutines.launch
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /** The pages of Settings → Codex (each opens from the Codex row list). */
 enum class CodexSettingsPage(private val titleText: () -> String, private val subtitleText: () -> String) {
@@ -176,7 +178,10 @@ fun CodexSettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ---- CLI (install, update, restart)
-        if (page == CodexSettingsPage.ACCOUNT) ClaudeCard {
+        if (page == CodexSettingsPage.ACCOUNT) ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.CODEX_PAGE, L.codex.settings.codexCli, hint = L.codex.settings.restartingEndsRepliesThatAreRunning,
+            keywords = "install update restart version", page = "ACCOUNT"
+        )) {
             Text(L.codex.settings.codexCli, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 listOfNotNull(status?.version?.let { L.codex.settings.codexValue(it) }, if (status?.running == true) "running" else if (status?.installed == true) L.codex.settings.startsWhenNeeded else null)
@@ -369,7 +374,10 @@ fun CodexSettingsScreen(
         }
 
         // ---- approvals for new chats
-        if (page == CodexSettingsPage.PERMISSIONS) ClaudeCard {
+        if (page == CodexSettingsPage.PERMISSIONS) ClaudeCard(Modifier.searchableSetting(
+            SettingsSection.CODEX_PAGE, L.common.approvals, hint = L.codex.settings.whatCodexAsksBeforeActingEach,
+            keywords = "permission mode sandbox ask auto", page = "PERMISSIONS"
+        )) {
             Text(L.common.approvals, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(L.codex.settings.whatCodexAsksBeforeActingEach,
                 fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))

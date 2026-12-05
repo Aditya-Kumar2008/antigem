@@ -45,6 +45,8 @@ import ai.antigem.ui.components.ChatToastType
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → Antigravity → Voice calls: calling from outside the app (the Voice call tile and the "Voice call" app
@@ -73,7 +75,12 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
         Unit
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.AGY_VOICE, L.voice.agyVoiceCallSettings.callFromAnywhere, hint = L.voice.agyVoiceCallSettings.theVoiceCallTileInQuick, keywords = "quick settings tile shortcut home"
+            ).fillMaxWidth()
+        ) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.HeadsetMic, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -109,7 +116,12 @@ fun AgyVoiceCallSettingsCard(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+            modifier = Modifier.searchableSetting(
+                SettingsSection.AGY_VOICE, L.voice.agyVoiceCallSettings.floatingCallWindow, hint = L.voice.agyVoiceCallSettings.whileACallRunsAndAntigem, keywords = "bubble overlay pip voice"
+            ).fillMaxWidth()
+        ) {
             Column(Modifier.padding(14.dp)) {
                 val onToggleBubble: (Boolean) -> Unit = { on ->
                     AgyVoicePreferences.setBubble(on)

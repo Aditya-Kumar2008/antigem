@@ -2,6 +2,8 @@ package ai.antigem.ui.settings
 
 import ai.antigem.data.preferences.AuthPreferences
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.PetPreview
 import ai.antigem.ui.components.PetSession
 import ai.antigem.ui.components.bouncyVerticalScroll
@@ -142,7 +144,11 @@ fun PetsSettingsScreen(
                     }
                     if (on) PetSession.hidden.value = false
                 }
-                Row(Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).toggleRowSemantics(state.enabled, onTogglePet), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.searchableSetting(SettingsSection.PETS, L.pets.settings.showPet, hint = L.pets.settings.showPetSub, keywords = "gemmy companion buddy animal")
+                        .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp).toggleRowSemantics(state.enabled, onTogglePet),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         Modifier
                             .size(96.dp)
@@ -211,22 +217,26 @@ fun PetsSettingsScreen(
             SectionTitle(L.pets.settings.sizeLook)
             Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    SliderRow(
-                        title = L.pets.settings.size,
-                        value = s.size,
-                        range = PetSettings.SIZES,
-                        steps = 9,
-                        label = { "%.1f×".format(it) },
-                        onDone = { v -> update { it.copy(size = (v * 10f).roundToInt() / 10f) } }
-                    )
-                    SliderRow(
-                        title = L.pets.settings.opacity,
-                        value = s.opacity,
-                        range = PetSettings.OPACITIES,
-                        steps = 12,
-                        label = { "${(it * 100).roundToInt()}%" },
-                        onDone = { v -> update { it.copy(opacity = v) } }
-                    )
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.size, keywords = "pet bigger smaller scale") {
+                        SliderRow(
+                            title = L.pets.settings.size,
+                            value = s.size,
+                            range = PetSettings.SIZES,
+                            steps = 9,
+                            label = { "%.1f×".format(it) },
+                            onDone = { v -> update { it.copy(size = (v * 10f).roundToInt() / 10f) } }
+                        )
+                    }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.opacity, keywords = "pet transparent fade") {
+                        SliderRow(
+                            title = L.pets.settings.opacity,
+                            value = s.opacity,
+                            range = PetSettings.OPACITIES,
+                            steps = 12,
+                            label = { "${(it * 100).roundToInt()}%" },
+                            onDone = { v -> update { it.copy(opacity = v) } }
+                        )
+                    }
                 }
             }
 
@@ -234,25 +244,33 @@ fun PetsSettingsScreen(
             SectionTitle(L.pets.settings.behaviour)
             Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    ChoiceRow(
-                        title = L.pets.settings.activity,
-                        options = listOf(L.common.off, L.pets.settings.activityRare, L.pets.settings.activityNormal, L.pets.settings.activityOften),
-                        selected = s.activity,
-                        onSelect = { i -> update { it.copy(activity = i) } }
-                    )
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.activity, keywords = "pet activity idle animations") {
+                        ChoiceRow(
+                            title = L.pets.settings.activity,
+                            options = listOf(L.common.off, L.pets.settings.activityRare, L.pets.settings.activityNormal, L.pets.settings.activityOften),
+                            selected = s.activity,
+                            onSelect = { i -> update { it.copy(activity = i) } }
+                        )
+                    }
                     RowDivider()
-                    SwitchRow(L.pets.settings.wander, L.pets.settings.wanderSub, s.wander) { v -> update { it.copy(wander = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.wander, hint = L.pets.settings.wanderSub, keywords = "pet walk move roam") {
+                        SwitchRow(L.pets.settings.wander, L.pets.settings.wanderSub, s.wander) { v -> update { it.copy(wander = v) } }
+                    }
                     RowDivider()
-                    ChoiceRow(
-                        title = L.pets.settings.sleepAfter,
-                        options = PetSettings.SLEEP_AFTER.map { secondsLabel(it) },
-                        selected = PetSettings.SLEEP_AFTER.indexOf(s.sleepAfterS),
-                        onSelect = { i -> update { it.copy(sleepAfterS = PetSettings.SLEEP_AFTER[i]) } }
-                    )
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.sleepAfter, keywords = "pet idle nap timeout") {
+                        ChoiceRow(
+                            title = L.pets.settings.sleepAfter,
+                            options = PetSettings.SLEEP_AFTER.map { secondsLabel(it) },
+                            selected = PetSettings.SLEEP_AFTER.indexOf(s.sleepAfterS),
+                            onSelect = { i -> update { it.copy(sleepAfterS = PetSettings.SLEEP_AFTER[i]) } }
+                        )
+                    }
                     RowDivider()
-                    SwitchRow(L.pets.settings.speech, null, s.speech) { v -> update { it.copy(speech = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.speech, keywords = "pet talk text lines") {
+                        SwitchRow(L.pets.settings.speech, null, s.speech) { v -> update { it.copy(speech = v) } }
+                    }
                     if (s.speech) {
-                        Box(Modifier.padding(horizontal = 14.dp)) {
+                        Box(Modifier.searchableSetting(SettingsSection.PETS, L.pets.settings.bubbleTime, keywords = "pet speech duration seconds").padding(horizontal = 14.dp)) {
                             SliderRow(
                                 title = L.pets.settings.bubbleTime,
                                 value = s.bubbleTime,
@@ -264,13 +282,21 @@ fun PetsSettingsScreen(
                         }
                     }
                     RowDivider()
-                    SwitchRow(L.pets.settings.agentReact, L.pets.settings.agentReactSub, s.agentReact) { v -> update { it.copy(agentReact = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.agentReact, hint = L.pets.settings.agentReactSub, keywords = "pet working celebrate") {
+                        SwitchRow(L.pets.settings.agentReact, L.pets.settings.agentReactSub, s.agentReact) { v -> update { it.copy(agentReact = v) } }
+                    }
                     RowDivider()
-                    SwitchRow(L.pets.settings.effects, L.pets.settings.effectsSub, s.effects) { v -> update { it.copy(effects = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.effects, hint = L.pets.settings.effectsSub, keywords = "pet particles hearts sparkles") {
+                        SwitchRow(L.pets.settings.effects, L.pets.settings.effectsSub, s.effects) { v -> update { it.copy(effects = v) } }
+                    }
                     RowDivider()
-                    SwitchRow(L.pets.settings.haptics, null, s.haptics) { v -> update { it.copy(haptics = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.haptics, keywords = "pet buzz haptic") {
+                        SwitchRow(L.pets.settings.haptics, null, s.haptics) { v -> update { it.copy(haptics = v) } }
+                    }
                     RowDivider()
-                    SwitchRow(L.pets.settings.hideKeyboard, L.pets.settings.hideKeyboardSub, s.hideWithKeyboard) { v -> update { it.copy(hideWithKeyboard = v) } }
+                    SearchableSetting(SettingsSection.PETS, L.pets.settings.hideKeyboard, hint = L.pets.settings.hideKeyboardSub, keywords = "pet keyboard input") {
+                        SwitchRow(L.pets.settings.hideKeyboard, L.pets.settings.hideKeyboardSub, s.hideWithKeyboard) { v -> update { it.copy(hideWithKeyboard = v) } }
+                    }
                 }
             }
 
@@ -280,7 +306,10 @@ fun PetsSettingsScreen(
 
             // ----- battery & smoothness -----
             SectionTitle(L.pets.settings.power, L.pets.settings.powerSub)
-            Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp), color = cardColor,
+                modifier = Modifier.searchableSetting(SettingsSection.PETS, L.pets.settings.power, hint = L.pets.settings.powerSub, keywords = "fps frame rate cpu saver").fillMaxWidth()
+            ) {
                 Column(Modifier.padding(14.dp)) {
                     val power = s.power
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -338,7 +367,7 @@ fun PetsSettingsScreen(
             Spacer(Modifier.height(10.dp))
             TextButton(
                 onClick = { update { PetSettings(kind = it.kind, looks = it.looks, packId = it.packId, packLooks = it.packLooks) } },
-                modifier = Modifier.align(Alignment.CenterHorizontally)
+                modifier = Modifier.searchableSetting(SettingsSection.PETS, L.pets.settings.restoreDefaults, keywords = "reset pet settings").align(Alignment.CenterHorizontally)
             ) { Text(L.pets.settings.restoreDefaults) }
             Spacer(Modifier.height(24.dp))
         } }
@@ -370,9 +399,11 @@ private fun OutsideCard(s: PetSettings, cardColor: Color, update: ((PetSettings)
     }
     Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 4.dp)) {
-            SwitchRow(L.pets.settings.showOutside, L.pets.settings.showOutsideSub, s.outside) { v ->
-                update { it.copy(outside = v) }
-                if (v && !canDraw) openOverlaySettings()
+            SearchableSetting(SettingsSection.PETS, L.pets.settings.showOutside, hint = L.pets.settings.showOutsideSub, keywords = "pet overlay home screen") {
+                SwitchRow(L.pets.settings.showOutside, L.pets.settings.showOutsideSub, s.outside) { v ->
+                    update { it.copy(outside = v) }
+                    if (v && !canDraw) openOverlaySettings()
+                }
             }
             if (s.outside && !canDraw) {
                 val warn = ai.antigem.theme.AppColors.warning
@@ -405,12 +436,14 @@ private fun OutsideCard(s: PetSettings, cardColor: Color, update: ((PetSettings)
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
                 )
                 RowDivider()
-                ChoiceRow(
-                    title = L.pets.settings.outsideDoubleTap,
-                    options = listOf(L.pets.settings.tapNothing, L.pets.settings.tapFloat, L.pets.settings.tapApp),
-                    selected = s.outsideDoubleTap,
-                    onSelect = { i -> update { it.copy(outsideDoubleTap = i) } }
-                )
+                SearchableSetting(SettingsSection.PETS, L.pets.settings.outsideDoubleTap, keywords = "pet outside action gesture") {
+                    ChoiceRow(
+                        title = L.pets.settings.outsideDoubleTap,
+                        options = listOf(L.pets.settings.tapNothing, L.pets.settings.tapFloat, L.pets.settings.tapApp),
+                        selected = s.outsideDoubleTap,
+                        onSelect = { i -> update { it.copy(outsideDoubleTap = i) } }
+                    )
+                }
                 Text(
                     if (s.outsideDoubleTap == PetSettings.TAP_NOTHING) L.pets.settings.tapNothingSub else L.pets.settings.tapChatSub,
                     fontSize = 12.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -751,11 +784,11 @@ private fun PicturePetsSection(
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PackAction(
             emoji = "📦", title = L.pets.packs.importPack, sub = L.pets.packs.importSub, cardColor = cardColor, busy = busy,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.searchableSetting(SettingsSection.PETS, L.pets.packs.importPack, hint = L.pets.packs.importSub, keywords = "zip picture codex").weight(1f)
         ) { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
         PackAction(
             emoji = "✨", title = L.pets.packs.makeWithAi, sub = L.pets.packs.makeWithAiSub, cardColor = cardColor, busy = false,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.searchableSetting(SettingsSection.PETS, L.pets.packs.makeWithAi, hint = L.pets.packs.makeWithAiSub, keywords = "create draw agent picture").weight(1f)
         ) { showAi = true }
     }
 

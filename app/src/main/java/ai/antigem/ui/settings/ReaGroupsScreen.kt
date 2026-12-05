@@ -32,6 +32,7 @@ import ai.antigem.data.rea.ReaManager
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → REA → Tool groups: the groups of REA tools that REA MCP servers show. Built-in groups come with the
@@ -121,10 +122,13 @@ private fun GroupList(
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = state.groups.isNotEmpty() || state.filesReady, onClick = { onDialog(GroupDialog.Create) }) {
+                        Button(modifier = Modifier.searchableSetting(
+                            SettingsSection.REA_GROUPS, L.settings.reaGroups.newGroup, hint = L.settings.reaGroups.eachReaMcpServerLetsThe, keywords = "create add tool group"
+                        ), enabled = state.groups.isNotEmpty() || state.filesReady, onClick = { onDialog(GroupDialog.Create) }) {
                             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(L.settings.reaGroups.newGroup)
                         }
-                        OutlinedButton(enabled = !state.busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.reaGroups.refreshTools) }
+                        OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.refreshTools, keywords = "reload tool list"),
+                            enabled = !state.busy && state.usable, onClick = ReaManager::refreshTools) { Text(L.settings.reaGroups.refreshTools) }
                     }
                     if (state.task == "tools") LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -158,7 +162,8 @@ private fun GroupList(
         }
         if (state.defaultGroups.isNotEmpty()) {
             item {
-                TextButton(onClick = { onDialog(GroupDialog.ResetAll) }) {
+                TextButton(modifier = Modifier.searchableSetting(SettingsSection.REA_GROUPS, L.settings.reaGroups.resetAllGroupsToTheDefaults, keywords = "restore default groups"),
+                    onClick = { onDialog(GroupDialog.ResetAll) }) {
                     Text(L.settings.reaGroups.resetAllGroupsToTheDefaults, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
                 }
             }

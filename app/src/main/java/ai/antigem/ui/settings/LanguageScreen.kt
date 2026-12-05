@@ -62,8 +62,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchTarget
 import ai.antigem.i18n.LanguageManager
 import ai.antigem.i18n.LanguageRepo
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.rememberBouncyLazyScroll
@@ -302,7 +305,12 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
         overscrollEffect = bounce.overscrollEffect
     ) {
         item(key = "head", contentType = "head") {
-            SectionTitle(Icons.Outlined.Translate, L.settings.language.appLanguage, L.settings.language.appLanguageAbout)
+            SearchableSetting(
+                SettingsSection.LANGUAGE, L.settings.language.appLanguage, hint = L.settings.language.appLanguageAbout, keywords = "translation locale english",
+                jarvis = "app_language"
+            ) {
+                SectionTitle(Icons.Outlined.Translate, L.settings.language.appLanguage, L.settings.language.appLanguageAbout)
+            }
         }
         if (languages.isEmpty()) item(key = "loading", contentType = "loading") {
             // the height of a row, so the page doesn't jump when the list comes in
@@ -329,18 +337,24 @@ fun LanguageScreen(onOpenTexts: (String) -> Unit) {
                 onCopy = { copyJson(info) },
                 onSend = { sending = info },
                 onDelete = { deleting = info },
-                modifier = Modifier.animateItem()
+                modifier = Modifier.animateItem().searchTarget(SettingsSection.LANGUAGE, info.name)
             )
         }
         item(key = "actions", contentType = "actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(onClick = { creating = true }, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(
+                    onClick = { creating = true },
+                    modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.newLanguage, keywords = "create translation own").weight(1f)
+                ) {
                     Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(L.settings.language.newLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(Modifier.weight(1f)) {
-                    OutlinedButton(onClick = { importMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { importMenu = true },
+                        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.importLanguage, keywords = "language file clipboard json").fillMaxWidth()
+                    ) {
                         Icon(Icons.Outlined.FileOpen, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(L.settings.language.importLanguage, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -723,11 +737,16 @@ private fun CommunityHeader(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     // a banner coming or going slides the rows below instead of making them jump
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(Icons.Outlined.Public, L.settings.language.getMore, L.settings.language.getMoreAbout) {
-            // the same size while loading, so the title doesn't move
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                if (loadingList) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else IconButton(onClick = { scope.launch { LanguageRepo.refresh() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+        SearchableSetting(
+            SettingsSection.LANGUAGE, L.settings.language.getMore, hint = L.settings.language.getMoreAbout,
+            keywords = "download community translations"
+        ) {
+            SectionTitle(Icons.Outlined.Public, L.settings.language.getMore, L.settings.language.getMoreAbout) {
+                // the same size while loading, so the title doesn't move
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    if (loadingList) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else IconButton(onClick = { scope.launch { LanguageRepo.refresh() } }) { Icon(Icons.Outlined.Refresh, L.common.refresh) }
+                }
             }
         }
 
@@ -1126,7 +1145,10 @@ private fun AiReplyCard() {
     var choice by remember { mutableIntStateOf(when (saved) { "" -> 0; LanguageManager.AI_REPLY_APP -> 1; else -> 2 }) }
     var custom by remember { mutableStateOf(if (choice == 2) saved else "") }
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.aiReplies, hint = L.settings.language.aiRepliesAbout, keywords = "agent answer language respond").fillMaxWidth()
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -1190,7 +1212,10 @@ private fun AiReplyCard() {
 private fun TranslateWithAiCard() {
     val context = LocalContext.current
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.searchableSetting(SettingsSection.LANGUAGE, L.settings.language.translateWithAi, hint = L.settings.language.translateWithAiAbout, keywords = "agent mcp prompt").fillMaxWidth()
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Translate, null, tint = ai.antigem.theme.AppColors.accentTeal, modifier = Modifier.size(20.dp))

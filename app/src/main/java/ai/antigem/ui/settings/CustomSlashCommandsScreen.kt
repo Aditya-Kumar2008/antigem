@@ -15,6 +15,7 @@ import ai.antigem.data.remote.CustomSlashCommand
 import ai.antigem.data.remote.CustomSlashCommands
 import ai.antigem.ui.browser.BrowserExtensionManager
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 @Composable
 fun CustomSlashCommandsScreen() {
@@ -28,8 +29,12 @@ fun CustomSlashCommandsScreen() {
         Text(L.settings.customSlashCommands.createYourOwnCommandsForChat, style = MaterialTheme.typography.bodyMedium)
         Text(L.settings.customSlashCommands.useArgumentsInTheExpansionTo, style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { creating = true }) { Text(L.settings.customSlashCommands.addCommand) }
-            OutlinedButton(onClick = { CustomSlashCommands.restoreDefaults() }) { Text(L.settings.customSlashCommands.restoreDefaults) }
+            Button(modifier = Modifier.searchableSetting(
+                SettingsSection.SLASH_COMMANDS, L.settings.customSlashCommands.addCommand, hint = L.settings.customSlashCommands.createYourOwnCommandsForChat,
+                keywords = "new custom shortcut"
+            ), onClick = { creating = true }) { Text(L.settings.customSlashCommands.addCommand) }
+            OutlinedButton(modifier = Modifier.searchableSetting(SettingsSection.SLASH_COMMANDS, L.settings.customSlashCommands.restoreDefaults, keywords = "reset built in commands"),
+                onClick = { CustomSlashCommands.restoreDefaults() }) { Text(L.settings.customSlashCommands.restoreDefaults) }
         }
         if (CustomSlashCommands.commands.isEmpty()) Text(L.settings.customSlashCommands.noCustomCommandsYet, style = MaterialTheme.typography.bodySmall)
         CustomSlashCommands.commands.forEach { command ->

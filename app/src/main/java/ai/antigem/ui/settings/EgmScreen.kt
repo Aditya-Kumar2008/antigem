@@ -42,6 +42,7 @@ import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
 
 /** The EGM row of Settings → Agents, with what is installed. */
 @Composable
@@ -122,71 +123,75 @@ fun EgmScreen(cardBg: Color, cardBorder: BorderStroke) {
             }
         }
 
-        StepCard(
-            1, L.common.install,
-            when {
-                state.hasUpdate -> L.common.update
-                else -> state.label
-            },
-            cardBg, cardBorder,
-            badgeColor = if (state.hasUpdate) Amber else QuotaGreen
-        ) {
-            Hint(L.settings.egm.downloadsEgmFromGithubTheSkills)
-            EgmManager.Source.entries.forEach { src ->
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
-                        if (settings.source != src) {
-                            EgmManager.update { it.copy(source = src) }
-                            EgmManager.checkForUpdate()
+        SearchableSetting(SettingsSection.EGM, L.common.install, hint = L.settings.egm.downloadsEgmFromGithubTheSkills, keywords = "download update source release") {
+            StepCard(
+                1, L.common.install,
+                when {
+                    state.hasUpdate -> L.common.update
+                    else -> state.label
+                },
+                cardBg, cardBorder,
+                badgeColor = if (state.hasUpdate) Amber else QuotaGreen
+            ) {
+                Hint(L.settings.egm.downloadsEgmFromGithubTheSkills)
+                EgmManager.Source.entries.forEach { src ->
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                            if (settings.source != src) {
+                                EgmManager.update { it.copy(source = src) }
+                                EgmManager.checkForUpdate()
+                            }
+                        }
+                    ) {
+                        RadioButton(selected = settings.source == src, onClick = null, enabled = !busy, modifier = Modifier.padding(top = 2.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(src.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(src.description, fontSize = 11.5.sp, color = muted)
                         }
                     }
-                ) {
-                    RadioButton(selected = settings.source == src, onClick = null, enabled = !busy, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(src.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                        Text(src.description, fontSize = 11.5.sp, color = muted)
+                }
+                // installed from the other source: one tap installs from the chosen one instead
+                val switching = state.version != null && state.installedSource != settings.source
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        state.version == null -> Button(enabled = !busy, onClick = EgmManager::install) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.egm.installEgm)
+                        }
+                        switching -> Button(enabled = !busy, onClick = EgmManager::install) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text(if (settings.source == EgmManager.Source.MAIN) L.settings.egm.installTheDevelopmentVersion else L.settings.egm.installTheNewestRelease)
+                        }
+                        state.hasUpdate -> Button(enabled = !busy, onClick = EgmManager::install) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text(if (state.installedSource == EgmManager.Source.MAIN) L.settings.egm.updateToMainLatestcommit(state.latestCommit) else L.settings.egm.updateToVLatest(state.latest))
+                        }
+                        else -> OutlinedButton(enabled = !busy, onClick = EgmManager::install) { Text(L.common.reinstall) }
+                    }
+                    if (state.version != null && !state.hasUpdate && !switching) {
+                        TextButton(enabled = !busy, onClick = { EgmManager.checkForUpdate() }) { Text(L.common.checkForUpdate) }
                     }
                 }
+                if (busy) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(state.progress ?: L.common.working, fontSize = 12.5.sp)
+                    }
+                }
+                if (state.log.isNotEmpty()) LogBox(state.log)
+                if (state.version != null) Mono(EgmManager.rootDir.absolutePath)
             }
-            // installed from the other source: one tap installs from the chosen one instead
-            val switching = state.version != null && state.installedSource != settings.source
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                when {
-                    state.version == null -> Button(enabled = !busy, onClick = EgmManager::install) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.egm.installEgm)
-                    }
-                    switching -> Button(enabled = !busy, onClick = EgmManager::install) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text(if (settings.source == EgmManager.Source.MAIN) L.settings.egm.installTheDevelopmentVersion else L.settings.egm.installTheNewestRelease)
-                    }
-                    state.hasUpdate -> Button(enabled = !busy, onClick = EgmManager::install) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                        Text(if (state.installedSource == EgmManager.Source.MAIN) L.settings.egm.updateToMainLatestcommit(state.latestCommit) else L.settings.egm.updateToVLatest(state.latest))
-                    }
-                    else -> OutlinedButton(enabled = !busy, onClick = EgmManager::install) { Text(L.common.reinstall) }
-                }
-                if (state.version != null && !state.hasUpdate && !switching) {
-                    TextButton(enabled = !busy, onClick = { EgmManager.checkForUpdate() }) { Text(L.common.checkForUpdate) }
-                }
-            }
-            if (busy) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(state.progress ?: L.common.working, fontSize = 12.5.sp)
-                }
-            }
-            if (state.log.isNotEmpty()) LogBox(state.log)
-            if (state.version != null) Mono(EgmManager.rootDir.absolutePath)
         }
 
         if (state.version == null) return@Column
 
         EgmCard(L.settings.egm.slashCommands, cardBg, cardBorder) {
-            EgmSwitchRow(L.settings.egm.useTheEgmCommands, L.settings.egm.typeOneAtTheStartOf, settings.enabled) { on ->
-                EgmManager.update { it.copy(enabled = on) }
+            SearchableSetting(SettingsSection.EGM, L.settings.egm.useTheEgmCommands, hint = L.settings.egm.typeOneAtTheStartOf, keywords = "slash commands enable") {
+                EgmSwitchRow(L.settings.egm.useTheEgmCommands, L.settings.egm.typeOneAtTheStartOf, settings.enabled) { on ->
+                    EgmManager.update { it.copy(enabled = on) }
+                }
             }
             EgmManager.Command.entries.forEach { c ->
                 val available = EgmManager.available(c, state)
@@ -204,89 +209,105 @@ fun EgmScreen(cardBg: Color, cardBorder: BorderStroke) {
 
         EgmGuideCard(cardBg, cardBorder, settings.artifactDir, liteNote = if (state.hasLite) null else liteMissingNote(state.label))
 
-        EgmCard(L.settings.egm.goldfishReviewers, cardBg, cardBorder, pill = "${settings.reviewers.size} of ${EgmManager.Persona.entries.size}" to MaterialTheme.colorScheme.primary) {
-            Hint(L.settings.egm.whichOfEgmsReviewerPersonasLook)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                EgmManager.Preset.entries.forEach { p ->
-                    FilterChip(
-                        selected = settings.reviewers == p.reviewers,
-                        onClick = { EgmManager.update { it.copy(reviewers = p.reviewers) } },
-                        label = { Text(p.label) }
-                    )
+        SearchableSetting(SettingsSection.EGM, L.settings.egm.goldfishReviewers, hint = L.settings.egm.whichOfEgmsReviewerPersonasLook, keywords = "personas presets") {
+            EgmCard(L.settings.egm.goldfishReviewers, cardBg, cardBorder, pill = "${settings.reviewers.size} of ${EgmManager.Persona.entries.size}" to MaterialTheme.colorScheme.primary) {
+                Hint(L.settings.egm.whichOfEgmsReviewerPersonasLook)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    EgmManager.Preset.entries.forEach { p ->
+                        FilterChip(
+                            selected = settings.reviewers == p.reviewers,
+                            onClick = { EgmManager.update { it.copy(reviewers = p.reviewers) } },
+                            label = { Text(p.label) }
+                        )
+                    }
                 }
-            }
-            EgmManager.Persona.entries.forEach { p ->
-                val checked = p in settings.reviewers
-                // the last reviewer stays: a review needs at least one
-                val canChange = !(checked && settings.reviewers.size == 1)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = canChange) {
-                        EgmManager.update { s -> s.copy(reviewers = if (checked) s.reviewers - p else s.reviewers + p) }
-                    }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(checked) }
-                ) {
-                    Checkbox(checked = checked, enabled = canChange, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
-                    Spacer(Modifier.width(6.dp))
-                    Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                        Text(p.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                        Text(p.description, fontSize = 11.5.sp, color = muted)
+                EgmManager.Persona.entries.forEach { p ->
+                    val checked = p in settings.reviewers
+                    // the last reviewer stays: a review needs at least one
+                    val canChange = !(checked && settings.reviewers.size == 1)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = canChange) {
+                            EgmManager.update { s -> s.copy(reviewers = if (checked) s.reviewers - p else s.reviewers + p) }
+                        }.semantics { role = Role.Checkbox; toggleableState = ToggleableState(checked) }
+                    ) {
+                        Checkbox(checked = checked, enabled = canChange, onCheckedChange = null, modifier = Modifier.mergedIntoRow())
+                        Spacer(Modifier.width(6.dp))
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                            Text(p.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(p.description, fontSize = 11.5.sp, color = muted)
+                        }
                     }
                 }
             }
         }
 
         EgmCard(L.settings.egm.review, cardBg, cardBorder) {
-            EgmSwitchRow(
-                L.settings.egm.stopAfterEachReviewStage,
-                L.settings.egm.onYouSeeEveryStagesReport,
-                settings.checkpoints
-            ) { on -> EgmManager.update { it.copy(checkpoints = on) } }
-            EgmStepper(
-                L.settings.egm.reReviewsAfterFixes,
-                L.settings.egm.howOftenAReviewStageMay,
-                settings.rounds, 0, EgmManager.MAX_ROUNDS
-            ) { v -> EgmManager.update { it.copy(rounds = v) } }
-            EgmStepper(
-                L.settings.egm.reviewersAtTheSameTime,
-                L.settings.egm.eachRunningReviewerIsAFull,
-                settings.parallel, 1, EgmManager.MAX_PARALLEL
-            ) { v -> EgmManager.update { it.copy(parallel = v) } }
-            EgmArtifactDirField(settings.artifactDir)
+            SearchableSetting(SettingsSection.EGM, L.settings.egm.stopAfterEachReviewStage, hint = L.settings.egm.onYouSeeEveryStagesReport, keywords = "pause checkpoint stage") {
+                EgmSwitchRow(
+                    L.settings.egm.stopAfterEachReviewStage,
+                    L.settings.egm.onYouSeeEveryStagesReport,
+                    settings.checkpoints
+                ) { on -> EgmManager.update { it.copy(checkpoints = on) } }
+            }
+            SearchableSetting(SettingsSection.EGM, L.settings.egm.reReviewsAfterFixes, hint = L.settings.egm.howOftenAReviewStageMay, keywords = "rounds repeat") {
+                EgmStepper(
+                    L.settings.egm.reReviewsAfterFixes,
+                    L.settings.egm.howOftenAReviewStageMay,
+                    settings.rounds, 0, EgmManager.MAX_ROUNDS
+                ) { v -> EgmManager.update { it.copy(rounds = v) } }
+            }
+            SearchableSetting(SettingsSection.EGM, L.settings.egm.reviewersAtTheSameTime, hint = L.settings.egm.eachRunningReviewerIsAFull, keywords = "parallel concurrent") {
+                EgmStepper(
+                    L.settings.egm.reviewersAtTheSameTime,
+                    L.settings.egm.eachRunningReviewerIsAFull,
+                    settings.parallel, 1, EgmManager.MAX_PARALLEL
+                ) { v -> EgmManager.update { it.copy(parallel = v) } }
+            }
+            SearchableSetting(SettingsSection.EGM, L.settings.egm.folderForDesignsAndReports, hint = L.settings.egm.inTheProjectFolderEachTopic, keywords = "artifact directory path") {
+                EgmArtifactDirField(settings.artifactDir)
+            }
         }
 
-        EgmCard(L.common.jarvis, cardBg, cardBorder) {
-            Hint(L.settings.egm.whoIsTheElephantWritesAnd)
-            EgmManager.Elephant.entries.forEach { e ->
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    modifier = Modifier.fillMaxWidth().clickable { EgmManager.update { it.copy(elephant = e) } }
-                ) {
-                    RadioButton(selected = settings.elephant == e, onClick = null, modifier = Modifier.padding(top = 2.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
-                        Text(e.description, fontSize = 11.5.sp, color = muted)
+        SearchableSetting(SettingsSection.EGM, L.common.jarvis, hint = L.settings.egm.whoIsTheElephantWritesAnd, keywords = "elephant planner writer") {
+            EgmCard(L.common.jarvis, cardBg, cardBorder) {
+                Hint(L.settings.egm.whoIsTheElephantWritesAnd)
+                EgmManager.Elephant.entries.forEach { e ->
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier.fillMaxWidth().clickable { EgmManager.update { it.copy(elephant = e) } }
+                    ) {
+                        RadioButton(selected = settings.elephant == e, onClick = null, modifier = Modifier.padding(top = 2.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(e.label, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                            Text(e.description, fontSize = 11.5.sp, color = muted)
+                        }
                     }
                 }
             }
         }
 
-        EgmCard(L.settings.egm.instructions, cardBg, cardBorder) {
-            Hint(L.settings.egm.whatEachCommandTellsTheAgent)
-            EgmTemplateRow(L.settings.egm.normalChats, settings.chatTemplate != EgmManager.DEFAULT_CHAT_TEMPLATE) { editTemplate = false }
-            EgmTemplateRow(L.settings.egm.jarvisChats, settings.jarvisTemplate != EgmManager.DEFAULT_JARVIS_TEMPLATE) { editTemplate = true }
-            Hint(L.settings.egm.rulesForThePlannerAndThe)
-            Mono(EgmManager.adapterDir.absolutePath)
+        SearchableSetting(SettingsSection.EGM, L.settings.egm.instructions, hint = L.settings.egm.whatEachCommandTellsTheAgent, keywords = "template prompt") {
+            EgmCard(L.settings.egm.instructions, cardBg, cardBorder) {
+                Hint(L.settings.egm.whatEachCommandTellsTheAgent)
+                EgmTemplateRow(L.settings.egm.normalChats, settings.chatTemplate != EgmManager.DEFAULT_CHAT_TEMPLATE) { editTemplate = false }
+                EgmTemplateRow(L.settings.egm.jarvisChats, settings.jarvisTemplate != EgmManager.DEFAULT_JARVIS_TEMPLATE) { editTemplate = true }
+                Hint(L.settings.egm.rulesForThePlannerAndThe)
+                Mono(EgmManager.adapterDir.absolutePath)
+            }
         }
 
-        EgmCard(L.common.remove, cardBg, cardBorder) {
-            Hint(L.settings.egm.deletesEgmAndItsRulesFiles)
-            OutlinedButton(
-                enabled = !busy,
-                onClick = { confirmRemove = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
-            ) {
-                Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.egm.removeEgm)
+        SearchableSetting(SettingsSection.EGM, L.settings.egm.removeEgm, hint = L.settings.egm.deletesEgmAndItsRulesFiles, keywords = "uninstall delete") {
+            EgmCard(L.common.remove, cardBg, cardBorder) {
+                Hint(L.settings.egm.deletesEgmAndItsRulesFiles)
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { confirmRemove = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Icon(Icons.Outlined.Delete, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.egm.removeEgm)
+                }
             }
         }
     }

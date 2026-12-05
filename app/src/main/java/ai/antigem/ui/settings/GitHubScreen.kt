@@ -43,6 +43,8 @@ import ai.antigem.data.github.GitHubManager.Login
 import ai.antigem.theme.QuotaGreen
 import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → GitHub: installs the GitHub CLI, signs in with it, makes git use that login, and lists the account's
@@ -157,27 +159,29 @@ private fun GitHubStatusCard(state: GitHubManager.State, cardBg: Color, cardBord
 @Composable
 private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
-    StepCard(1, L.settings.gitHub.installGithubCli, null, cardBg, cardBorder) {
-        if (GitHubManager.remote) {
-            Hint(L.settings.gitHub.theGithubCliGhIsntInstalled)
-            Mono("sudo apt install gh        # Debian / Ubuntu\nsudo dnf install gh        # Fedora\nbrew install gh            # macOS / Homebrew")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { openUrl(context, GitHubManager.INSTALL_DOCS_URL) }) { Text(L.settings.gitHub.installGuide) }
-                Button(onClick = { GitHubManager.refresh() }) { Text(L.common.refresh) }
+    SearchableSetting(SettingsSection.GITHUB, L.settings.gitHub.installGithubCli, keywords = "gh install package") {
+        StepCard(1, L.settings.gitHub.installGithubCli, null, cardBg, cardBorder) {
+            if (GitHubManager.remote) {
+                Hint(L.settings.gitHub.theGithubCliGhIsntInstalled)
+                Mono("sudo apt install gh        # Debian / Ubuntu\nsudo dnf install gh        # Fedora\nbrew install gh            # macOS / Homebrew")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { openUrl(context, GitHubManager.INSTALL_DOCS_URL) }) { Text(L.settings.gitHub.installGuide) }
+                    Button(onClick = { GitHubManager.refresh() }) { Text(L.common.refresh) }
+                }
+                return@StepCard
             }
-            return@StepCard
-        }
-        if (!state.installing) {
-            Hint("gh isn't installed in the terminal yet. This installs the gh package with pkg, so you can sign in to GitHub and use your repositories with git.")
-            Button(onClick = GitHubManager::installGh) {
-                Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.installGh)
+            if (!state.installing) {
+                Hint("gh isn't installed in the terminal yet. This installs the gh package with pkg, so you can sign in to GitHub and use your repositories with git.")
+                Button(onClick = GitHubManager::installGh) {
+                    Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.installGh)
+                }
+            } else {
+                LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
+                Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
             }
-        } else {
-            LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
-            Hint(state.installLog.lastOrNull { !it.startsWith("$") } ?: L.common.starting)
+            if (state.installLog.isNotEmpty()) LogBox(state.installLog)
+            state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         }
-        if (state.installLog.isNotEmpty()) LogBox(state.installLog)
-        state.installError?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
     }
 }
 
@@ -185,42 +189,44 @@ private fun InstallCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
 private fun SignInCard(state: GitHubManager.State, cardBg: Color, cardBorder: BorderStroke) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    StepCard(1, L.settings.gitHub.signInToGithub, null, cardBg, cardBorder) {
-        state.ghVersion?.let { Hint(it) }
-        state.authProblem?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
-        when (val login = state.login) {
-            Login.Idle, is Login.Failed -> {
-                Hint(L.settings.gitHub.signInWithYourBrowserGithub)
-                if (login is Login.Failed) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)) {
-                        Text(login.message, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+    SearchableSetting(SettingsSection.GITHUB, L.settings.gitHub.signInToGithub, hint = L.settings.gitHub.signInWithYourBrowserGithub, keywords = "login token account") {
+        StepCard(1, L.settings.gitHub.signInToGithub, null, cardBg, cardBorder) {
+            state.ghVersion?.let { Hint(it) }
+            state.authProblem?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+            when (val login = state.login) {
+                Login.Idle, is Login.Failed -> {
+                    Hint(L.settings.gitHub.signInWithYourBrowserGithub)
+                    if (login is Login.Failed) {
+                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f)) {
+                            Text(login.message, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error, modifier = Modifier.fillMaxWidth().padding(12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                        }
                     }
+                    Button(onClick = GitHubManager::startBrowserLogin) {
+                        Icon(Icons.Outlined.Login, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.signInWithBrowser)
+                    }
+                    TokenLogin()
                 }
-                Button(onClick = GitHubManager::startBrowserLogin) {
-                    Icon(Icons.Outlined.Login, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.signInWithBrowser)
+                Login.Starting -> Busy(L.settings.gitHub.askingGithubForASignIn) { GitHubManager.cancelLogin() }
+                is Login.WaitingForBrowser -> {
+                    Text(L.settings.gitHub.yourOneTimeCode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
+                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
+                        Text(
+                            login.code, fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = 4.sp, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                    Hint(L.settings.gitHub.n1TapTheButtonBelowThe)
+                    Button(onClick = {
+                        ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)
+                        openUrl(context, login.url)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Outlined.OpenInBrowser, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.copyCodeOpenGithub)
+                    }
+                    Busy(L.settings.gitHub.waitingForYouToApproveIn) { GitHubManager.cancelLogin() }
                 }
-                TokenLogin()
+                Login.Finishing -> Busy(L.settings.gitHub.finishingSignInAndSettingUp, onCancel = null)
             }
-            Login.Starting -> Busy(L.settings.gitHub.askingGithubForASignIn) { GitHubManager.cancelLogin() }
-            is Login.WaitingForBrowser -> {
-                Text(L.settings.gitHub.yourOneTimeCode, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)) {
-                    Text(
-                        login.code, fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 4.sp, color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-                Hint(L.settings.gitHub.n1TapTheButtonBelowThe)
-                Button(onClick = {
-                    ai.antigem.data.security.SecretClipboard.copy(context, "GitHub code", login.code)
-                    openUrl(context, login.url)
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Outlined.OpenInBrowser, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.gitHub.copyCodeOpenGithub)
-                }
-                Busy(L.settings.gitHub.waitingForYouToApproveIn) { GitHubManager.cancelLogin() }
-            }
-            Login.Finishing -> Busy(L.settings.gitHub.finishingSignInAndSettingUp, onCancel = null)
         }
     }
 }
@@ -264,7 +270,8 @@ private fun AccountCard(state: GitHubManager.State, cardBg: Color, cardBorder: B
     val account = state.account
     var confirmLogout by remember { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.searchableSetting(SettingsSection.GITHUB, L.common.account, keywords = "sign out logout profile")
+            .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.common.account, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() })
                 Pill("SIGNED IN", QuotaGreen)
@@ -327,7 +334,8 @@ private fun GitSetupCard(state: GitHubManager.State, cardBg: Color, cardBorder: 
     var name by remember(state.gitUserName, account) { mutableStateOf(state.gitUserName ?: account?.name ?: account?.login.orEmpty()) }
     var email by remember(state.gitUserEmail, account) { mutableStateOf(state.gitUserEmail ?: account?.email ?: account?.noreplyEmail.orEmpty()) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.searchableSetting(SettingsSection.GITHUB, L.settings.gitHub.git, hint = L.settings.gitHub.withoutThisGitAsksForA, keywords = "credential helper https login")
+            .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(L.settings.gitHub.git, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             if (!state.gitInstalled) {
                 Text("git isn't installed" + (if (GitHubManager.remote) L.settings.gitHub.onTheServer2 else ". Run \"pkg install git\" in the terminal."),
@@ -343,7 +351,9 @@ private fun GitSetupCard(state: GitHubManager.State, cardBg: Color, cardBorder: 
                 Button(enabled = state.busy == null, onClick = { GitHubManager.setupGit() }) { Text(L.settings.gitHub.setUpGit) }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-            Text(L.settings.gitHub.commitIdentity, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
+            Text(L.settings.gitHub.commitIdentity, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.searchableSetting(
+                SettingsSection.GITHUB, L.settings.gitHub.commitIdentity, keywords = "user name email author"
+            ).semantics { heading() })
             Hint(if (state.gitUserName == null || state.gitUserEmail == null) L.settings.gitHub.notSetYetGitWontCommit
                 else L.settings.gitHub.newCommitsAreSignedAsGitusername(state.gitUserName, state.gitUserEmail))
             OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("user.name") }, singleLine = true, modifier = Modifier.fillMaxWidth())

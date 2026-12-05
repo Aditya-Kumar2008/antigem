@@ -36,6 +36,7 @@ import ai.antigem.ui.components.toggleRowSemantics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → STEM & diagrams: download the render bundle (one zip from the app's GitHub release), switch each kind
@@ -66,7 +67,10 @@ fun StemRenderingScreen() {
         Spacer(Modifier.height(16.dp))
 
         // ----- the bundle -----
-        Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = RoundedCornerShape(16.dp), color = cardColor,
+            modifier = Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.settings.stemRendering.offlineBundle, keywords = "download remove tikz cache libraries").fillMaxWidth()
+        ) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -144,7 +148,10 @@ fun StemRenderingScreen() {
 
         // ----- what to use -----
         Spacer(Modifier.height(22.dp))
-        Text(L.settings.stemRendering.whatToUse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            L.settings.stemRendering.whatToUse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.settings.stemRendering.whatToUse, keywords = "chemistry graphs geometry physics mermaid")
+        )
         Text(
             if (installed) L.settings.stemRendering.allOffAtFirstSwitchedOff else L.settings.stemRendering.allOffAtFirstSwitchedOff2,
             fontSize = 12.sp, color = muted
@@ -182,7 +189,13 @@ fun StemRenderingScreen() {
         Spacer(Modifier.height(22.dp))
         Surface(shape = RoundedCornerShape(16.dp), color = cardColor, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.toggleRowSemantics(tellAgents, { RenderBundle.setTellAgents(it) })) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.STEM_RENDERING, L.settings.stemRendering.tellAgentsAboutTheseBlocks, hint = L.settings.stemRendering.globalContextFirstMessageOfEach,
+                        keywords = "prompt instructions ai"
+                    ).toggleRowSemantics(tellAgents, { RenderBundle.setTellAgents(it) })
+                ) {
                     Column(Modifier.weight(1f)) {
                         Text(L.settings.stemRendering.tellAgentsAboutTheseBlocks, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(L.settings.stemRendering.globalContextFirstMessageOfEach, fontSize = 12.sp, color = muted)
@@ -219,7 +232,10 @@ fun StemRenderingScreen() {
 
         // ----- guide -----
         Spacer(Modifier.height(16.dp))
-        FilledTonalButton(onClick = { showGuide = true }, modifier = Modifier.fillMaxWidth()) {
+        FilledTonalButton(
+            onClick = { showGuide = true },
+            modifier = Modifier.searchableSetting(SettingsSection.STEM_RENDERING, L.settings.stemRendering.guideSyntaxAndLiveExamples, keywords = "help docs how").fillMaxWidth()
+        ) {
             Icon(Icons.AutoMirrored.Outlined.MenuBook, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(L.settings.stemRendering.guideSyntaxAndLiveExamples)

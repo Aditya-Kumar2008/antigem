@@ -103,6 +103,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.searchableSetting
 
 private const val OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 
@@ -207,7 +209,12 @@ fun ProvidersPage(deps: ClaudeSettingsDeps) {
     }
 
     // quick start
-    Text(L.claude.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+    Text(
+        L.claude.providers.addAProvider, fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp,
+        modifier = Modifier.searchableSetting(
+            SettingsSection.CLAUDE_PAGE, L.claude.providers.addAProvider, keywords = "openrouter kimi deepseek api endpoint", page = "PROVIDERS"
+        )
+    )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PRESETS.filter { it.label != "OpenRouter" || providers.none { p -> p.openrouter } }.forEach { preset ->
             OutlinedButton(onClick = { editing = preset.provider }) { Text("+ ${preset.label}") }

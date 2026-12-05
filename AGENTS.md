@@ -1,4 +1,30 @@
 
+## For every AI agent (all models)
+
+### Settings search: tag every new Settings row
+Settings has a search (`app/src/main/java/ai/antigem/ui/settings/search/`). Pages are found automatically (the
+`SettingsSection` enum and the agents' sub-page enums); a single row is found only when it is tagged.
+When you add a row to any Settings page (switch, slider, choice, text field, action button, card title), tag it where
+it is written, with the same `L.…` title text the row shows:
+
+```kotlin
+SearchableSetting(SettingsSection.TERMINAL, L.a.b.title, hint = L.a.b.description, keywords = "other words") {
+    MyRow(title = L.a.b.title, …)
+}
+// or, when the row takes a modifier:
+modifier = Modifier.searchableSetting(SettingsSection.TERMINAL, L.a.b.title)
+```
+
+- Arguments must be plain: `SettingsSection.X` (the page that shows the row), `L.a.b.c` texts (no L functions with
+  `{placeholders}`, no templates, no variables), string literals for `keywords` / `page` / `jarvis`.
+- Claude Code / OpenCode / Codex / DeepSeek Harness sub-pages: section `CLAUDE_PAGE` (`OPENCODE_PAGE`, `CODEX_PAGE`,
+  `DSH_PAGE`) plus `page = "ENUM_NAME"`. `jarvis = "key"` only for a key of JarvisMcp's `settings` list (search then
+  shows its value, a switch for true/false ones).
+- No separate search file and no extra en.json text: the `generateSettingsIndex` build task writes the index from these
+  tags and stops the build on a wrong argument (it names the file and line).
+- Don't tag rows of user data (each server, theme, plugin) or rows that only open another page. Full notes:
+  `ui/settings/search/SettingsSearchApi.kt`.
+
 -- This whole below prompt only applies to you iig you are gemini models
 ## 3. Communication & User Interaction Rules
 

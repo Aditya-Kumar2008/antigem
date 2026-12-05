@@ -36,6 +36,8 @@ import ai.antigem.ui.components.bouncyVerticalScroll
 import ai.antigem.ui.components.mergedIntoRow
 import kotlinx.coroutines.delay
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.SearchableSetting
+import ai.antigem.ui.settings.search.searchableSetting
 
 /**
  * Settings → Android Development: installs what is needed to build Android apps on the phone (Kotlin / Java /
@@ -104,70 +106,86 @@ fun AndroidDevScreen(
         }
 
         // Step 1: setup files, downloaded on demand (nothing of this ships in the app)
-        StepCard(
-            1, L.settings.androidDev.setupFiles,
-            when {
-                state.filesUpdate != null -> L.common.update
-                state.filesVersion != null -> "v${state.filesVersion}"
-                else -> null
-            },
-            cardBg, cardBorder,
-            badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
-        ) {
-            Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
-            DevSourceRow(state.source, enabled = !busy)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setupFiles, hint = L.settings.androidDev.theSetupScriptAndroidSetupSh, keywords = "download scripts update source") {
+            StepCard(
+                1, L.settings.androidDev.setupFiles,
                 when {
-                    state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
+                    state.filesUpdate != null -> L.common.update
+                    state.filesVersion != null -> "v${state.filesVersion}"
+                    else -> null
+                },
+                cardBg, cardBorder,
+                badgeColor = if (state.filesUpdate != null) Amber else QuotaGreen
+            ) {
+                Hint(L.settings.androidDev.theSetupScriptAndroidSetupSh)
+                DevSourceRow(state.source, enabled = !busy)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when {
+                        state.filesVersion == null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.getSetupFiles)
+                        }
+                        state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
+                            Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
+                        }
+                        else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
                     }
-                    state.filesUpdate != null -> Button(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) {
-                        Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.settings.androidDev.updateToVFilesupdate(state.filesUpdate))
+                    if (state.filesVersion != null && state.filesUpdate == null) {
+                        TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
                     }
-                    else -> OutlinedButton(enabled = !busy, onClick = AndroidDevManager::downloadSetupFiles) { Text(L.settings.androidDev.downloadAgain) }
                 }
-                if (state.filesVersion != null && state.filesUpdate == null) {
-                    TextButton(enabled = !busy, onClick = AndroidDevManager::checkForUpdate) { Text(L.common.checkForUpdate) }
-                }
+                TaskOutput(state, "files")
             }
-            TaskOutput(state, "files")
         }
 
         // Step 2: what to build → the parts it needs
-        InstallStep(state, cardBg, cardBorder)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.common.install, keywords = "sdk kotlin flutter react native compose") {
+            InstallStep(state, cardBg, cardBorder)
+        }
 
         // Step 3: a hello world per framework proves the setup works
-        StepCard(3, L.settings.androidDev.buildATestApp, if (state.testApks.isNotEmpty()) "${state.testApks.size} built" else null, cardBg, cardBorder) {
-            Hint(L.settings.androidDev.createsAHelloWorldAppIn(AndroidDevManager.PROJECTS_DIR))
-            Framework.entries.forEach { f -> TestBuildRow(f, state, busy) }
-            if (state.task?.startsWith("test-") == true || state.logTask?.startsWith("test-") == true) {
-                TaskOutput(state, state.task ?: state.logTask!!)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.buildATestApp, keywords = "hello world test apk") {
+            StepCard(3, L.settings.androidDev.buildATestApp, if (state.testApks.isNotEmpty()) "${state.testApks.size} built" else null, cardBg, cardBorder) {
+                Hint(L.settings.androidDev.createsAHelloWorldAppIn(AndroidDevManager.PROJECTS_DIR))
+                Framework.entries.forEach { f -> TestBuildRow(f, state, busy) }
+                if (state.task?.startsWith("test-") == true || state.logTask?.startsWith("test-") == true) {
+                    TaskOutput(state, state.task ?: state.logTask!!)
+                }
             }
         }
 
         // Step 4: agents use it from the terminal, the same way whatever the agent
-        StepCard(4, L.settings.androidDev.useIt, null, cardBg, cardBorder) {
-            UseGuide(state)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.useIt, keywords = "agents terminal guide") {
+            StepCard(4, L.settings.androidDev.useIt, null, cardBg, cardBorder) {
+                UseGuide(state)
+            }
         }
 
-        SkillCard(state, busy, cardBg, cardBorder, onOpenPlugins)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.androidDevelopmentSkillForAgents, hint = L.settings.androidDev.aSkillsOnlyPluginFromThe, keywords = "plugin skill install") {
+            SkillCard(state, busy, cardBg, cardBorder, onOpenPlugins)
+        }
 
-        DevInfoCard(L.settings.androidDev.installOnThisPhone, cardBg, cardBorder, pill = if (adb.connectedDevice != null) "adb connected" to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
-            Hint(L.settings.androidDev.theInstallButtonsAboveOpenAndroids)
-            val device = adb.connectedDevice
-            if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.installOnThisPhone, hint = L.settings.androidDev.theInstallButtonsAboveOpenAndroids, keywords = "adb apk device") {
+            DevInfoCard(L.settings.androidDev.installOnThisPhone, cardBg, cardBorder, pill = if (adb.connectedDevice != null) "adb connected" to QuotaGreen else L.common.optional to MaterialTheme.colorScheme.primary) {
+                Hint(L.settings.androidDev.theInstallButtonsAboveOpenAndroids)
+                val device = adb.connectedDevice
+                if (device != null) Mono("adb connected: ${device.serial}") else OutlinedButton(onClick = onOpenAdbConnect) { Text(L.common.setUpAdbConnect) }
+            }
         }
 
         // Check
-        DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
-            Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
-            OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
-                Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.checkTheTools, hint = L.settings.androidDev.printsTheVersionOfEveryTool, keywords = "doctor health versions") {
+            DevInfoCard(L.settings.androidDev.checkTheTools, cardBg, cardBorder) {
+                Hint(L.settings.androidDev.printsTheVersionOfEveryTool)
+                OutlinedButton(enabled = !busy && Component.CONTAINER in state.installed && state.filesReady, onClick = AndroidDevManager::runDoctor) {
+                    Icon(Icons.Outlined.HealthAndSafety, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(L.common.check)
+                }
+                TaskOutput(state, "doctor")
             }
-            TaskOutput(state, "doctor")
         }
 
-        TerminalCard(state, cardBg, cardBorder)
+        SearchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.setUpInTheTerminal, hint = L.settings.androidDev.preferTheTerminalTheseAreThe, keywords = "manual commands shell") {
+            TerminalCard(state, cardBg, cardBorder)
+        }
 
         RemoveCard(state, busy, cardBg, cardBorder) { confirm = it }
     }
@@ -515,7 +533,8 @@ private fun RemoveCard(state: AndroidDevManager.State, busy: Boolean, cardBg: Co
     if (state.installed.none { it == Component.SDK || it == Component.FLUTTER || it == Component.LAUNCHER }) return
     var open by remember { mutableStateOf(false) }
     Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = cardBg), border = cardBorder) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.searchableSetting(SettingsSection.ANDROID_DEV, L.settings.androidDev.freeSpaceRemove, keywords = "uninstall delete storage")
+            .fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(L.settings.androidDev.freeSpaceRemove, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 TextButton(onClick = { open = !open }) { Text(if (open) L.common.hide else L.common.show, fontSize = 12.5.sp) }

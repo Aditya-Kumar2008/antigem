@@ -41,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.SettingsSection
+import ai.antigem.ui.settings.search.SearchableSetting
 import ai.antigem.ui.components.mergedIntoRow
 import ai.antigem.ui.components.toggleRowSemantics
 
@@ -80,32 +82,38 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
                 L.files.filePickerSettings.otherAppsCanOpenAndSave
             )
             Spacer(Modifier.height(4.dp))
-            SwitchLine(L.files.filePickerSettings.showAntigemInTheFilePicker, null, enabled) {
-                enabled = it
-                AntiGemDocumentsProvider.setEnabled(context, it)
+            SearchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.showAntigemInTheFilePicker, keywords = "documents provider other apps saf") {
+                SwitchLine(L.files.filePickerSettings.showAntigemInTheFilePicker, null, enabled) {
+                    enabled = it
+                    AntiGemDocumentsProvider.setEnabled(context, it)
+                }
             }
-            SwitchLine(L.files.filePickerSettings.showHiddenFolders, L.files.filePickerSettings.sshClaudeBashrcAndOtherDot, hiddenShown && enabled, enabled = enabled) {
-                hiddenShown = it
-                AntiGemDocumentsProvider.setHiddenShown(context, it)
+            SearchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.showHiddenFolders, hint = L.files.filePickerSettings.sshClaudeBashrcAndOtherDot, keywords = "dotfiles dot files") {
+                SwitchLine(L.files.filePickerSettings.showHiddenFolders, L.files.filePickerSettings.sshClaudeBashrcAndOtherDot, hiddenShown && enabled, enabled = enabled) {
+                    hiddenShown = it
+                    AntiGemDocumentsProvider.setHiddenShown(context, it)
+                }
             }
         }
 
-        Section(Icons.Outlined.Home, L.files.filePickerSettings.antigemHome) {
-            Hint(L.files.filePickerSettings.theHomeFolderOfAntigemsOwn)
-            Spacer(Modifier.height(6.dp))
-            PathText(homeDir.absolutePath)
-            if (!homeReady) {
+        SearchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.antigemHome, hint = L.files.filePickerSettings.theHomeFolderOfAntigemsOwn, keywords = "folder files open") {
+            Section(Icons.Outlined.Home, L.files.filePickerSettings.antigemHome) {
+                Hint(L.files.filePickerSettings.theHomeFolderOfAntigemsOwn)
                 Spacer(Modifier.height(6.dp))
-                Text(L.files.filePickerSettings.notSetUpYetItShows, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
-            } else {
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { open(AntiGemDocumentsProvider.ROOT_HOME, "${AntiGemDocumentsProvider.ROOT_HOME}:") },
-                    enabled = enabled
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(L.files.filePickerSettings.openInFiles)
+                PathText(homeDir.absolutePath)
+                if (!homeReady) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(L.files.filePickerSettings.notSetUpYetItShows, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.error)
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = { open(AntiGemDocumentsProvider.ROOT_HOME, "${AntiGemDocumentsProvider.ROOT_HOME}:") },
+                        enabled = enabled
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(L.files.filePickerSettings.openInFiles)
+                    }
                 }
             }
         }
@@ -121,9 +129,11 @@ fun FilePickerSettingsCard(modifier: Modifier = Modifier) {
                 Spacer(Modifier.height(6.dp))
                 PathText(home)
                 Spacer(Modifier.height(4.dp))
-                SwitchLine(L.files.filePickerSettings.showUbuntusHome, L.files.filePickerSettings.asAntigemUbuntuInThePicker, chrootShown && enabled, enabled = enabled) {
-                    chrootShown = it
-                    AntiGemDocumentsProvider.setChrootShown(context, it)
+                SearchableSetting(SettingsSection.FILE_PICKER, L.files.filePickerSettings.showUbuntusHome, hint = L.files.filePickerSettings.asAntigemUbuntuInThePicker, keywords = "chroot folder") {
+                    SwitchLine(L.files.filePickerSettings.showUbuntusHome, L.files.filePickerSettings.asAntigemUbuntuInThePicker, chrootShown && enabled, enabled = enabled) {
+                        chrootShown = it
+                        AntiGemDocumentsProvider.setChrootShown(context, it)
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(

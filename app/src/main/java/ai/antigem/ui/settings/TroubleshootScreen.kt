@@ -76,6 +76,7 @@ import ai.antigem.data.debug.Troubleshoot
 import ai.antigem.data.debug.Troubleshoot.Level
 import ai.antigem.data.local.LocalServerManager
 import ai.antigem.i18n.L
+import ai.antigem.ui.settings.search.searchableSetting
 import ai.antigem.theme.AppColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,7 +181,8 @@ internal fun TroubleshootScreen(cardBg: Color, cardBorder: BorderStroke, onNavig
             }
             item(key = "logs-title") {
                 Text(T.logs, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.logs, keywords = "server runner output").padding(start = 4.dp, top = 6.dp))
             }
             // the Server Runner log is live while open; the others are what the check read
             val logs = r.logs.ifEmpty { listOf(Troubleshoot.Log("runner", T.logServerRunner, emptyList())) }
@@ -272,11 +274,17 @@ private fun HeaderCard(
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onRun, enabled = !running, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(
+                    onClick = onRun, enabled = !running,
+                    modifier = Modifier.searchableSetting(SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.runAgain, keywords = "diagnose check problems test").weight(1f)
+                ) {
                     Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.runAgain, fontSize = 13.sp)
                 }
                 // Share only (no copy): the clipboard cuts long text without telling anyone; the file keeps all of it
-                Button(onClick = { result?.let(onShare) }, enabled = result != null && !running, modifier = Modifier.weight(1f),
+                Button(onClick = { result?.let(onShare) }, enabled = result != null && !running,
+                    modifier = Modifier.searchableSetting(
+                        SettingsSection.TROUBLESHOOT, L.settings.troubleshoot.share, hint = L.settings.troubleshoot.privacyNote, keywords = "report send diagnostics"
+                    ).weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = AppColors.info)) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(T.share, fontSize = 13.sp)
                 }
