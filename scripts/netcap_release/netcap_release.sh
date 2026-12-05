@@ -24,7 +24,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 PIN="$ROOT/netcap/release.json"
 OUT="$HERE/out"
-REPO="${NETCAP_REPO:-Santoshkurmi/antigem}"
+REPO="${NETCAP_REPO:-antigem/antigem}"
 ARCHES=(arm64 amd64)
 
 VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PIN")"

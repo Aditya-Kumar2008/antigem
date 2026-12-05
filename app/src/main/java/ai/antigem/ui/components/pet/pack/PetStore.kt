@@ -17,14 +17,16 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /*
- * The Pet Store: pets published in GitHub repositories (SantoshKurmi/antigem_pets built in, plus any the user adds by
+ * The Pet Store: pets published in GitHub repositories (antigem/antigem_pets built in, plus any the user adds by
  * link). Each repository has an index.json (tools/build.py in antigem_pets writes it) listing every pet with its store
  * picture and its zip; downloads are pinned to the commit that holds them and checked against their SHA-256, then go
  * through the normal pack import. A pet shows Update when the store's zip differs from the one installed from it.
  * Lists are fetched only when the store opens (or Refresh), and kept for offline viewing.
  */
 object PetStore {
-    const val DEFAULT_REPO = "SantoshKurmi/antigem_pets"
+    const val DEFAULT_REPO = "antigem/antigem_pets"
+    /** The built-in store's name before it moved to the antigem organization: pets installed then saved this one. */
+    private const val OLD_DEFAULT_REPO = "SantoshKurmi/antigem_pets"
     private const val INDEX_FORMAT = "antigem-pet-index"
     private const val MAX_INDEX = 4L * 1024 * 1024
     private val COMMIT = Regex("^[0-9a-f]{40}$")
@@ -260,7 +262,8 @@ object PetStore {
 
     fun stateOf(e: Entry, packs: List<PackInfo>): State {
         val p = packs.firstOrNull { it.id == e.id } ?: return State.GET
-        if (p.storeSource != e.source.key) return State.OTHER
+        val sameSource = p.storeSource == e.source.key || (e.source.builtIn && p.storeSource.equals(OLD_DEFAULT_REPO, ignoreCase = true))
+        if (!sameSource) return State.OTHER
         return if (p.storeSha == e.sha256) State.INSTALLED else State.UPDATE
     }
 

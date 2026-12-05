@@ -79,7 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
-private const val SAFETY_GUIDE_URL = "https://github.com/Santoshkurmi/antigem/blob/standalone/docs/safety.md"
+private const val SAFETY_GUIDE_URL = "https://github.com/antigem/antigem/blob/standalone/docs/safety.md"
 
 private data class SecurityOption(
     val text: String,

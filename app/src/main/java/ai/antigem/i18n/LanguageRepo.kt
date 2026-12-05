@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  * or, on launch while the app is in a community language, [LanguageUpdateCheck] looks for that language's update.
  */
 object LanguageRepo {
-    const val REPO = "Santoshkurmi/antigem_languages"
+    const val REPO = "antigem/antigem_languages"
     const val PAGE = "https://github.com/$REPO"
     const val CONTRIBUTING = "$PAGE/blob/HEAD/CONTRIBUTING.md"
     const val SHARE_FORM = "$PAGE/issues/new?template=share-translation.yml"
