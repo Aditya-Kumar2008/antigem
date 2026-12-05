@@ -22,8 +22,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -130,6 +128,11 @@ object AgentNotifier {
         _banner.value = null
     }
 
+    /** Dismisses the banner only if it is still the one with [key] (a swipe must not remove a newer banner). */
+    fun dismissBanner(key: Long) {
+        _banner.value?.takeIf { it.key == key }?.let { _banner.compareAndSet(it, null) }
+    }
+
     private val _workingLine = MutableStateFlow<String?>(null)
     /** "Working: <chat>" / "2 chats working" for the app's ongoing notification; null when no chat works. */
     val workingLine: StateFlow<String?> = _workingLine.asStateFlow()
@@ -212,7 +215,6 @@ object AgentNotifier {
     private var prev: Map<String, ChatState> = emptyMap()
     private val announced = HashSet<String>()
     private val endSeen = HashMap<String, Long>()
-    private var bannerJob: Job? = null
     private var bannerKey = 0L
 
     @Synchronized
@@ -376,6 +378,10 @@ object AgentNotifier {
 
     // ------------------------------------------------------------------ banner
 
+    /**
+     * No timer: a banner stays until the user swipes it away, closes it, opens it, goes to that chat, its request is
+     * answered, a newer banner takes its place or the app goes to the background.
+     */
     private fun showBanner(c: ChatState, kind: BannerKind, item: Item?) {
         val cur = _banner.value
         // a request of another chat stays up; a "finished" does not push it away
@@ -384,11 +390,6 @@ object AgentNotifier {
         val text = if (item != null) describe(item) else endedText(c)
         val k = ++bannerKey
         _banner.value = Banner(c.id, c.agent, title, kind, text, item, item != null && AttentionHub.canAnswerOutside(c, item), k)
-        bannerJob?.cancel()
-        if (kind != BannerKind.NEEDS) bannerJob = AttentionHub.scope.launch {
-            delay(7000)
-            if (_banner.value?.key == k) _banner.value = null
-        }
     }
 
     // ------------------------------------------------------------------ notifications
