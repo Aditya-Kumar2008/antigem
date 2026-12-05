@@ -8,7 +8,7 @@ Usage: release_version.py <field> [path/to/version.json]
   name       the version name: 2.0.4 or 2.0.4-beta.1
   code       the version code
   channel    stable or beta
-  changelog  its changelog, one line per entry
+  changelog  its changelog as a numbered Markdown list (1. …), one item per entry: the GitHub release notes
 """
 import json
 import os
@@ -38,7 +38,8 @@ def main():
         print(channel)
     else:
         changelog = r.get("changelog", [])
-        print("\n".join(changelog) if isinstance(changelog, list) else changelog)
+        # numbered list items: plain lines would run together into one paragraph in the release notes
+        print("\n".join(f"{i}. {entry}" for i, entry in enumerate(changelog, 1)) if isinstance(changelog, list) else changelog)
 
 
 if __name__ == "__main__":
