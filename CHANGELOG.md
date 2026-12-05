@@ -7,6 +7,15 @@ edit it by hand.
 For what the app can do today, see the [README](README.md) and the [docs](https://antigem.github.io/docs/). The whole
 documentation as one text file, for AI tools: [llms-full.txt](https://antigem.github.io/llms-full.txt).
 
+## 2.0.7-beta.4 (beta) · 2026-12-05
+
+1. Added Teams (page switcher → Teams): AI members you work with like colleagues. Each member has a name, a face, a role, a personality, its own agent and model, and its own memory. Members belong to teams, talk with you one to one, in groups and team chats, hand each other work and slowly learn from your feedback. Start from a template (Dev squad, Research desk, Review pair) or make your own. Nothing in Teams runs on its own: members only work when you write to them, give them a task or set up a routine. Its settings are in Settings → Teams
+2. Community plugins, pets and mini apps: Custom AntiGem Plugins, the Pet Store and Get apps can now list items that stay in their makers' GitHub repositories, reviewed and pinned to one version. The app downloads them from the maker's repository and refuses any file that differs from the reviewed one. Community plugins show who made them
+3. DeepSeek Harness now installs with pnpm: installing and updating take about half a minute instead of about 6 minutes, it starts 2 to 2.5 times faster, and it takes 0.7 GB instead of 1.1 GB. If you installed it with the previous beta, the app offers to reinstall it (or later: Settings → DeepSeek Harness → Install & server → Check / repair). Your chats, settings, keys and plugins stay
+4. The banner that tells you a chat needs you can now be swiped away to the left, right or up. A short swipe springs back, and swiping no longer presses its buttons
+5. AntiGem moved to the antigem organization on GitHub (github.com/antigem): the update check, downloads and links in the app now use it. Old links keep working
+6. Fixed a crash on some phones when the app showed a notification
+
 ## 2.0.7-beta.3 (beta) · 2026-12-04
 
 1. Added antigravity website mode too to use antigravity in a browser(people who dont like antigem for them
@@ -57,7 +66,7 @@ documentation as one text file, for AI tools: [llms-full.txt](https://antigem.gi
 18. Fixed the home-screen Terminal window shortcut doing nothing
 19. Fixed agents failing to run system commands like which, toybox and wm in Termux mode
 
-## 2.0.6 · 2026-12-04
+## 2.0.6 · 2026-12-05
 
 1. Added themes with a wallpaper, drawn behind the chat, the sidebar and the terminal: 11 dark worlds (Starry Night, Nebula, Moonlit Lake, Ocean Dusk, Firefly Forest, Dune Night, Neon Skyline, Deep Sea, Ember Peaks, Winter Night, Twilight Peaks) and 7 light ones (Mountain Mist, Sunny Sky, Green Meadow, Seaside, Desert Dawn, Lavender Fields, Autumn Leaves). They have a picture badge in Settings → Themes
 2. Use your own picture as the chat wallpaper: Settings → Themes → Chat wallpaper. It is always faded enough for the text to stay readable, and softened by default; a Fade slider and a Soften switch adjust it
