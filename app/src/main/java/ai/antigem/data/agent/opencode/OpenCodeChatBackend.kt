@@ -94,6 +94,10 @@ class OpenCodeChatBackend(
 
     private val _state = MutableStateFlow(OpenCodeState.CHECKING)
     val state: StateFlow<OpenCodeState> = _state.asStateFlow()
+
+    /** Set by Teams for a member's chat: the bridge's hidden `crew-…` agent the session is created with. */
+    @Volatile
+    var teamAgent: String? = null
     private val _status = MutableStateFlow<OpenCodeStatus?>(null)
     /** The bridge's last status answer (version, binary, error). */
     val status: StateFlow<OpenCodeStatus?> = _status.asStateFlow()
@@ -739,8 +743,15 @@ class OpenCodeChatBackend(
                     put("id", conv.id)
                     workspacePath(conv)?.let { dir -> put("location", buildJsonObject { put("directory", dir) }) }
                     modelRefJson(_selectedModelId.value, _variant.value)?.let { put("model", it) }
-                    if (_agent.value.isNotBlank() && _agent.value != "build") put("agent", _agent.value)
-                    sessionRules(prefs.permissionMode.value, _agent.value)?.let { put("permissions", it) }
+                    val team = teamAgent
+                    if (team != null) {
+                        // a Teams member: its hidden agent holds the persona and the tool rules; session rules would
+                        // override the agent's, so none are given
+                        put("agent", team)
+                    } else {
+                        if (_agent.value.isNotBlank() && _agent.value != "build") put("agent", _agent.value)
+                        sessionRules(prefs.permissionMode.value, _agent.value)?.let { put("permissions", it) }
+                    }
                 }
                 val r = client.post("/session", body)
                 if (r.isFailure) {

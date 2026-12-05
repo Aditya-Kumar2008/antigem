@@ -112,6 +112,8 @@ internal object PackSignals {
                 var compact = false
                 for (c in chats.values) {
                     if (c.state != AttentionHub.WORKING) continue
+                    // Teams feeds the pet its own way: its members' chats are not counted here
+                    if (ai.antigem.data.agent.HiddenChats.isQuiet(c.id)) continue
                     run++
                     val step = c.step ?: continue
                     when {

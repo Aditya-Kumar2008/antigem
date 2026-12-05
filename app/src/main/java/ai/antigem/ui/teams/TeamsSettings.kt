@@ -1,0 +1,198 @@
+package ai.antigem.ui.teams
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import ai.antigem.data.teams.FreshCard
+import ai.antigem.data.teams.FreshRule
+import ai.antigem.data.teams.TeamCore
+import ai.antigem.data.teams.health.MemberHealth
+import ai.antigem.domain.model.AgentKind
+import ai.antigem.ui.chat.ChatViewModel
+import ai.antigem.i18n.L
+
+/** Settings → Teams (docs/teams/08-ui.md): fresh chats per agent and per model (02-runtime.md § Fresh chats), the chat list. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TeamsSettings(vm: ChatViewModel, onBack: () -> Unit) {
+    val company by TeamCore.company.collectAsState()
+    val enabled by vm.enabledAgents.collectAsState()
+    val agents = AgentKind.entries.filter { it != AgentKind.LOCAL && it in enabled }
+    var newModelCard by remember { mutableStateOf<AgentKind?>(null) }
+    var newModelId by remember { mutableStateOf("") }
+    fun save(key: String, card: FreshCard?) {
+        TeamCore.saveCompany(company.copy(fresh = if (card == null) company.fresh - key else company.fresh + (key to card)))
+    }
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
+        TeamsTopBar(title = L.teams.settings.teamsSettings, onBack = onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(L.teams.settings.showTeamChatsInTheChat, style = MaterialTheme.typography.bodyLarge)
+                    Text(L.teams.settings.chatsMembersMakeThemselvesGroupsTasks,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = company.showTeamChatsInList, onCheckedChange = { TeamCore.saveCompany(company.copy(showTeamChatsInList = it)) })
+            }
+            Text(L.teams.settings.freshChats, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+            Text(
+                L.teams.settings.aiProvidersKeepAChatsStart,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            agents.forEach { a ->
+                FreshCardEditor(MemberHealth.agentName(a), company.fresh[a.name], onChange = { save(a.name, it) })
+            }
+            val modelCards = company.fresh.keys.filter { ':' in it }.sorted()
+            modelCards.forEach { key ->
+                val agent = runCatching { AgentKind.valueOf(key.substringBefore(':')) }.getOrNull()
+                FreshCardEditor("${agent?.let { MemberHealth.agentName(it) } ?: key.substringBefore(':')} · ${key.substringAfter(':')}",
+                    company.fresh[key], onChange = { save(key, it) }, onRemove = { save(key, null) })
+            }
+            Text(L.teams.settings.addACardForOneModel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                agents.forEach { a -> FilterChip(selected = newModelCard == a, onClick = { newModelCard = a }, label = { Text(MemberHealth.agentName(a)) }) }
+            }
+            newModelCard?.let { a ->
+                val models = MemberHealth.modelsOf(vm, a)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    models.forEach { m -> FilterChip(selected = newModelId == m.id, onClick = { newModelId = m.id }, label = { Text(m.displayName.ifBlank { m.id }) }) }
+                }
+                OutlinedTextField(value = newModelId, onValueChange = { newModelId = it }, label = { Text(L.teams.settings.modelId) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                TextButton(enabled = newModelId.isNotBlank(), onClick = {
+                    save("${a.name}:${newModelId.trim()}", company.fresh[a.name] ?: FreshCard())
+                    newModelCard = null; newModelId = ""
+                }) { Text(L.teams.settings.addCard) }
+            }
+            Spacer(Modifier.height(48.dp))
+        }
+    }
+}
+
+/** One fresh-chat card: every setting of [FreshCard] (null = the defaults). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FreshCardEditor(title: String, card0: FreshCard?, onChange: (FreshCard?) -> Unit, onRemove: (() -> Unit)? = null) {
+    val card = card0 ?: FreshCard()
+    var open by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(summaryOf(card) + if (card0 == null) " (default)" else "", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(if (open) L.teams.settings.close else L.teams.settings.change, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+            if (!open) return@Column
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                listOf("smart" to L.teams.settings.smart, "continue" to L.teams.settings.alwaysContinue, "fresh" to L.teams.settings.alwaysStartFresh).forEach { (k, label) ->
+                    FilterChip(selected = card.mode == k, onClick = { onChange(card.copy(mode = k)) }, label = { Text(label) })
+                }
+            }
+            Text(L.teams.settings.rulesTheFirstMatchStartsFresh, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+            card.rules.forEachIndexed { i, r ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberField(L.teams.settings.idleMinutes, r.idleMinutes, Modifier.weight(1f)) { v -> onChange(card.copy(rules = card.rules.toMutableList().also { it[i] = r.copy(idleMinutes = v.coerceIn(1, 10_080)) })) }
+                    Spacer(Modifier.width(8.dp))
+                    NumberField(L.teams.settings.biggerThanTokens, r.minTokens, Modifier.weight(1f)) { v -> onChange(card.copy(rules = card.rules.toMutableList().also { it[i] = r.copy(minTokens = v.coerceAtLeast(0)) })) }
+                    if (card.rules.size > 1) TextButton(onClick = { onChange(card.copy(rules = card.rules.filterIndexed { j, _ -> j != i })) }) { Text(L.teams.settings.remove) }
+                }
+            }
+            TextButton(onClick = { onChange(card.copy(rules = card.rules + FreshRule(240, 0))) }) { Text(L.teams.settings.addRule) }
+            Row {
+                NumberField(L.teams.settings.alwaysContinueBelowTokens, card.neverBelowTokens, Modifier.weight(1f)) { onChange(card.copy(neverBelowTokens = it.coerceAtLeast(0))) }
+                Spacer(Modifier.width(8.dp))
+                NumberField(L.teams.settings.hardLimitTokens0Off, card.hardLimitTokens, Modifier.weight(1f)) { onChange(card.copy(hardLimitTokens = it.coerceAtLeast(0))) }
+            }
+            Text(L.teams.settings.appliesTo, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+            FlowRow {
+                Check(L.teams.settings.yourChats, card.dms) { onChange(card.copy(dms = it)) }
+                Check(L.teams.settings.groupsAndTeamChats, card.chats) { onChange(card.copy(chats = it)) }
+                Check(L.teams.settings.membersSideChats, card.side) { onChange(card.copy(side = it)) }
+                Check(L.teams.settings.tasks, card.tasks) { onChange(card.copy(tasks = it)) }
+            }
+            Row {
+                NumberField(L.teams.settings.summarySizeTokens, card.summaryTokens, Modifier.weight(1f)) { onChange(card.copy(summaryTokens = it.coerceIn(300, 8_000))) }
+                Spacer(Modifier.width(8.dp))
+                NumberField(L.teams.settings.lastLinesKept, card.keepLines, Modifier.weight(1f)) { onChange(card.copy(keepLines = it.coerceIn(0, 50))) }
+            }
+            Text(L.teams.settings.theFreshChatAlsoGets, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
+            FlowRow {
+                Check(L.teams.settings.whatItDidElsewhere, card.withLifeLog) { onChange(card.copy(withLifeLog = it)) }
+                Check(L.teams.settings.openTasks, card.withOpenTasks) { onChange(card.copy(withOpenTasks = it)) }
+                Check(L.teams.settings.matchingNotes, card.withNotes) { onChange(card.copy(withNotes = it)) }
+            }
+            OutlinedTextField(value = card.summaryModel, onValueChange = { onChange(card.copy(summaryModel = it.trim())) },
+                label = { Text(L.teams.settings.modelThatWritesTheSummaryEmpty) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(L.teams.settings.showWhenAChatStartedFresh, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = card.showInChat, onCheckedChange = { onChange(card.copy(showInChat = it)) })
+            }
+            Row {
+                TextButton(onClick = { onChange(null) }) { Text(L.teams.settings.backToDefaults) }
+                onRemove?.let { TextButton(onClick = it) { Text(L.teams.settings.removeCard) } }
+            }
+        }
+    }
+}
+
+private fun summaryOf(c: FreshCard): String = when (c.mode) {
+    "continue" -> L.teams.settings.alwaysContinuesTheSameChat
+    "fresh" -> L.teams.settings.startsFreshAfterValueMinIdle(c.rules.firstOrNull()?.idleMinutes ?: 60)
+    else -> c.rules.joinToString("; ") { L.teams.settings.afterIdleminutesMinIdleWhenOver(it.idleMinutes, it.minTokens / 1000) }
+        .replaceFirstChar { it.uppercase() } + if (c.hardLimitTokens > 0) L.teams.settings.alwaysOverValueK(c.hardLimitTokens / 1000) else ""
+}
+
+@Composable
+private fun Check(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.clickable { onChange(!checked) }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A whole-number field that saves when the text is a number. */
+@Composable
+private fun NumberField(label: String, value: Int, modifier: Modifier = Modifier, onValue: (Int) -> Unit) {
+    var text by remember(value) { mutableStateOf(value.toString()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { t -> text = t.filter { it.isDigit() }.take(7); text.toIntOrNull()?.let(onValue) },
+        label = { Text(label) }, singleLine = true, modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
+}

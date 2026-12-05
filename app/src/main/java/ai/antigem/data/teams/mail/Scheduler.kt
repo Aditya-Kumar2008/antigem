@@ -1,0 +1,101 @@
+package ai.antigem.data.teams.mail
+
+import android.util.Log
+import ai.antigem.data.teams.Letter
+import ai.antigem.data.teams.TeamCore
+import ai.antigem.data.teams.chats.ChatTurns
+import ai.antigem.data.teams.health.MemberHealth
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * The mailbox scheduler (docs/teams/02-runtime.md § The scheduler): members with letters, not busy, not paused, able to
+ * work, at most "members working at once" together; all letters of one member for the same place go into one turn.
+ * Letters stay in teams.db until their turn ran, so a killed app runs them after it starts again.
+ */
+object Scheduler {
+    private const val TAG = "TeamScheduler"
+    private val c get() = TeamCore
+    private val kicks = Channel<Unit>(Channel.CONFLATED)
+    private val running = ConcurrentHashMap<String, Job>()
+    /** Member id → the chat its running turn is in (Stop). */
+    private val runningChat = ConcurrentHashMap<String, String>()
+    @Volatile
+    private var started = false
+
+    fun start() {
+        if (started) return
+        started = true
+        c.scope.launch {
+            while (true) {
+                withTimeoutOrNull(30_000L) { kicks.receive() }
+                runCatching { tick() }.onFailure { Log.w(TAG, "tick: ${it.message}") }
+            }
+        }
+    }
+
+    fun kick() { kicks.trySend(Unit) }
+
+    fun isRunning(memberId: String) = running.containsKey(memberId)
+
+    /** Stop the member's turn in [chatId] (the chat's Stop button). */
+    fun stopTurn(memberId: String, chatId: String) {
+        if (runningChat[memberId] != chatId) return
+        val row = c.db.sessions(memberId).firstOrNull { it.chatId == chatId && !it.archived } ?: return
+        c.live[row.id]?.let { s -> c.scope.launch { runCatching { s.stop() } } }
+    }
+
+    /** Stop the member's turn on task [taskId] (cancel, reassign). */
+    fun stopTask(memberId: String, taskId: String) {
+        val row = c.db.sessions(memberId).firstOrNull { it.taskId == taskId && !it.archived } ?: return
+        c.live[row.id]?.let { s -> c.scope.launch { runCatching { s.stop() } } }
+    }
+
+    private fun placeOf(l: Letter) = l.taskId?.let { "t:$it" } ?: l.chatId?.let { "c:$it" } ?: l.replyToSession?.let { "s:$it" } ?: "x"
+
+    @Synchronized
+    private fun tick() {
+        val pending = c.db.pendingLetters()
+        if (pending.isEmpty()) return
+        val limit = c.company.value.workingAtOnce.coerceIn(1, 4)
+        val byMember = pending.groupBy { it.to }
+        val order = byMember.entries.sortedWith(compareBy({ e -> e.value.minOf { it.priority } }, { e -> e.value.minOf { it.createdAt } }))
+        for ((memberId, letters) in order) {
+            if (running.size >= limit) break
+            if (running.containsKey(memberId)) continue
+            val m = c.member(memberId)
+            if (m == null) { c.db.markDelivered(letters.map { it.id }); continue }
+            if (m.paused) continue
+            if (!MemberHealth.check(c.vm, m).ok) continue
+            val lock = c.memberLocks.getOrPut(m.id) { Mutex() }
+            if (lock.isLocked) continue // busy in a DM: answers when free
+            val first = letters.minWith(compareBy({ it.priority }, { it.createdAt }))
+            val place = placeOf(first)
+            val batch = letters.filter { placeOf(it) == place }
+            first.chatId?.let { runningChat[m.id] = it }
+            running[m.id] = c.scope.launch {
+                try {
+                    // a DM answer takes the member's lock itself (TeamTurns.answerInDm)
+                    val dmAnswer = first.taskId == null && first.chatId == null && c.db.session(first.replyToSession.orEmpty())?.chatId == null
+                    when {
+                        dmAnswer -> ChatTurns.run(m, batch)
+                        first.taskId != null -> lock.withLock { ai.antigem.data.teams.tasks.TaskTurns.run(m, batch) }
+                        else -> lock.withLock { ChatTurns.run(m, batch) }
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "turn of ${m.name}: ${t.message}")
+                } finally {
+                    c.db.markDelivered(batch.map { it.id })
+                    running.remove(m.id)
+                    runningChat.remove(m.id)
+                    kick()
+                }
+            }
+        }
+    }
+}

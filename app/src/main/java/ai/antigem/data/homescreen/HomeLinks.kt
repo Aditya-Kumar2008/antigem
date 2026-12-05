@@ -61,6 +61,8 @@ object HomeLinks {
         data class Script(val path: String, val background: Boolean, val chroot: Boolean = false) : Target
         /** One run on the Run page (the finished-script notification). */
         data class RunEntry(val id: String) : Target
+        /** A Teams chat (group, team chat, side chat). */
+        data class TeamChat(val id: String) : Target
         data object TerminalWindow : Target
         data object VoiceCall : Target
         data object Jarvis : Target
@@ -82,6 +84,7 @@ object HomeLinks {
                 .appendQueryParameter("bg", if (target.background) "1" else "0")
                 .apply { if (target.chroot) appendQueryParameter("rt", "chroot") }
             is Target.RunEntry -> b.authority("run").appendPath(target.id)
+            is Target.TeamChat -> b.authority("team").appendPath(target.id)
             Target.TerminalWindow -> b.authority("terminal-window")
             Target.VoiceCall -> b.authority("voice")
             Target.Jarvis -> b.authority("jarvis")
@@ -112,6 +115,7 @@ object HomeLinks {
                     uri.getQueryParameter("rt") == "chroot"
                 )
                 "run" -> Target.RunEntry(seg.getOrNull(0) ?: return null)
+                "team" -> Target.TeamChat(seg.getOrNull(0) ?: return null)
                 "terminal-window" -> Target.TerminalWindow
                 "voice" -> Target.VoiceCall
                 "jarvis" -> Target.Jarvis

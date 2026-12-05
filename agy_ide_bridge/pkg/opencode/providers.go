@@ -181,7 +181,16 @@ func (m *Manager) writeConfig() error {
 	if !lmstudioTaken {
 		cfg["disabled_providers"] = []string{"lmstudio"}
 	}
-	if servers, err := m.loadMcp(); err == nil && len(servers) > 0 {
+	servers, mcpErr := m.loadMcp()
+	if mcpErr != nil || servers == nil {
+		servers = map[string]json.RawMessage{}
+	}
+	// Teams members / Crew bots: their hidden agents, the shared team MCP server and the tool patterns denied to every
+	// other chat (crew.go); the user's own server of the same name wins
+	if crew, err := m.loadCrew(); err == nil {
+		mergeCrew(cfg, servers, crew)
+	}
+	if len(servers) > 0 {
 		cfg["mcp"] = map[string]interface{}{"servers": servers}
 	}
 	// skills and MCP servers turned off in the app: OpenCode's policies take a denied one out of every chat

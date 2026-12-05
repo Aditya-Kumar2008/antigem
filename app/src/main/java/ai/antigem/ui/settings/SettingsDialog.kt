@@ -2369,7 +2369,7 @@ private fun AppearanceSubScreen(
 
                 // Network only while the Network Interceptor is on (Settings → Network Interceptor)
                 val netcapOn by ai.antigem.data.netcap.NetcapFeature.active.collectAsState()
-                val allAvailable = listOf("chat", "ide", "terminal", "browser", "notes", "files", "run", "private", "network")
+                val allAvailable = listOf("chat", "ide", "terminal", "browser", "notes", "files", "run", "private", "teams", "network")
                     .filter { it != "network" || netcapOn }
                 val currentItems = floatingSwitcherItems.filter { it != "network" || netcapOn }.toMutableList()
                 val displayedList = currentItems + allAvailable.filterNot { currentItems.contains(it) }
@@ -2386,6 +2386,7 @@ private fun AppearanceSubScreen(
                         "run" -> L.settings.dialog.runBuildRunCommands
                         "private" -> L.privateSpace.settings.switcherLabel
                         "network" -> L.netcap.ui.switcherLabel
+                        "teams" -> L.common.teams
                         else -> itemId
                     }
                     val itemIcon = when (itemId) {
@@ -2398,6 +2399,7 @@ private fun AppearanceSubScreen(
                         "run" -> Icons.Outlined.PlayCircle
                         "private" -> Icons.Outlined.Shield
                         "network" -> Icons.Outlined.SwapVert
+                        "teams" -> Icons.Outlined.Groups
                         else -> Icons.Outlined.ChatBubbleOutline
                     }
 

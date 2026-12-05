@@ -2559,14 +2559,18 @@ fun ChatScreen(
                                 ai.antigem.ui.components.ServerStoppedPromptCard()
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     if (isFreshNewChat) {
-                                        ai.antigem.ui.components.AgentPicker(
-                                            selected = currentConv?.agent ?: newChatAgent,
-                                            onSelect = pickAgent,
-                                            modifier = Modifier.padding(top = 16.dp),
-                                            agents = enabledAgents,
-                                            statusColors = agentEntries.associate { it.agent to it.color },
-                                            statusLabels = agentEntries.associate { it.agent to it.label }
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            ai.antigem.ui.components.AgentPicker(
+                                                selected = currentConv?.agent ?: newChatAgent,
+                                                onSelect = pickAgent,
+                                                modifier = Modifier.padding(top = 16.dp),
+                                                agents = enabledAgents,
+                                                statusColors = agentEntries.associate { it.agent to it.color },
+                                                statusLabels = agentEntries.associate { it.agent to it.label }
+                                            )
+                                            // Teams: this empty chat can be a team member's new chat instead
+                                            if (!isInFloatingWindow) ai.antigem.ui.teams.TeamMemberPickerRow(viewModel, Modifier.padding(top = 12.dp))
+                                        }
                                     }
                                 }
                             }
@@ -2793,14 +2797,18 @@ fun ChatScreen(
                                 // the last slot (CenteredAbovePinnedLast puts it at the bottom): the new chat's agent picker
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                     if (isFreshNewChat) {
-                                        ai.antigem.ui.components.AgentPicker(
-                                            selected = currentConv?.agent ?: newChatAgent,
-                                            onSelect = pickAgent,
-                                            modifier = Modifier.padding(top = 16.dp),
-                                            agents = enabledAgents,
-                                            statusColors = agentEntries.associate { it.agent to it.color },
-                                            statusLabels = agentEntries.associate { it.agent to it.label }
-                                        )
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            ai.antigem.ui.components.AgentPicker(
+                                                selected = currentConv?.agent ?: newChatAgent,
+                                                onSelect = pickAgent,
+                                                modifier = Modifier.padding(top = 16.dp),
+                                                agents = enabledAgents,
+                                                statusColors = agentEntries.associate { it.agent to it.color },
+                                                statusLabels = agentEntries.associate { it.agent to it.label }
+                                            )
+                                            // Teams: this empty chat can be a team member's new chat instead
+                                            if (!isInFloatingWindow) ai.antigem.ui.teams.TeamMemberPickerRow(viewModel, Modifier.padding(top = 12.dp))
+                                        }
                                     }
                                 }
                             }
@@ -3512,6 +3520,12 @@ fun ChatScreen(
                             },
                             onCompact = agyCompact
                         )
+                    }
+
+                    // a Teams member's chat: who it is (tap opens the member's page)
+                    if (!isInFloatingWindow) {
+                        ai.antigem.ui.teams.TeamMemberStrip(vm = viewModel, chatId = currentConv?.id)
+                        ai.antigem.ui.teams.TeamChatMenuDialogs(viewModel)
                     }
 
                     // Jarvis chat: its command strip (mission, teams' tasks, voice replies, autopilot)

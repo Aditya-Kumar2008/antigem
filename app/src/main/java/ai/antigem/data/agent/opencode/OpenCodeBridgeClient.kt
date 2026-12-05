@@ -325,6 +325,16 @@ class OpenCodeBridgeClient(private val bridge: AgyBridgeService = AgyBridgeServi
         if (o.bool("success") != true) error(o.str("error") ?: "Could not remove the MCP server")
     }
 
+    /**
+     * Teams: hidden `crew-…` agents (a member's persona and tool rules), extra MCP servers and tool patterns denied to every
+     * other chat (the bridge's /api/opencode/crew; a null value removes an entry). The bridge rewrites the config and reloads.
+     */
+    suspend fun crew(change: JsonObject): Result<Unit> = runCatching {
+        val o = OpenCodeJson.parseToJsonElement(execute(Request.Builder().url(url("/crew"))
+            .post(OpenCodeJson.encodeToString(JsonElement.serializer(), change).toRequestBody(jsonType)).build())).obj()
+        if (o.bool("success") != true) error(o.str("error") ?: "Could not set up the team member")
+    }
+
     /** Adds (or replaces) a remote MCP server for every OpenCode chat. */
     suspend fun addRemoteMcp(name: String, url: String, headers: Map<String, String>): Result<Unit> = runCatching {
         val body = kotlinx.serialization.json.buildJsonObject {

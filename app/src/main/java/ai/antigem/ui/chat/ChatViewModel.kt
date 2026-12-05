@@ -720,7 +720,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         val expanded = if (listed.isEmpty()) typed
             else listOf(typed, ai.antigem.data.files.AttachedFiles.block(listed)).filter { it.isNotBlank() }.joinToString("\n\n")
         // a Jarvis chat on screen: its message carries Jarvis' hidden note (or goes to the voice Jarvis chat as a typed turn)
-        val intercepted = (if (jarvis.isAttached) jarvis.interceptScreenMessage(chatId, expanded) else expanded) ?: return
+        val jarvisIntercepted = (if (jarvis.isAttached) jarvis.interceptScreenMessage(chatId, expanded) else expanded) ?: return
+        // a Teams member's chat: its turn notes go in front (no global context or Agent Memory: members have their own),
+        // or the Team core sends it itself (a new DM's first message, a fresh start) and opens the chat
+        val intercepted = (if (jarvisIntercepted === expanded) ai.antigem.data.teams.TeamCore.interceptScreenMessage(chatId, expanded) else jarvisIntercepted)
+            ?: run { _attachments.value = emptyList(); return }
         rememberCopies(chatId, refs)
         // a normal chat (a Jarvis chat carries its own guide instead): the app's global context goes in front
         val normal = intercepted === expanded
@@ -1123,7 +1127,11 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
      * show here when the user chose so (Settings → Jarvis: none, their own Jarvis text chats, or all Jarvis chats).
      */
     val conversations: StateFlow<List<Conversation>> = combine(
-        allConversations, ai.antigem.data.jarvis.JarvisPreferences.chatIds, ai.antigem.data.jarvis.JarvisPreferences.enabled.state,
+        // Teams' own chats (a member's seat in a group, side chats, tasks) are not listed; DMs the user opened are
+        combine(allConversations, ai.antigem.data.agent.HiddenChats.hiddenFromList) { all, hidden ->
+            if (hidden.isEmpty()) all else all.filter { it.id !in hidden }
+        },
+        ai.antigem.data.jarvis.JarvisPreferences.chatIds, ai.antigem.data.jarvis.JarvisPreferences.enabled.state,
         ai.antigem.data.jarvis.JarvisPreferences.jarvisInAll.state, ai.antigem.data.jarvis.JarvisManagers.managers
     ) { all, jarvisIds, jarvisOn, inAll, managers ->
         when {

@@ -19,6 +19,8 @@ class AttentionActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_ANSWER = "ai.antigem.attention.ANSWER"
         const val ACTION_REPLY = "ai.antigem.attention.REPLY"
+        /** A reply to a Teams chat (data/teams/attention/TeamNotifier): written in that chat as the user. */
+        const val ACTION_TEAM_REPLY = "ai.antigem.attention.TEAM_REPLY"
         const val EXTRA_CHAT = "chat"
         const val EXTRA_AGENT = "agent"
         const val EXTRA_ITEM = "item"
@@ -30,6 +32,15 @@ class AttentionActionReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_TEAM_REPLY) {
+            val teamChat = intent.getStringExtra(EXTRA_CHAT) ?: return
+            val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()?.trim()
+            if (!text.isNullOrEmpty() && ai.antigem.data.teams.TeamCore.attached) {
+                ai.antigem.data.teams.chats.ChatEngine.postUser(teamChat, text)
+                ai.antigem.data.teams.attention.TeamNotifier.clear(teamChat)
+            }
+            return
+        }
         val chatId = intent.getStringExtra(EXTRA_CHAT) ?: return
         val agent = intent.getStringExtra(EXTRA_AGENT)?.let { runCatching { AgentKind.valueOf(it) }.getOrNull() } ?: return
         val pending = goAsync()

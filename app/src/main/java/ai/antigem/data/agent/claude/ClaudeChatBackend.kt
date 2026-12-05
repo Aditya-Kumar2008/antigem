@@ -72,6 +72,10 @@ class ClaudeChatBackend(
     private val _isStreaming = MutableStateFlow(false)
     override val isStreaming: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
+    /** Set by Teams for a member's chat (before its first message): persona, the member's MCP server, tool limits. */
+    @Volatile
+    var teamSetup: CrewSpawnFrame? = null
+
     private val _isTurnActive = MutableStateFlow(false)
     /** A turn is in progress (including while waiting for an approval). */
     val isCurrentChatActivelyRunning: StateFlow<Boolean> = _isTurnActive.asStateFlow()
@@ -1400,6 +1404,9 @@ class ClaudeChatBackend(
                     when (ev) {
                         is ClaudeSocketEvent.Opened -> {
                             socket = ev.socket
+                            // a Teams member's chat: its setup reaches the bridge before any prompt starts the process
+                            (teamSetup ?: ai.antigem.data.agent.AgentTeamLinks.claude?.invoke(id))
+                                ?.let { ev.socket.send(ClaudeJson.encodeToString(BridgeConfigFrame(crew = it))) }
                             while (outbox.isNotEmpty()) ev.socket.send(outbox.removeFirst())
                         }
                         is ClaudeSocketEvent.Frame -> if (attachedId == id) handleFrame(ev.frame)

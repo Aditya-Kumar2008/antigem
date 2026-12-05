@@ -2284,6 +2284,8 @@ fun ChatHeaderActionsMenu(
                 )
             }
         }
+        // Teams: hand this chat to a member
+        ai.antigem.ui.teams.TeamChatMenuItems(conv = conv, onClose = onDismiss)
     }
 }
 

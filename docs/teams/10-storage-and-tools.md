@@ -54,19 +54,20 @@ Served by the app's local MCP server (`AndroidLocalBridgeServer`) as `McpEndpoin
 and every call carries `me: "<sessionId>.<mac>"`, which the persona block gives the member. A call from a session that
 has no turn running (+15 s grace) is refused: "Not a team member's turn."
 
-Descriptions are short and exact; inputs are lenient (names or ids, "tomorrow 9", stringified JSON); wrong inputs get
+Every tool name starts with `team_` (one allow / deny pattern covers them on every agent: Claude `mcp__team`, OpenCode
+`antigem_team_*`). The other docs say `message`, `task`, `note`… for short. Descriptions are short and exact; inputs are lenient (names or ids, "tomorrow 9", stringified JSON); wrong inputs get
 corrective errors listing valid shapes. The tool list is identical for every member (byte-for-byte), so prompt caches
 stay warm; refusals come at call time.
 
 | Tool | Params | Does |
 |---|---|---|
 | `team_info` | `about?` (member, team, "me", "tasks") | Roster (name, role, about, state, your People note, stats), teams, your open tasks; or details of one member/team/task |
-| `message` | `to` (member, team, "you", chat id), `text`, `chat?` | Writes to a colleague (side chat), a team (its lead), the user (rules in 03 § Members writing to the user), or posts in a chat you are in. Replies come back as your next turn in the place you asked from |
-| `task` | `action`: create / update / finish / ask / answer / block / reassign / cancel / list; `to`, `title`, `brief`, `done_when`, `needs`, `reviewer`, `id`, `summary`, `artifacts`, `question`, `options` | Everything about tasks (04-tasks.md) |
-| `ask_user` | `question`, `options?`, `why` | A question card for the user (Needs you). Leads, members the user asked directly, and DMs only; others are told to ask their lead |
-| `note` | `about` ("me", "you", a member name, a topic), `text`, `until?`, `action?` (add / edit / forget / search) | Memory, People notes, YOU.md lines; search returns matching notes |
-| `later` | `when` ("in 2h", "friday 9:00", "every weekday 9:00"), `note`, `post_to?`, `notify_me?` | Check-back or routine (04-tasks.md § Recurring) |
-| `manage` | `action`: add_member / update_member / create_team / move_member / set_lead / pause_member; fields | Leads (their team) and the Chief (company) only; others get "only leads can". Every change is an Undo card in the chat |
+| `team_message` | `to` (member, team, "you", chat id), `text`, `chat?` | Writes to a colleague (side chat), a team (its lead), the user (rules in 03 § Members writing to the user), or posts in a chat you are in. Replies come back as your next turn in the place you asked from |
+| `team_task` | `action`: create / update / finish / ask / answer / block / reassign / cancel / list; `to`, `title`, `brief`, `done_when`, `needs`, `reviewer`, `id`, `summary`, `artifacts`, `question`, `options` | Everything about tasks (04-tasks.md) |
+| `team_ask` | `question`, `options?`, `why` | A question card for the user (Needs you). Leads, members the user asked directly, and DMs only; others are told to ask their lead |
+| `team_note` | `about` ("me", "you", a member name, a topic), `text`, `until?`, `action?` (add / edit / forget / search) | Memory, People notes, YOU.md lines; search returns matching notes |
+| `team_later` | `when` ("in 2h", "friday 9:00", "every weekday 9:00"), `note`, `post_to?`, `notify_me?` | Check-back or routine (04-tasks.md § Recurring) |
+| `team_manage` | `action`: add_member / update_member / create_team / move_member / set_lead / pause_member; fields | Leads (their team) and the Chief (company) only; others get "only leads can". Every change is an Undo card in the chat |
 
 ## Code layout (app)
 

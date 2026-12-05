@@ -125,6 +125,16 @@ class CodexChatBackend(
     private val _state = MutableStateFlow(CodexState.CHECKING)
     val state: StateFlow<CodexState> = _state.asStateFlow()
 
+    /**
+     * A Teams member's thread setup (set before its first message): [instructions] become the thread's developer
+     * instructions; [config] (its own `mcp_servers.team` with approval mode "approve") is given on thread/start and again
+     * by a thread/resume before every turn, because Codex keeps config overrides only while the thread is loaded.
+     */
+    data class TeamThreadSetup(val instructions: String, val config: JsonObject)
+
+    @Volatile
+    var teamSetup: TeamThreadSetup? = null
+
     // ---- custom providers (OpenAI Responses-compatible APIs; their models are "@provider/model")
     private val _providers = MutableStateFlow<List<CodexProvider>>(emptyList())
     val providers: StateFlow<List<CodexProvider>> = _providers.asStateFlow()
@@ -914,6 +924,7 @@ class CodexChatBackend(
                     put("approvalPolicy", CodexPreferences.approvalPolicy(mode))
                     put("sandbox", CodexPreferences.sandboxMode(mode))
                     put("serviceName", "AntiGem")
+                    teamSetup?.let { put("developerInstructions", it.instructions); put("config", it.config) }
                 })
                 val tid = r.getOrNull().obj().o("thread").str("id")
                 if (tid == null) {
@@ -931,6 +942,11 @@ class CodexChatBackend(
             // project checkpoint (when on): the files right before Codex gets the message
             val checkpoint = ai.antigem.data.checkpoint.ProjectCheckpoints.beforeTurn(AgentKind.CODEX, threadId, updated.workspaceUri, clientId, text)
             val mode = prefs.permissionMode.value
+            // a Teams member's thread: its own MCP server again (lost when the app-server restarted since thread/start)
+            if (!isNew) (teamSetup ?: ai.antigem.data.agent.AgentTeamLinks.codex?.invoke(threadId))?.let { ts ->
+                client.rpc("thread/resume", buildJsonObject { put("threadId", threadId); put("config", ts.config) })
+                    .onFailure { Log.w(TAG, "team thread/resume: ${it.message}") }
+            }
             val r = client.rpc("turn/start", buildJsonObject {
                 put("threadId", threadId)
                 put("input", input)
@@ -1317,6 +1333,7 @@ class CodexChatBackend(
             put("approvalPolicy", CodexPreferences.approvalPolicy(mode))
             put("sandbox", CodexPreferences.sandboxMode(mode))
             put("serviceName", "AntiGem")
+            teamSetup?.let { put("developerInstructions", it.instructions); put("config", it.config) }
         })
         val tid = r.getOrNull().obj().o("thread").str("id")
         if (tid == null) {

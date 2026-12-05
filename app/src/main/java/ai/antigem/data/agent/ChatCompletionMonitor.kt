@@ -100,6 +100,8 @@ object ChatCompletionMonitor {
     private fun onFinished(c: Conversation) {
         // Jarvis' own chat finishing is part of every voice exchange: no buzz and no announcement for it
         if (JarvisPreferences.isJarvisChat(c.id)) return
+        // a Teams member's chat: no buzz, widget tick, memory sync or announcement (Teams has its own rules)
+        if (HiddenChats.isQuiet(c.id)) return
         if (_vibrate.value) buzz()
         _events.tryEmit(c)
     }

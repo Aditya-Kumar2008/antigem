@@ -291,3 +291,62 @@ func TestResponsesProviderKind(t *testing.T) {
 		t.Fatalf("Chat Completions reasoningField set on a Responses model: %+v", g.Models["gpt-x"])
 	}
 }
+
+// Teams members (the app) and Crew bots (VS Code) on OpenCode: hidden agents, the shared team server and deny rules go
+// into the config, and the user's turned-off skills (policies) stay next to them.
+func TestCrewAgentsAndServerGoIntoTheConfig(t *testing.T) {
+	home := t.TempDir()
+	m := NewManager(home, home, "")
+	doJSON(t, m, http.MethodPut, "/api/opencode/mcp/notes_mcp", `{"type":"remote","url":"http://127.0.0.1:1/notes"}`)
+	if err := m.setTurnedOff(t.Context(), "skill", "pdf", true); err != nil {
+		t.Fatal(err)
+	}
+	res := doJSON(t, m, http.MethodPost, "/api/opencode/crew", `{
+		"agents": {"crew-s_ada": {"system": "You are Ada.", "mode": "primary", "hidden": true,
+			"permissions": [{"action": "*", "resource": "*", "effect": "deny"}, {"action": "antigem_team_*", "resource": "*", "effect": "allow"}]}},
+		"servers": {"antigem_team": {"type": "remote", "url": "http://127.0.0.1:1/team"}},
+		"deny": ["antigem_team_*"]}`)
+	if res["success"] != true {
+		t.Fatalf("crew: %v", res)
+	}
+	if res := doJSON(t, m, http.MethodPost, "/api/opencode/crew", `{"agents": {"build": {"system": "x"}}}`); res["success"] != false {
+		t.Fatalf("a crew change replaced OpenCode's own agent: %v", res)
+	}
+	var cfg struct {
+		Agents      map[string]map[string]interface{} `json:"agents"`
+		Permissions []map[string]string               `json:"permissions"`
+		Policies    []map[string]string               `json:"policies"`
+		Mcp         struct {
+			Servers map[string]map[string]interface{} `json:"servers"`
+		} `json:"mcp"`
+	}
+	data, _ := os.ReadFile(m.configPath())
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Agents["crew-s_ada"]["system"] != "You are Ada." || cfg.Agents["crew-s_ada"]["hidden"] != true {
+		t.Fatalf("agent: %s", data)
+	}
+	if cfg.Mcp.Servers["antigem_team"] == nil || cfg.Mcp.Servers["notes_mcp"] == nil {
+		t.Fatalf("servers: %s", data)
+	}
+	if len(cfg.Permissions) != 1 || cfg.Permissions[0]["action"] != "antigem_team_*" || cfg.Permissions[0]["effect"] != "deny" {
+		t.Fatalf("deny: %s", data)
+	}
+	if len(cfg.Policies) != 1 || cfg.Policies[0]["action"] != "skill.use" || cfg.Policies[0]["resource"] != "pdf" {
+		t.Fatalf("the turned-off skill was lost: %s", data)
+	}
+	// the user's own server of the same name wins
+	doJSON(t, m, http.MethodPut, "/api/opencode/mcp/antigem_team", `{"type":"remote","url":"http://127.0.0.1:2/mine"}`)
+	data, _ = os.ReadFile(m.configPath())
+	if !strings.Contains(string(data), "127.0.0.1:2/mine") || strings.Contains(string(data), "127.0.0.1:1/team") {
+		t.Fatalf("the user's server was replaced: %s", data)
+	}
+	doJSON(t, m, http.MethodDelete, "/api/opencode/mcp/antigem_team", "")
+	// null removes; the user's server list is untouched
+	doJSON(t, m, http.MethodPost, "/api/opencode/crew", `{"agents": {"crew-s_ada": null}, "servers": {"antigem_team": null}, "deny": []}`)
+	data, _ = os.ReadFile(m.configPath())
+	if strings.Contains(string(data), "crew-s_ada") || strings.Contains(string(data), "antigem_team") || !strings.Contains(string(data), "notes_mcp") {
+		t.Fatalf("after removal: %s", data)
+	}
+}

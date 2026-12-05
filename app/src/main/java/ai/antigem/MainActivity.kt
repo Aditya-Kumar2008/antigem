@@ -41,7 +41,9 @@ enum class AppViewMode {
     /** Private Space: passwords, API keys, 2FA and private notes, encrypted; composed only while shown */
     PRIVATE_SPACE,
     /** The Network Interceptor: capture apps' traffic, inspect, edit and resend (kept once opened, like Run) */
-    NETWORK
+    NETWORK,
+    /** Teams: AI members and their chats (docs/teams), kept once opened */
+    TEAMS
 } 
 
 class MainActivity : ComponentActivity() {
@@ -144,6 +146,7 @@ class MainActivity : ComponentActivity() {
         ai.antigem.data.netcap.NetcapFeature.init(this)
         ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)
         ai.antigem.data.jarvis.JarvisController.attach(application, chatViewModel)
+        ai.antigem.data.teams.TeamCore.attach(application, chatViewModel)
         // Jarvis over other apps (Settings → Jarvis → Screen & look → Float over other apps)
         ai.antigem.ui.jarvis.JarvisFloating.attach(this)
         // the pet over other apps (Settings → Pets → Outside AntiGem)
@@ -221,6 +224,7 @@ class MainActivity : ComponentActivity() {
                     "NOTES" -> AppViewMode.NOTES
                     "FILES" -> AppViewMode.FILES
                     "RUN" -> AppViewMode.RUN
+                    "TEAMS" -> AppViewMode.TEAMS
                     "NETWORK" -> if (ai.antigem.data.netcap.NetcapFeature.isActive(this@MainActivity)) AppViewMode.NETWORK else AppViewMode.CHAT
                     else -> AppViewMode.CHAT
                 }
@@ -274,6 +278,11 @@ class MainActivity : ComponentActivity() {
                         "RUN" -> {
                             previousViewMode = currentViewMode
                             currentViewMode = AppViewMode.RUN
+                        }
+
+                        "TEAMS" -> {
+                            previousViewMode = currentViewMode
+                            currentViewMode = AppViewMode.TEAMS
                         }
 
                         "NETWORK" -> if (ai.antigem.data.netcap.NetcapFeature.isActive(this@MainActivity)) {
@@ -831,6 +840,46 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
 
+                                // Teams (docs/teams): composed once opened, then kept; a member strip or the pet can ask for it
+                                var hasEverOpenedTeams by remember { mutableStateOf(false) }
+                                if (currentViewMode == AppViewMode.TEAMS) hasEverOpenedTeams = true
+                                val teamsWanted by ai.antigem.ui.teams.TeamsNav.pageWanted.collectAsState()
+                                LaunchedEffect(teamsWanted) {
+                                    if (teamsWanted) {
+                                        if (currentViewMode != AppViewMode.TEAMS) {
+                                            previousViewMode = currentViewMode
+                                            currentViewMode = AppViewMode.TEAMS
+                                        }
+                                        ai.antigem.ui.teams.TeamsNav.pageShown()
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val isVisible = currentViewMode == AppViewMode.TEAMS
+                                            alpha = if (isVisible) 1f else 0f
+                                            translationX = if (isVisible) 0f else 20000f
+                                        }
+                                        .pageSnapshotSource(AppViewMode.TEAMS, pageOverviewInUse)
+                                        .hiddenWhileOffscreen(currentViewMode == AppViewMode.TEAMS)
+                                ) {
+                                    if (hasEverOpenedTeams) {
+                                        ai.antigem.ui.teams.TeamsScreen(
+                                            vm = chatViewModel,
+                                            isVisible = currentViewMode == AppViewMode.TEAMS,
+                                            onClose = {
+                                                currentViewMode =
+                                                    if (previousViewMode == AppViewMode.TEAMS) AppViewMode.CHAT else previousViewMode
+                                            },
+                                            onShowChat = {
+                                                previousViewMode = currentViewMode
+                                                currentViewMode = AppViewMode.CHAT
+                                            }
+                                        )
+                                    }
+                                }
+
                                 // Private Space (passwords, keys, private notes): composed only while it is the page shown, so nothing of
                                 // it exists off screen, and never pictured for the page overview (PageSnapshots skips it)
                                 if (currentViewMode == AppViewMode.PRIVATE_SPACE) {
@@ -915,6 +964,7 @@ class MainActivity : ComponentActivity() {
                                         "run" -> AppViewMode.RUN
                                         "private" -> AppViewMode.PRIVATE_SPACE
                                         "network" -> AppViewMode.NETWORK
+                                        "teams" -> AppViewMode.TEAMS
                                         else -> null
                                     }
                                     when {
@@ -990,6 +1040,10 @@ class MainActivity : ComponentActivity() {
                                     onNavigateToNetwork = {
                                         previousViewMode = currentViewMode
                                         currentViewMode = AppViewMode.NETWORK
+                                    },
+                                    onNavigateToTeams = {
+                                        previousViewMode = currentViewMode
+                                        currentViewMode = AppViewMode.TEAMS
                                     },
                                     onNavigateBack = switcherNavigateBack,
                                     onPositionSaved = { x, y ->

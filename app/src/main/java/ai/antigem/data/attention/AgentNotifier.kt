@@ -304,6 +304,8 @@ object AgentNotifier {
     /** A chat the user has in the chat list, not one Jarvis runs (Jarvis tells about its own). */
     private fun eligible(c: ChatState): Boolean {
         if (JarvisPreferences.isJarvisChat(c.id) || JarvisTasks.isTask(c.id) || JarvisManagers.isTextManager(c.id)) return false
+        // a Teams member's chat: Teams tells the user itself (docs/teams/06-notifications.md)
+        if (ai.antigem.data.agent.HiddenChats.isQuiet(c.id)) return false
         return titleOf(c) != null
     }
 
