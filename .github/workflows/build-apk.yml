@@ -44,9 +44,8 @@ jobs:
             agy_ide_bridge/go.sum
             netcap/go.sum
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # The runner image already ships an Android SDK and sdkmanager; the
+      # setup-android action fails here ("Failed to find package 'tools'").
       - name: Install SDK packages
         run: |
           yes | sdkmanager --licenses > /dev/null || true
