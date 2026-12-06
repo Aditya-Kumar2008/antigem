@@ -45,6 +45,8 @@ interface OpenHandsClient {
     suspend fun skills(): Result<List<String>>
     /** Plugins installed in the agent server (`/api/plugins/installed`). */
     suspend fun plugins(): Result<List<String>>
+    /** The cloud account behind the key, or the local server's own details. */
+    suspend fun account(): Result<OpenHandsAccountInfo>
 }
 
 private val http: OkHttpClient by lazy {
@@ -153,6 +155,15 @@ class OpenHandsLocalClient(
         }
         put(url("/settings/secrets"), body.toString())
         Unit
+    }
+
+    override suspend fun account(): Result<OpenHandsAccountInfo> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/server_info"))).jsonObject
+        val version = root["version"]?.jsonPrimitive?.content
+        OpenHandsAccountInfo(
+            label = "This device",
+            detail = version?.let { "agent server $it" } ?: "agent server running",
+        )
     }
 
     override suspend fun skills(): Result<List<String>> = runCatching {
@@ -306,6 +317,17 @@ class OpenHandsCloudClient(
     override suspend fun putSecret(name: String, value: String): Result<Unit> = runCatching {
         error("Secrets are managed in OpenHands Cloud")
     }
+    override suspend fun account(): Result<OpenHandsAccountInfo> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/users/me"))).jsonObject
+        val email = root.stringOrNull("email")
+        val name = root.stringOrNull("name")
+        val org = root.stringOrNull("org_name") ?: root.stringOrNull("organization")
+        OpenHandsAccountInfo(
+            label = email ?: name ?: "OpenHands Cloud",
+            detail = org,
+        )
+    }
+
     override suspend fun skills(): Result<List<String>> = runCatching { emptyList() }
     override suspend fun plugins(): Result<List<String>> = runCatching { emptyList() }
 }

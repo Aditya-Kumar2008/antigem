@@ -67,6 +67,8 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
     var modelQuery by remember { mutableStateOf("") }
     var settingsText by remember { mutableStateOf("") }
     var settingsNote by remember { mutableStateOf<String?>(null) }
+    var accountNote by remember { mutableStateOf<String?>(null) }
+    var secrets by remember { mutableStateOf<List<String>>(emptyList()) }
     var skills by remember { mutableStateOf<List<String>>(emptyList()) }
     var plugins by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -133,6 +135,16 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
                     lineHeight = 16.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                 )
+                Button(onClick = {
+                    scope.launch {
+                        val client = OpenHandsLocalClient()
+                        accountNote = client.account()
+                            .fold({ listOfNotNull(it.label, it.detail).joinToString(" · ") }, { it.message ?: "No answer" })
+                        secrets = client.secrets().getOrDefault(emptyList())
+                    }
+                }) { Text("Check server") }
+                accountNote?.let { Text(it, fontSize = 12.sp) }
+                if (secrets.isNotEmpty()) Text("Stored secrets: ${secrets.joinToString()}", fontSize = 12.sp)
             }
         } else {
             FieldCard("Account") {
@@ -151,6 +163,17 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                 )
+                Button(onClick = {
+                    scope.launch {
+                        accountNote = ai.antigem.data.agent.openhands.OpenHandsCloudClient(
+                            apiKey = { prefs.cloudKey.value },
+                        ).account().fold(
+                            { listOfNotNull(it.label, it.detail).joinToString(" · ") },
+                            { it.message ?: "Not signed in" },
+                        )
+                    }
+                }) { Text("Check account") }
+                accountNote?.let { Text(it, fontSize = 12.sp) }
             }
         }
 

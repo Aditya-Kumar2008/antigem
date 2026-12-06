@@ -14,6 +14,13 @@ val OpenHandsJson = Json {
 }
 
 /** GET /status on the bridge. */
+/** Who/what the deployment says it is: a cloud account or a local server. */
+data class OpenHandsAccountInfo(
+    val label: String,
+    val detail: String? = null,
+    val signedIn: Boolean = true,
+)
+
 /** `/api/health` of the agent server. */
 data class OpenHandsHealth(
     val ok: Boolean,
