@@ -103,6 +103,9 @@ class OpenHandsChatBackend(
         val conversation = Conversation(
             id = UUID.randomUUID().toString(),
             title = "New Chat",
+            // Blank until the deployment returns the real id: a default UUID here
+            // would make the first send look like a follow-up.
+            sessionId = "",
             agent = AgentKind.OPENHANDS,
         )
         store.currentConversation.value = conversation
