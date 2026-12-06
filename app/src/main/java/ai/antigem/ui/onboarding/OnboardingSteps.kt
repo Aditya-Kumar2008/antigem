@@ -49,8 +49,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -81,6 +85,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,11 +95,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -105,6 +116,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -411,6 +423,8 @@ internal fun LookStep(
                 }
             }
         }
+        // a row that shows three themes must not look like all there are
+        ThemeRowScrollbar(listState, Modifier.fillMaxWidth().padding(horizontal = 4.dp).staggerIn(4))
         Spacer(Modifier.height(6.dp))
         Text(L.onboarding.steps.lookWallpaperNote, fontSize = 11.5.sp, lineHeight = 16.sp, color = AppColors.textSecondary, modifier = Modifier.fillMaxWidth().staggerIn(4))
 
@@ -469,6 +483,77 @@ internal fun LookStep(
             }
         }
     }
+}
+
+/**
+ * A thin scrollbar under the theme row: the thumb shows how much of the row is on screen and where, so there are
+ * clearly more themes to the side. Drag it or tap the track to scroll. Hidden when every theme fits; TalkBack skips
+ * it (the row itself scrolls for TalkBack). Drawn in the draw phase, so scrolling does not recompose it.
+ */
+@Composable
+private fun ThemeRowScrollbar(state: LazyListState, modifier: Modifier = Modifier) {
+    val canScroll by remember(state) { derivedStateOf { state.canScrollForward || state.canScrollBackward } }
+    if (!canScroll) return
+    val thumbColor = MaterialTheme.colorScheme.primary
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier
+            .height(16.dp)
+            .clearAndSetSemantics { }
+            .pointerInput(state, rtl) {
+                detectTapGestures { tap ->
+                    val m = state.rowScroll() ?: return@detectTapGestures
+                    val w = size.width.toFloat()
+                    val thumb = m.thumbWidth(w, 28.dp.toPx())
+                    if (w <= thumb) return@detectTapGestures
+                    val x = if (rtl) w - tap.x else tap.x
+                    val target = ((x - thumb / 2) / (w - thumb)).coerceIn(0f, 1f) * (m.content - m.viewport)
+                    scope.launch { state.animateScrollBy(target - m.scrolled) }
+                }
+            }
+            .pointerInput(state, rtl) {
+                detectHorizontalDragGestures { change, dx ->
+                    val m = state.rowScroll() ?: return@detectHorizontalDragGestures
+                    change.consume()
+                    // the thumb follows the finger
+                    state.dispatchRawDelta((if (rtl) -dx else dx) * m.content / size.width)
+                }
+            }
+            .drawBehind {
+                val m = state.rowScroll() ?: return@drawBehind
+                val h = 5.dp.toPx()
+                val top = (size.height - h) / 2
+                val radius = CornerRadius(h / 2)
+                drawRoundRect(trackColor, Offset(0f, top), Size(size.width, h), radius)
+                val thumb = m.thumbWidth(size.width, 28.dp.toPx())
+                val progress = when {
+                    !state.canScrollBackward -> 0f
+                    !state.canScrollForward -> 1f
+                    else -> m.progress
+                }
+                val x = (size.width - thumb) * progress
+                drawRoundRect(thumbColor, Offset(if (rtl) size.width - x - thumb else x, top), Size(thumb, h), radius)
+            }
+    )
+}
+
+/** Where a row of same-width items is scrolled, in pixels: its whole length, the part on screen and how far it is in. */
+private class RowScroll(val content: Float, val viewport: Float, val scrolled: Float) {
+    val progress get() = (scrolled / (content - viewport)).coerceIn(0f, 1f)
+    fun thumbWidth(track: Float, min: Float) = (track * viewport / content).coerceIn(minOf(min, track), track)
+}
+
+private fun LazyListState.rowScroll(): RowScroll? {
+    val info = layoutInfo
+    val items = info.visibleItemsInfo
+    if (items.isEmpty()) return null
+    val step = items.sumOf { it.size }.toFloat() / items.size + info.mainAxisItemSpacing
+    val content = info.totalItemsCount * step - info.mainAxisItemSpacing + info.beforeContentPadding + info.afterContentPadding
+    val viewport = info.viewportSize.width.toFloat()
+    if (content <= viewport) return null
+    return RowScroll(content, viewport, firstVisibleItemIndex * step + firstVisibleItemScrollOffset)
 }
 
 /**
