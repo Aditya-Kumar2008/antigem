@@ -101,14 +101,48 @@ class OpenHandsChatBackend(
         backendScope.launch {
             _status.value = client().status().getOrNull()
         }
+        refreshConversations()
     }
 
     override fun retryConnections() = refreshStatus()
 
     override fun onAppForegrounded() {
+        refreshConversations()
         if (pollJob?.isActive != true && _isStreaming.value) {
             currentConversation.value?.let { resumePolling(it) }
         }
+    }
+
+    /**
+     * The deployment's own conversation list, with each chat's phase: running,
+     * waiting on a confirmation, finished or failed. Drafts that have no remote
+     * id yet stay at the top.
+     */
+    fun refreshConversations() {
+        backendScope.launch {
+            client().listConversations().onSuccess { items ->
+                val drafts = _conversations.value.filter { it.sessionId.isBlank() }
+                val known = _conversations.value.associateBy { it.id }
+                val remote = items.map { info ->
+                    val phase = info.executionStatus.orEmpty().lowercase()
+                    (known[info.id] ?: Conversation(
+                        id = info.id,
+                        sessionId = info.id,
+                        agent = AgentKind.OPENHANDS,
+                    )).copy(
+                        title = info.title?.takeIf { it.isNotBlank() } ?: known[info.id]?.title ?: "OpenHands chat",
+                        isRunning = phase in RUNNING_PHASES,
+                        runStatus = info.executionStatus?.takeIf { it.isNotBlank() } ?: "IDLE",
+                        notFullyIdle = phase in RUNNING_PHASES,
+                    )
+                }
+                _conversations.value = drafts + remote
+            }
+        }
+    }
+
+    private companion object {
+        val RUNNING_PHASES = setOf("running", "working", "starting", "waiting_for_confirmation", "pending")
     }
 
     override fun startNewChat() {
