@@ -62,7 +62,6 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
 
     /** Creates the member's native chat with [s] and returns it (nothing sent yet, except on AGY where the chat exists at once). */
     suspend fun start(agent: AgentKind, s: Setup, allowGlobal: Boolean): EngineSession = when (agent) {
-        AgentKind.OPENHANDS -> error("OpenHands chats can't be team members yet")
         AgentKind.CLAUDE -> {
             val b = newClaude()
             b.startNewChat()
@@ -129,6 +128,7 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
         AgentKind.DSH -> newDsh().also { it.selectConversation(nativeId) }.let { DshSession(it, nativeId) }
         AgentKind.AGY -> AgySession(vm, hub, nativeId, AgyHubClient.resolveModelEnum(s.model.ifBlank { vm.agyBackend.selectedModelId.value }))
         AgentKind.LOCAL -> error("On-device chats can't be team members")
+        AgentKind.OPENHANDS -> error("OpenHands chats can't be team members yet")
     }
 
     /** Agents that only get the persona as a hidden block in the message (no system prompt of their own). */
