@@ -11310,7 +11310,10 @@
     "onboarding.languagePicker.noMatches": "No language matches",
     "onboarding.languagePicker.allOnPhone": "Every community language is already on this phone.",
     "onboarding.menuTip.text": "Your chats, agents and Settings are in this menu.",
-    "onboarding.menuTip.gotIt": "Got it"
+    "onboarding.menuTip.gotIt": "Got it",
+    "settings.adbConnect.notNeeded": "Not needed",
+    "settings.adbConnect.shizukuServiceWithoutApp": "A Shizuku service from another app (for example your root manager, like FolkPatch) is running, so the Shizuku app isn't needed.",
+    "settings.adbConnect.allowInServiceApp": "If no dialog appears, allow AntiGem in the authorized apps list of the app that runs Shizuku (for example your root manager)."
   },
   "notes": {
     "settings.language.aiOff": "Segmented button: the agent picks its reply language",
