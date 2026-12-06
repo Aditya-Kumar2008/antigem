@@ -14,6 +14,13 @@ val OpenHandsJson = Json {
 }
 
 /** GET /status on the bridge. */
+/** `/api/health` of the agent server. */
+data class OpenHandsHealth(
+    val ok: Boolean,
+    val version: String? = null,
+    val model: String? = null,
+)
+
 @Serializable
 data class OpenHandsStatus(
     val success: Boolean = false,

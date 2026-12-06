@@ -65,6 +65,22 @@ class OpenHandsChatBackend(
     val selectedModelId: StateFlow<String> = prefs.model
     val isCurrentChatActivelyRunning: StateFlow<Boolean> = _isStreaming.asStateFlow()
 
+    /** Loads the models the deployment offers (`/api/llm/models`). */
+    fun refreshModels() {
+        if (isRefreshingModels.value) return
+        isRefreshingModels.value = true
+        backendScope.launch {
+            client().models()
+                .onSuccess { ids ->
+                    availableModels.value = ids.map {
+                        ai.antigem.domain.model.AiModel(id = it, displayName = it.substringAfterLast('/'))
+                    }
+                }
+                .onFailure { _error.value = it.message }
+            isRefreshingModels.value = false
+        }
+    }
+
     private fun client(): OpenHandsClient =
         if (prefs.mode.value == OpenHandsMode.CLOUD) {
             OpenHandsCloudClient(apiKey = { prefs.cloudKey.value })

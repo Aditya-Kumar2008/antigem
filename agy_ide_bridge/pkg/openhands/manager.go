@@ -53,7 +53,13 @@ func NewManager(homeDir, workspaceDir, binPath string) *Manager {
 		Director: func(r *http.Request) {
 			r.URL.Scheme = target.Scheme
 			r.URL.Host = target.Host
-			r.URL.Path = strings.TrimPrefix(r.URL.Path, "/api/openhands")
+			rest := strings.TrimPrefix(r.URL.Path, "/api/openhands")
+			// Every agent-server route lives under /api; /health is the one at the root.
+			if rest == "/health" || rest == "/ready" || rest == "/alive" {
+				r.URL.Path = rest
+			} else {
+				r.URL.Path = "/api" + rest
+			}
 			if r.URL.Path == "" {
 				r.URL.Path = "/"
 			}

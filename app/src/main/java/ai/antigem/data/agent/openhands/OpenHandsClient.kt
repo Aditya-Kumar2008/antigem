@@ -7,6 +7,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -29,6 +31,20 @@ interface OpenHandsClient {
     suspend fun events(conversationId: String, limit: Int = 100): Result<List<OpenHandsEvent>>
     suspend fun interrupt(conversationId: String): Result<Unit>
     suspend fun delete(conversationId: String): Result<Unit>
+
+    /** Model ids the deployment offers (`/api/llm/models`). */
+    suspend fun models(): Result<List<String>>
+    /** The deployment's settings document (`/api/settings`). */
+    suspend fun settings(): Result<JsonObject>
+    suspend fun patchSettings(patch: JsonObject): Result<Unit>
+    suspend fun health(): Result<OpenHandsHealth>
+    /** Names of the stored secrets (`/api/settings/secrets`). */
+    suspend fun secrets(): Result<List<String>>
+    suspend fun putSecret(name: String, value: String): Result<Unit>
+    /** Skills installed in the agent server (`/api/skills/installed`). */
+    suspend fun skills(): Result<List<String>>
+    /** Plugins installed in the agent server (`/api/plugins/installed`). */
+    suspend fun plugins(): Result<List<String>>
 }
 
 private val http: OkHttpClient by lazy {
@@ -98,6 +114,59 @@ class OpenHandsLocalClient(
     override suspend fun delete(conversationId: String): Result<Unit> = runCatching {
         deleteRequest(url("/conversations/$conversationId"))
         Unit
+    }
+
+    override suspend fun models(): Result<List<String>> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/llm/models"))).jsonObject
+        (root["models"] as? JsonArray).orEmpty().map { it.jsonPrimitive.content }
+    }
+
+    override suspend fun settings(): Result<JsonObject> = runCatching {
+        OpenHandsJson.parseToJsonElement(get(url("/settings"))).jsonObject
+    }
+
+    override suspend fun patchSettings(patch: JsonObject): Result<Unit> = runCatching {
+        patch(url("/settings"), OpenHandsJson.encodeToString(JsonObject.serializer(), patch))
+        Unit
+    }
+
+    override suspend fun health(): Result<OpenHandsHealth> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/health"))).jsonObject
+        OpenHandsHealth(
+            ok = root["status"]?.jsonPrimitive?.content != "error",
+            version = root["version"]?.jsonPrimitive?.content,
+            model = null,
+        )
+    }
+
+    override suspend fun secrets(): Result<List<String>> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/settings/secrets"))).jsonObject
+        (root["secrets"] as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.get("name")?.jsonPrimitive?.content
+        }
+    }
+
+    override suspend fun putSecret(name: String, value: String): Result<Unit> = runCatching {
+        val body = buildJsonObject {
+            put("name", JsonPrimitive(name))
+            put("value", JsonPrimitive(value))
+        }
+        put(url("/settings/secrets"), body.toString())
+        Unit
+    }
+
+    override suspend fun skills(): Result<List<String>> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/skills/installed"))).jsonObject
+        (root["skills"] as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.get("name")?.jsonPrimitive?.content
+        }
+    }
+
+    override suspend fun plugins(): Result<List<String>> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/plugins/installed"))).jsonObject
+        (root["plugins"] as? JsonArray).orEmpty().mapNotNull {
+            (it as? JsonObject)?.get("name")?.jsonPrimitive?.content
+        }
     }
 }
 
@@ -223,6 +292,22 @@ class OpenHandsCloudClient(
 
     private fun JsonObject.stringOrNull(name: String): String? =
         (this[name] as? JsonElement)?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+
+    // Cloud keeps these server-side; the app only needs the model list to offer a picker.
+    override suspend fun models(): Result<List<String>> = runCatching { emptyList() }
+    override suspend fun settings(): Result<JsonObject> = runCatching { JsonObject(emptyMap()) }
+    override suspend fun patchSettings(patch: JsonObject): Result<Unit> = runCatching {
+        error("Settings are managed in OpenHands Cloud")
+    }
+    override suspend fun health(): Result<OpenHandsHealth> = runCatching {
+        OpenHandsHealth(ok = true, version = null, model = null)
+    }
+    override suspend fun secrets(): Result<List<String>> = runCatching { emptyList() }
+    override suspend fun putSecret(name: String, value: String): Result<Unit> = runCatching {
+        error("Secrets are managed in OpenHands Cloud")
+    }
+    override suspend fun skills(): Result<List<String>> = runCatching { emptyList() }
+    override suspend fun plugins(): Result<List<String>> = runCatching { emptyList() }
 }
 
 private suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
@@ -233,6 +318,18 @@ private suspend fun get(url: String, headers: Map<String, String> = emptyMap()):
 
 private suspend fun post(url: String, body: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
     val builder = Request.Builder().url(url).post(body.toRequestBody(JSON_MEDIA))
+    headers.forEach { (k, v) -> builder.header(k, v) }
+    execute(builder.build())
+}
+
+private suspend fun patch(url: String, body: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    val builder = Request.Builder().url(url).patch(body.toRequestBody(JSON_MEDIA))
+    headers.forEach { (k, v) -> builder.header(k, v) }
+    execute(builder.build())
+}
+
+private suspend fun put(url: String, body: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    val builder = Request.Builder().url(url).put(body.toRequestBody(JSON_MEDIA))
     headers.forEach { (k, v) -> builder.header(k, v) }
     execute(builder.build())
 }
