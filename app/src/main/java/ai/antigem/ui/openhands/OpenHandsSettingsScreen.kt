@@ -21,6 +21,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +70,7 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
     var settingsNote by remember { mutableStateOf<String?>(null) }
     var accountNote by remember { mutableStateOf<String?>(null) }
     var secrets by remember { mutableStateOf<List<String>>(emptyList()) }
+    var mcp by remember { mutableStateOf<List<String>>(emptyList()) }
     var skills by remember { mutableStateOf<List<String>>(emptyList()) }
     var plugins by remember { mutableStateOf<List<String>>(emptyList()) }
 
@@ -78,10 +80,12 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
             val client = OpenHandsLocalClient()
             skills = client.skills().getOrDefault(emptyList())
             plugins = client.plugins().getOrDefault(emptyList())
+            mcp = client.mcpServers().getOrDefault(emptyList())
             settingsText = client.settings().map { json.encodeToString(JsonObject.serializer(), it) }.getOrDefault("")
         } else {
             skills = emptyList()
             plugins = emptyList()
+            mcp = emptyList()
             settingsText = ""
         }
     }
@@ -215,12 +219,60 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
         FieldCard("Connectors") {
             Text("Skills: ${if (skills.isEmpty()) "none" else skills.joinToString()}", fontSize = 12.sp)
             Text("Plugins: ${if (plugins.isEmpty()) "none" else plugins.joinToString()}", fontSize = 12.sp)
-            Text(
-                if (mode == OpenHandsMode.LOCAL) "MCP servers are edited in the settings document below."
-                else "MCP servers and skills live in OpenHands Cloud.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
-            )
+            if (mode == OpenHandsMode.LOCAL) {
+                Text("MCP servers", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if (mcp.isEmpty()) {
+                    Text("None configured.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f))
+                }
+                mcp.forEach { name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch {
+                                OpenHandsLocalClient().removeMcpServer(name).onSuccess {
+                                    mcp = OpenHandsLocalClient().mcpServers().getOrDefault(emptyList())
+                                }
+                            }
+                        }) { Text("Remove") }
+                    }
+                }
+                var newName by remember { mutableStateOf("") }
+                var newCommand by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = newCommand,
+                    onValueChange = { newCommand = it },
+                    label = { Text("Command") },
+                    placeholder = { Text("npx -y @modelcontextprotocol/server-filesystem /root") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    enabled = newName.isNotBlank() && newCommand.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            val parts = newCommand.trim().split(" ").filter { it.isNotBlank() }
+                            OpenHandsLocalClient().addMcpServer(newName.trim(), parts.first(), parts.drop(1)).onSuccess {
+                                newName = ""
+                                newCommand = ""
+                                mcp = OpenHandsLocalClient().mcpServers().getOrDefault(emptyList())
+                            }
+                        }
+                    },
+                ) { Text("Add server") }
+            } else {
+                Text(
+                    "MCP servers and skills live in OpenHands Cloud.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                )
+            }
         }
 
         if (mode == OpenHandsMode.LOCAL) {

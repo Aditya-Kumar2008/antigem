@@ -47,6 +47,10 @@ interface OpenHandsClient {
     suspend fun plugins(): Result<List<String>>
     /** The cloud account behind the key, or the local server's own details. */
     suspend fun account(): Result<OpenHandsAccountInfo>
+    /** Names of the MCP servers configured in the deployment's settings. */
+    suspend fun mcpServers(): Result<List<String>>
+    suspend fun addMcpServer(name: String, command: String, args: List<String>): Result<Unit>
+    suspend fun removeMcpServer(name: String): Result<Unit>
 }
 
 private val http: OkHttpClient by lazy {
@@ -154,6 +158,26 @@ class OpenHandsLocalClient(
             put("value", JsonPrimitive(value))
         }
         put(url("/settings/secrets"), body.toString())
+        Unit
+    }
+
+    override suspend fun mcpServers(): Result<List<String>> = runCatching {
+        val root = OpenHandsJson.parseToJsonElement(get(url("/settings"))).jsonObject
+        val agent = root["agent_settings"] as? JsonObject
+        (agent?.get("mcp_config") as? JsonObject)?.keys?.toList().orEmpty()
+    }
+
+    override suspend fun addMcpServer(name: String, command: String, args: List<String>): Result<Unit> = runCatching {
+        val body = buildJsonObject {
+            put("command", JsonPrimitive(command))
+            put("args", JsonArray(args.map { JsonPrimitive(it) }))
+        }
+        post(url("/settings/mcp/$name"), body.toString())
+        Unit
+    }
+
+    override suspend fun removeMcpServer(name: String): Result<Unit> = runCatching {
+        deleteRequest(url("/settings/mcp/$name"))
         Unit
     }
 
@@ -317,6 +341,14 @@ class OpenHandsCloudClient(
     override suspend fun putSecret(name: String, value: String): Result<Unit> = runCatching {
         error("Secrets are managed in OpenHands Cloud")
     }
+    override suspend fun mcpServers(): Result<List<String>> = runCatching { emptyList() }
+    override suspend fun addMcpServer(name: String, command: String, args: List<String>): Result<Unit> = runCatching {
+        error("MCP servers are managed in OpenHands Cloud")
+    }
+    override suspend fun removeMcpServer(name: String): Result<Unit> = runCatching {
+        error("MCP servers are managed in OpenHands Cloud")
+    }
+
     override suspend fun account(): Result<OpenHandsAccountInfo> = runCatching {
         val root = OpenHandsJson.parseToJsonElement(get(url("/users/me"))).jsonObject
         val email = root.stringOrNull("email")
