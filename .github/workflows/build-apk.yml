@@ -44,12 +44,19 @@ jobs:
             agy_ide_bridge/go.sum
             netcap/go.sum
 
-      # The runner image already ships an Android SDK and sdkmanager; the
-      # setup-android action fails here ("Failed to find package 'tools'").
+      # The runner image ships an Android SDK but sdkmanager is not on PATH,
+      # and the setup-android action fails ("Failed to find package 'tools'").
       - name: Install SDK packages
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-37.1" "build-tools;37.0.0"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$ANDROID_HOME/tools/bin/sdkmanager"; fi
+          echo "Using $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.1" "build-tools;37.0.0" \
+            || "$SDKMANAGER" --list | grep -i "platforms;android-3" | tail -5
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: Cache Gradle
         uses: actions/cache@v4
