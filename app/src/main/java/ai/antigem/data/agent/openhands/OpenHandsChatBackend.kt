@@ -238,6 +238,16 @@ class OpenHandsChatBackend(
         _messages.value = if (id == source.id) _messages.value else emptyList()
     }
 
+    fun renameConversation(id: String, title: String) {
+        _conversations.value = _conversations.value.map { if (it.id == id) it.copy(title = title) else it }
+        val current = store.currentConversation.value
+        if (current?.id == id) store.currentConversation.value = current.copy(title = title)
+    }
+
+    fun setArchived(id: String, archived: Boolean) {
+        _conversations.value = _conversations.value.map { if (it.id == id) it.copy(archived = archived) else it }
+    }
+
     private fun titleOf(text: String): String =
         text.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { "OpenHands chat" } ?: "OpenHands chat"
 }

@@ -1934,7 +1934,7 @@ object JarvisController {
         if (id.isBlank()) return "No chat."
         if (JarvisTasks.isTask(id)) return JarvisTasks.stop(id)
         return when (agentOfChat(id)) {
-            AgentKind.OPENHANDS -> vm.openHandsBackend.stopStreaming()
+            AgentKind.OPENHANDS -> { vm.openHandsBackend.stopStreaming(); "Stopped." }
             AgentKind.CLAUDE -> {
                 when {
                     id == JarvisPreferences.currentChatId.value && JarvisPreferences.currentChatAgent.value == AgentKind.CLAUDE.name -> jarvisClaude.stopStreaming()

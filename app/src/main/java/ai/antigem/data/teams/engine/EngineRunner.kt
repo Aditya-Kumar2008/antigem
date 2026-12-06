@@ -62,6 +62,7 @@ class EngineRunner(private val app: Application, private val scope: CoroutineSco
 
     /** Creates the member's native chat with [s] and returns it (nothing sent yet, except on AGY where the chat exists at once). */
     suspend fun start(agent: AgentKind, s: Setup, allowGlobal: Boolean): EngineSession = when (agent) {
+        AgentKind.OPENHANDS -> error("OpenHands chats can't be team members yet")
         AgentKind.CLAUDE -> {
             val b = newClaude()
             b.startNewChat()

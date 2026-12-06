@@ -190,7 +190,10 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     ): StateFlow<T> =
         combine(
             store.currentConversation,
-            combine(listOf(agy, claude, openCode, codex, local, dsh, openHands)) { it.toList() },
+            combine(
+                combine(agy, claude, openCode, codex) { a, c, o, x -> listOf(a, c, o, x) },
+                combine(local, dsh, openHands) { l, d, h -> listOf(l, d, h) },
+            ) { first, second -> first + second },
         ) { conv, v ->
             when (conv?.agent) {
                 AgentKind.CLAUDE -> v[1]
@@ -505,6 +508,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     fun selectConversation(id: String, agent: AgentKind = agentOf(id)) {
         flushMemoryWait()
         when (agent) {
+            AgentKind.OPENHANDS -> {
+                agyBackend.detach()
+                claudeBackend.detach()
+                openCodeBackend.detach()
+                codexBackend.detach()
+                localBackend.detach()
+                dshBackend.detach()
+                openHandsBackend.selectConversation(id)
+            }
             AgentKind.CLAUDE -> {
                 agyBackend.detach()
                 openCodeBackend.detach()
@@ -580,6 +592,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 AgentKind.CODEX -> codexBackend.conversations
                 AgentKind.LOCAL -> localBackend.conversations
                 AgentKind.DSH -> dshBackend.conversations
+                AgentKind.OPENHANDS -> openHandsBackend.conversations
             }
             withTimeoutOrNull(if (agent == AgentKind.AGY) 20_000L else 8_000L) { list.first { it.isNotEmpty() } }
             if (currentConversation.value?.id != id) selectConversation(id, agent)
@@ -661,6 +674,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.CODEX -> codexBackend.deleteConversation(id)
             AgentKind.LOCAL -> localBackend.deleteConversation(id)
             AgentKind.DSH -> dshBackend.deleteConversation(id)
+            AgentKind.OPENHANDS -> openHandsBackend.deleteConversation(id)
             AgentKind.AGY -> agyBackend.deleteConversation(id)
         }
         // files the app copied for this chat go with it (never the user's own files picked in Files)
@@ -1011,6 +1025,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.CODEX -> codexBackend.renameConversation(id, title)
             AgentKind.LOCAL -> localBackend.renameConversation(id, title)
             AgentKind.DSH -> dshBackend.renameConversation(id, title)
+            AgentKind.OPENHANDS -> openHandsBackend.renameConversation(id, title)
             AgentKind.AGY -> agyBackend.renameConversation(id, title)
         }
     }
@@ -1023,6 +1038,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             AgentKind.CODEX -> codexBackend.setArchived(id, archived)
             AgentKind.LOCAL -> localBackend.setArchived(id, archived)
             AgentKind.DSH -> dshBackend.setArchived(id, archived)
+            AgentKind.OPENHANDS -> openHandsBackend.setArchived(id, archived)
             AgentKind.AGY -> agyBackend.setArchived(id, archived)
         }
     }
@@ -2023,6 +2039,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     AgentKind.OPENCODE -> openCodeBackend.refreshSlashCommands()
                     AgentKind.LOCAL -> {}
                     AgentKind.DSH -> dshBackend.refreshSkills()
+                    AgentKind.OPENHANDS -> {}
                 }
             }
         }
