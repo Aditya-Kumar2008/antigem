@@ -57,6 +57,9 @@ val LocalAccent = Color(0xFF0EA5E9)
 /** DeepSeek Harness's color across the app (DeepSeek's blue). */
 val DshAccent = Color(0xFF4D6BFE)
 
+/** OpenHands' color across the app (its warm orange). */
+val OpenHandsAccent = Color(0xFFE8562A)
+
 fun AgentKind.label(): String = when (this) {
     AgentKind.AGY -> L.common.antigravity
     AgentKind.CLAUDE -> L.common.claudeCode
@@ -64,6 +67,7 @@ fun AgentKind.label(): String = when (this) {
     AgentKind.CODEX -> L.common.codex
     AgentKind.LOCAL -> L.common.onDevice
     AgentKind.DSH -> L.common.deepseekHarness
+    AgentKind.OPENHANDS -> "OpenHands"
 }
 
 fun AgentKind.accent(): Color = when (this) {
@@ -73,6 +77,7 @@ fun AgentKind.accent(): Color = when (this) {
     AgentKind.CODEX -> CodexAccent
     AgentKind.LOCAL -> LocalAccent
     AgentKind.DSH -> DshAccent
+    AgentKind.OPENHANDS -> OpenHandsAccent
 }
 
 /**
@@ -141,6 +146,7 @@ private fun AgentKind.badgeLetters(): String? = when (this) {
     AgentKind.CODEX -> "CX"
     AgentKind.LOCAL -> null
     AgentKind.DSH -> "DS"
+    AgentKind.OPENHANDS -> "OH"
 }
 
 @Composable

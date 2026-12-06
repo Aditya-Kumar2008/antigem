@@ -1279,6 +1279,7 @@ private fun MainSettingsMenu(
                                 ai.antigem.domain.model.AgentKind.CODEX -> L.common.codex
                                 ai.antigem.domain.model.AgentKind.LOCAL -> L.common.onDevice
                                 ai.antigem.domain.model.AgentKind.DSH -> L.common.deepseekHarness
+                                ai.antigem.domain.model.AgentKind.OPENHANDS -> "OpenHands"
                             }
                         }
                     claudeOn -> L.common.claudeCode

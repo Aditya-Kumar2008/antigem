@@ -43,6 +43,12 @@ object MemberHealth {
             AgentKind.DSH -> vm.dshBackend.state.value.let { if (it.isBlocking) return Status(false, "DeepSeek Harness: ${it.label}", fixOf(it.label)) }
             AgentKind.AGY -> if (!vm.systemConnectionState.value.isHubOnline) return Status(false, "Antigravity is not reachable", Fix.OPEN_TROUBLESHOOT)
             AgentKind.LOCAL -> {}
+            AgentKind.OPENHANDS -> vm.openHandsBackend.status.value?.let { st ->
+                if (!st.installed) return Status(false, "OpenHands is not installed", Fix.INSTALL)
+                if (!st.running && vm.openHandsPrefs.mode.value == ai.antigem.data.agent.openhands.OpenHandsMode.LOCAL) {
+                    return Status(false, "OpenHands is not running", Fix.OPEN_TROUBLESHOOT)
+                }
+            }
         }
         val choice = if (work) m.workChoice else m.talk
         val models = modelsOf(vm, agent)
@@ -61,6 +67,7 @@ object MemberHealth {
         AgentKind.DSH -> vm.dshBackend.availableModels.value
         AgentKind.AGY -> vm.agyBackend.enabledModels.value
         AgentKind.LOCAL -> emptyList()
+        AgentKind.OPENHANDS -> vm.openHandsBackend.availableModels.value
     }
 
     /** The thinking levels the agent offers for [model] (empty: none to choose, e.g. Antigravity and OpenCode). */
@@ -94,6 +101,7 @@ object MemberHealth {
         AgentKind.AGY -> "Antigravity"
         AgentKind.DSH -> "DeepSeek Harness"
         AgentKind.LOCAL -> "On-device"
+        AgentKind.OPENHANDS -> "OpenHands"
     }
 
     private fun fixOf(label: String): Fix {
