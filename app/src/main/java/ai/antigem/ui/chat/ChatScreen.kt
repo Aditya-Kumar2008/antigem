@@ -114,6 +114,12 @@ import ai.antigem.ui.settings.SettingsDialog
 import ai.antigem.ui.components.MarkdownBlock
 import ai.antigem.ui.components.MarkdownBlockView
 import ai.antigem.ui.components.isSelectableText
+import ai.antigem.ui.components.isFeedText
+import ai.antigem.ui.components.feedPlainText
+import ai.antigem.ui.components.feedselect.FeedSelectionLayer
+import ai.antigem.ui.components.feedselect.LocalFeedIsland
+import ai.antigem.ui.components.feedselect.LocalFeedItem
+import ai.antigem.ui.components.feedselect.rememberFeedSelectionState
 import ai.antigem.ui.components.parseMarkdownBlocks
 import ai.antigem.ui.components.UserMessageBubble
 import ai.antigem.ui.components.AssistantMessageFooter
@@ -580,8 +586,6 @@ fun ChatScreen(
     val isNetworkInspectorEnabled by viewModel.isNetworkInspectorEnabled.collectAsState()
     val isFloatingNetworkInspectorEnabled by viewModel.isFloatingNetworkInspectorEnabled.collectAsState()
     var showNetworkInspectorDialog by remember { mutableStateOf(false) }
-    val hasSeenTerminalLauncherOnboarding by viewModel.authPreferences.hasSeenTerminalLauncherOnboarding.collectAsState(initial = true)
-    val hasSeenGemmyIntro by viewModel.authPreferences.hasSeenGemmyIntro.collectAsState(initial = true)
     val isTranscribingAudio by viewModel.isTranscribingAudio.collectAsState()
     val pendingLoginUrl by viewModel.pendingLoginUrl.collectAsState()
     val agyLoginIssue by viewModel.agyLoginIssue.collectAsState()
@@ -806,7 +810,6 @@ fun ChatScreen(
 
     // Per-agent health for the status dot, accounts, new-chat picker and empty chat (only enabled agents)
     val enabledAgents by viewModel.enabledAgents.collectAsState()
-    val hasChosenAgents by viewModel.hasChosenAgents.collectAsState()
     val isApplyingAgents by viewModel.isApplyingAgents.collectAsState()
     val claudeStartup by claudeBackend.startupStatus.collectAsState()
     val claudeModelList by claudeBackend.availableModels.collectAsState()
@@ -2458,12 +2461,18 @@ fun ChatScreen(
                                 )
                             }
                         } else {
-                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = L.chat.screen.openDrawer,
-                                    tint = MaterialTheme.colorScheme.onSurface
-                                )
+                            // right after the first setup: a one-time tip on this button (see MenuTipAnchor)
+                            ai.antigem.ui.onboarding.MenuTipAnchor(enabled = !isInFloatingWindow && !showSettingsDialog, menuOpen = drawerState.isOpen) {
+                                IconButton(onClick = {
+                                    ai.antigem.ui.onboarding.FirstSetup.dismissMenuTip()
+                                    scope.launch { drawerState.open() }
+                                }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = L.chat.screen.openDrawer,
+                                        tint = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     },
@@ -2828,6 +2837,29 @@ fun ChatScreen(
                         val chatWebViewCache = remember(currentConv?.id) { ai.antigem.ui.components.ChatWebViewCache(context) }
                         DisposableEffect(chatWebViewCache) { onDispose { chatWebViewCache.close() } }
 
+                        // The chat's text selection (feedselect). Its index of the feed is built only while text is
+                        // selected (looked up from then on), so streaming and scrolling cost nothing extra otherwise.
+                        val feedIndex = remember { FeedIndex() }
+                        val feedIsDark = ai.antigem.theme.isAppInDarkTheme()
+                        val feedLinkHandler = ai.antigem.ui.components.LocalFileLinkHandler.current
+                        val feedSelection = rememberFeedSelectionState(
+                            indexOf = { key -> feedIndex.indexOf(feedItems, key) },
+                            keyAt = { i -> feedItems.getOrNull(i)?.key },
+                            itemText = { key ->
+                                feedItems.getOrNull(feedIndex.indexOf(feedItems, key))?.let { item ->
+                                    // as shown: Markdown inline text turned into the text on screen
+                                    feedItemPlainText(item) { md ->
+                                        ai.antigem.ui.components.MarkdownTextCache
+                                            .getOrCompute(md, false, feedIsDark, customDensity, feedLinkHandler).annotatedString.text
+                                    }
+                                }
+                            },
+                            replyOf = { key -> feedReplyBounds(feedItems, feedIndex.indexOf(feedItems, key), key) }
+                        )
+                        // a selection whose first or last item left the chat ends (does nothing while none exists)
+                        SideEffect { feedSelection.validate() }
+                        LaunchedEffect(currentConv?.id) { feedSelection.clear() }
+
                         CompositionLocalProvider(
                             androidx.compose.ui.platform.LocalDensity provides customDensity,
                             ai.antigem.ui.components.LocalQuestionPanelActive provides true,
@@ -2836,6 +2868,11 @@ fun ChatScreen(
                                 // iOS-style vertical bounce at the top and bottom (also for a short chat that cannot scroll);
                                 // only this list: code blocks and other sideways scrollers keep Android's own edge effect
                                 val chatBounce = ai.antigem.ui.components.rememberBouncyLazyScroll(listState)
+                                FeedSelectionLayer(
+                                    state = feedSelection,
+                                    listState = listState,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
                                 LazyColumn(
                                     state = listState,
                                     modifier = Modifier.fillMaxSize().then(chatBounce.modifier),
@@ -2887,34 +2924,36 @@ fun ChatScreen(
                                             onOpenChat = openJarvisLinkedChat
                                         )
                                         is ChatFeedItem.User -> {
-                                            UserMessageBubble(
-                                                message = feedItem.message,
-                                                isLastUserMessage = true,
-                                                isDevModeEnabled = isDevModeEnabled,
-                                                // (dsh can't take a sent message back)
-                                                canEdit = !isReadOnlyChat && !ai.antigem.ui.dsh.dshChatOnScreenNow(),
-                                                onEdit = { targetMsg ->
-                                                    // asks first when replies follow this prompt (editing deletes them):
-                                                    // judged on the messages on screen when tapped, so the row doesn't
-                                                    // depend on the message list (it changes on every streamed word)
-                                                    val rows = latestRowMessages
-                                                    val willDeleteOutput = rows.indexOfFirst { it.id == feedItem.message.id } < rows.lastIndex
-                                                    if (willDeleteOutput) {
-                                                        pendingMessageAction = PendingMessageAction(MessageActionType.EDIT, targetMsg)
-                                                    } else {
-                                                        viewModel.revertAndEditLastUserMessage(targetMsg) { restoredText ->
-                                                            inputState.setTextAndPlaceCursorAtEnd(restoredText)
+                                            CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
+                                                UserMessageBubble(
+                                                    message = feedItem.message,
+                                                    isLastUserMessage = true,
+                                                    isDevModeEnabled = isDevModeEnabled,
+                                                    // (dsh can't take a sent message back)
+                                                    canEdit = !isReadOnlyChat && !ai.antigem.ui.dsh.dshChatOnScreenNow(),
+                                                    onEdit = { targetMsg ->
+                                                        // asks first when replies follow this prompt (editing deletes them):
+                                                        // judged on the messages on screen when tapped, so the row doesn't
+                                                        // depend on the message list (it changes on every streamed word)
+                                                        val rows = latestRowMessages
+                                                        val willDeleteOutput = rows.indexOfFirst { it.id == feedItem.message.id } < rows.lastIndex
+                                                        if (willDeleteOutput) {
+                                                            pendingMessageAction = PendingMessageAction(MessageActionType.EDIT, targetMsg)
+                                                        } else {
+                                                            viewModel.revertAndEditLastUserMessage(targetMsg) { restoredText ->
+                                                                inputState.setTextAndPlaceCursorAtEnd(restoredText)
+                                                            }
                                                         }
+                                                    },
+                                                    onViewRawPayload = { payloadJson ->
+                                                        showRawPayloadDialog = payloadJson
+                                                    },
+                                                    checkpoint = messageCheckpoints[feedItem.message.id],
+                                                    onRestoreCheckpoint = { msg ->
+                                                        messageCheckpoints[msg.id]?.let { restoreSheetFor = msg to it }
                                                     }
-                                                },
-                                                onViewRawPayload = { payloadJson ->
-                                                    showRawPayloadDialog = payloadJson
-                                                },
-                                                checkpoint = messageCheckpoints[feedItem.message.id],
-                                                onRestoreCheckpoint = { msg ->
-                                                    messageCheckpoints[msg.id]?.let { restoreSheetFor = msg to it }
-                                                }
-                                            )
+                                                )
+                                            }
                                         }
                                         is ChatFeedItem.AssistantThinking -> {
                                             Column(
@@ -2946,12 +2985,17 @@ fun ChatScreen(
                                                         onSkipChoices = if (isTool) { { toolCall, responses -> viewModel.skipUserChoices(toolCall, feedItem.messageId, responses) } } else null
                                                     )
                                                 }
-                                                // Text is selectable per block: each list item has its own selection container, so a
-                                                // selection never outlives the item when it scrolls away (one container spanning many
-                                                // items crashed). Interactive blocks (tool cards, web views, media) keep their own gestures.
-                                                val selectable = feedItem.block.isSelectableText
-                                                CompositionLocalProvider(ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key) {
-                                                    if (selectable) SelectionContainer { blockView() } else blockView()
+                                                // The chat's text selection (feedselect): text, code and details blocks flow
+                                                // together across blocks and messages; a tool card is an island of its own (a
+                                                // selection in the reply skips it, one started in it stays in it); thinking,
+                                                // media and the rest take no part.
+                                                val island = feedItem.block is MarkdownBlock.AgentTool
+                                                CompositionLocalProvider(
+                                                    ai.antigem.ui.components.LocalWebViewSlot provides feedItem.key,
+                                                    LocalFeedItem provides if (island || feedItem.block.isFeedText) feedItem.key else null,
+                                                    LocalFeedIsland provides if (island) feedItem.key else null
+                                                ) {
+                                                    blockView()
                                                 }
                                             }
                                         }
@@ -2983,35 +3027,37 @@ fun ChatScreen(
                                             )
                                         }
                                         is ChatFeedItem.StreamingMessage -> {
-                                            MessageBubble(
-                                                message = feedItem.message,
-                                                modelId = selectedModelId,
-                                                showStats = showMessageStats,
-                                                isDevModeEnabled = isDevModeEnabled,
-                                                onApproveTool = { toolCall, msgId ->
-                                                    viewModel.approveAndExecuteTerminalTool(toolCall, msgId)
-                                                },
-                                                onRejectTool = { toolCall, msgId ->
-                                                    if (toolCall.toolType == ToolType.ASK_CHOICE) {
-                                                        viewModel.cancelUserChoices(toolCall, msgId)
-                                                    } else {
-                                                        viewModel.rejectTerminalTool(toolCall, msgId)
-                                                    }
-                                                },
-                                                onTerminateTool = { toolCall, msgId ->
-                                                    viewModel.terminateRunningTerminalTool(toolCall, msgId)
-                                                },
-                                                onSubmitChoices = { toolCall, msgId, responses, summaryPayload ->
-                                                    viewModel.submitUserChoices(toolCall, msgId, responses, summaryPayload)
-                                                },
-                                                onSkipChoices = { toolCall, msgId, responses ->
-                                                    viewModel.skipUserChoices(toolCall, msgId, responses)
-                                                },
-                                                summarizingModelName = summarizingModelName,
-                                                pendingQueuedUserMessage = pendingQueuedUserMessage,
-                                                onShowArtifacts = { showArtifactsDrawer = true },
-                                                artifactsCount = artifacts.size
-                                            )
+                                            CompositionLocalProvider(LocalFeedItem provides feedItem.key) {
+                                                MessageBubble(
+                                                    message = feedItem.message,
+                                                    modelId = selectedModelId,
+                                                    showStats = showMessageStats,
+                                                    isDevModeEnabled = isDevModeEnabled,
+                                                    onApproveTool = { toolCall, msgId ->
+                                                        viewModel.approveAndExecuteTerminalTool(toolCall, msgId)
+                                                    },
+                                                    onRejectTool = { toolCall, msgId ->
+                                                        if (toolCall.toolType == ToolType.ASK_CHOICE) {
+                                                            viewModel.cancelUserChoices(toolCall, msgId)
+                                                        } else {
+                                                            viewModel.rejectTerminalTool(toolCall, msgId)
+                                                        }
+                                                    },
+                                                    onTerminateTool = { toolCall, msgId ->
+                                                        viewModel.terminateRunningTerminalTool(toolCall, msgId)
+                                                    },
+                                                    onSubmitChoices = { toolCall, msgId, responses, summaryPayload ->
+                                                        viewModel.submitUserChoices(toolCall, msgId, responses, summaryPayload)
+                                                    },
+                                                    onSkipChoices = { toolCall, msgId, responses ->
+                                                        viewModel.skipUserChoices(toolCall, msgId, responses)
+                                                    },
+                                                    summarizingModelName = summarizingModelName,
+                                                    pendingQueuedUserMessage = pendingQueuedUserMessage,
+                                                    onShowArtifacts = { showArtifactsDrawer = true },
+                                                    artifactsCount = artifacts.size
+                                                )
+                                            }
                                         }
                                         }
                                     }
@@ -3033,6 +3079,7 @@ fun ChatScreen(
                                     item(key = "bottom_anchor") {
                                         Spacer(modifier = Modifier.height(16.dp))
                                     }
+                                }
                                 }
                         }
                     }
@@ -3987,19 +4034,7 @@ fun ChatScreen(
         ai.antigem.ui.claude.ClaudeLoginDialog(viewModel.claudeAccount) { showClaudeLogin = false }
     }
 
-    // asked once the local environment (rootfs) is installed, before the local server starts
-    // First-launch setup, one full-screen step at a time: the agents, then the terminal icon (that one waits for the
-    // agent choice so the two never show at once). The steps are numbered while both are still to do.
-    val agentStepPending = !hasChosenAgents &&
-        (isLocalToolsInstalled || ai.antigem.data.local.LocalEnvironmentManager.isInstalled(context) || AuthPreferences.currentRemoteMode)
-    val launcherStepPending = !hasSeenTerminalLauncherOnboarding && !isInFloatingWindow
-    var setupSteps by remember { mutableStateOf(0) }
-    LaunchedEffect(agentStepPending, launcherStepPending) {
-        if (agentStepPending && launcherStepPending) setupSteps = 2
-    }
-    if (agentStepPending) {
-        ai.antigem.ui.agents.AgentChoiceDialog(step = 1, total = if (launcherStepPending) 2 else 1) { viewModel.applyAgents(it) }
-    }
+    // (the first-launch agent choice, Terminal icon and Gemmy questions are steps of the setup now, see OnboardingHost)
     if (isApplyingAgents) {
         ai.antigem.ui.agents.AgentsApplyingDialog()
     }
@@ -4389,55 +4424,6 @@ fun ChatScreen(
         RawPayloadDialog(
             payloadJson = showRawPayloadDialog!!,
             onDismiss = { showRawPayloadDialog = null }
-        )
-    }
-
-    // Terminal Launcher First-Launch Onboarding Dialog: tells users the separate terminal icon exists,
-    // with "hidden" preselected (the icon is off by default; most users only need the in-app terminal)
-    if (launcherStepPending && hasChosenAgents && !agentStepPending) {
-        ai.antigem.ui.onboarding.TerminalLauncherOnboardingDialog(
-            step = if (setupSteps == 2) 2 else 1,
-            total = if (setupSteps == 2) 2 else 1,
-            initialEnabled = remember(context) { ai.antigem.data.preferences.TerminalLauncherManager.isLauncherEnabled(context) },
-            initialStyle = remember(context) { ai.antigem.data.preferences.TerminalLauncherManager.getLauncherStyle(context) },
-            onConfirm = { enabled, style ->
-                scope.launch {
-                    viewModel.authPreferences.setTerminalLauncherEnabled(enabled)
-                    viewModel.authPreferences.setTerminalLauncherStyle(style)
-                    viewModel.authPreferences.setHasSeenTerminalLauncherOnboarding(true)
-                    ai.antigem.data.preferences.TerminalLauncherManager.applyLauncherSetting(
-                        context = context,
-                        enabled = enabled,
-                        style = style
-                    )
-                }
-            },
-            onDismiss = {
-                scope.launch {
-                    viewModel.authPreferences.setHasSeenTerminalLauncherOnboarding(true)
-                }
-            }
-        )
-    }
-
-    // "Meet Gemmy": once the whole first-launch setup is done and the user is in chat, ask once whether to show the
-    // floating buddy (on by default, can be turned off right there). Gemmy itself only appears after this is answered.
-    val gemmyIntroDue = !hasSeenGemmyIntro && hasChosenAgents && !agentStepPending && !launcherStepPending &&
-        !isApplyingAgents && !isInFloatingWindow
-    var showGemmyIntro by remember { mutableStateOf(false) }
-    LaunchedEffect(gemmyIntroDue) {
-        if (gemmyIntroDue) delay(700) // let the chat settle after the setup steps
-        showGemmyIntro = gemmyIntroDue
-    }
-    if (showGemmyIntro && gemmyIntroDue) {
-        ai.antigem.ui.onboarding.GemmyIntroDialog(
-            onConfirm = { enabled ->
-                showGemmyIntro = false
-                scope.launch {
-                    viewModel.authPreferences.setGemmyEnabled(enabled)
-                    viewModel.authPreferences.setHasSeenGemmyIntro(true)
-                }
-            }
         )
     }
 
@@ -4873,4 +4859,58 @@ internal fun resolveChatFileLink(path: String, workspaceUri: String?): String {
     }
     return (drive ?: "") + "/" + parts.joinToString("/")
 }
+
+/**
+ * The chat's item keys → places, for its text selection: built on the first lookup after the feed changed (so only while
+ * text is selected), not on every streamed word.
+ */
+private class FeedIndex {
+    private var list: List<ChatFeedItem>? = null
+    private var map: HashMap<String, Int> = HashMap()
+
+    fun indexOf(items: List<ChatFeedItem>, key: String): Int {
+        if (items !== list) {
+            map = HashMap<String, Int>(items.size * 2).apply { items.forEachIndexed { i, item -> put(item.key, i) } }
+            list = items
+        }
+        return map[key] ?: -1
+    }
+}
+
+/**
+ * An item's text as shown, for copying a selection over an item that was never on screen ([format]: Markdown inline
+ * text → shown text). Tool cards, thinking and the rest give nothing (a selection in the reply skips them).
+ */
+private fun feedItemPlainText(item: ChatFeedItem, format: (String) -> String): String? = when (item) {
+    is ChatFeedItem.User -> item.message.content.trim().takeIf { it.isNotEmpty() }
+    is ChatFeedItem.StreamingMessage -> ai.antigem.ui.components.MemoryBlocks.strip(item.message.content).takeIf { it.isNotEmpty() }
+    is ChatFeedItem.AssistantBlock -> item.block.feedPlainText(format)
+    else -> null
+}
+
+/** The first and last text item of the reply (or the user message) at [index], for Select all; tool cards are skipped. */
+private fun feedReplyBounds(feedItems: List<ChatFeedItem>, index: Int, key: String): Pair<String, String>? {
+    val item = feedItems.getOrNull(index) ?: return null
+    return when (item) {
+        is ChatFeedItem.User, is ChatFeedItem.StreamingMessage -> key to key
+        is ChatFeedItem.AssistantBlock -> {
+            // a reply's rows are next to each other (its blocks, thinking and folded step pills): walk out from here
+            val msgId = item.messageId
+            fun sameReply(i: Int) = when (val f = feedItems.getOrNull(i)) {
+                is ChatFeedItem.AssistantBlock -> f.messageId == msgId
+                is ChatFeedItem.AssistantThinking -> f.messageId == msgId
+                is ChatFeedItem.StepGroup -> f.steps.firstOrNull()?.messageId == msgId
+                else -> false
+            }
+            var a = index
+            while (sameReply(a - 1)) a--
+            var b = index
+            while (sameReply(b + 1)) b++
+            val texts = (a..b).mapNotNull { i -> (feedItems[i] as? ChatFeedItem.AssistantBlock)?.takeIf { it.block.isFeedText } }
+            if (texts.isEmpty()) key to key else texts.first().key to texts.last().key
+        }
+        else -> null
+    }
+}
+
 

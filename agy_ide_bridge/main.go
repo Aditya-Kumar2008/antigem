@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ import (
 	"gemini-server/pkg/hub"
 	"gemini-server/pkg/localllm"
 	"gemini-server/pkg/memory"
+	"gemini-server/pkg/nativehost"
 	"gemini-server/pkg/opencode"
 	"gemini-server/pkg/openhands"
 	"gemini-server/pkg/plugins"
@@ -69,6 +71,10 @@ Flags:
   --no-opencode             Disable OpenCode (no /api/opencode endpoints, never runs the opencode CLI)
   --no-codex                Disable Codex (no /api/codex endpoints, never runs the codex CLI)
   --no-dsh                  Disable DeepSeek Harness (no /api/dsh endpoints, never runs dsh)
+  --no-agy-patch            Never patch the agy binary (desktop): the hub keeps the standard x-codeium-csrf-token header
+  --agy-data-dir <name>     agy history folder under ~/.gemini (default antigravity-cli; antigravity, antigravity-ide)
+  --native-host [--socket <path>]
+                            Chrome native messaging host of the AntiGem browser extension (started by Chrome)
   -d, --dir <path>          Custom workspace directory
   -h, --help                Show help documentation`)
 }
@@ -156,6 +162,14 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "relocate-debs" {
 		os.Exit(relocate.Main(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
+	// Chrome native messaging host of the AntiGem browser extension (desktop): stdin/stdout belong to Chrome, so
+	// dispatch before anything else runs or prints. On Windows Chrome starts the bridge itself (no wrapper script adds
+	// the flag): its first argument is then the caller's origin
+	for _, a := range os.Args[1:] {
+		if a == "--native-host" || strings.HasPrefix(a, "chrome-extension://") {
+			os.Exit(nativehost.Run(nativehost.ParseArgs(os.Args[1:])))
+		}
+	}
 
 	cfg := config.LoadConfig()
 
@@ -171,6 +185,7 @@ func main() {
 	var noDsh bool
 	var customOpenHandsBin string
 	var noOpenHands bool
+	var noAgyPatch bool
 	var forceStart bool
 	var skipHub bool
 	var cliToken string
@@ -252,6 +267,19 @@ func main() {
 			}
 		case arg == "--no-openhands":
 			noOpenHands = true
+		case arg == "--no-agy-patch":
+			noAgyPatch = true
+		case arg == "--agy-data-dir":
+			// which ~/.gemini/<name> history the hub uses (antigravity-cli, antigravity, antigravity-ide)
+			if i+1 < len(os.Args) {
+				name := filepath.Base(strings.TrimSpace(os.Args[i+1]))
+				if name != "" && name != "." && name != "/" {
+					cfg.AppDataDir = filepath.Join(cfg.HomeDir, ".gemini", name)
+					cfg.BrainDir = filepath.Join(cfg.AppDataDir, "brain")
+					cfg.TokenFile = filepath.Join(cfg.AppDataDir, "antigravity-oauth-token")
+				}
+				i++
+			}
 		case strings.HasPrefix(arg, "--port="):
 			cfg.Port = strings.TrimPrefix(arg, "--port=")
 		case arg == "-p" || arg == "--port":
@@ -862,6 +890,8 @@ func main() {
 
 	// Always initialize HubManager (the handlers use it); with --no-hub it is disabled: no monitoring, no probes
 	hubMgr = hub.NewHubManager(hubPort, cfg.WorkspaceDir, cfg.AppDataDir, secToken, resolvedAgyBin)
+	hubMgr.NoPatch = noAgyPatch
+	hub.OnlyOwnHub = noAgyPatch
 	if skipHub {
 		hubMgr.Disabled = true
 		hubMgr.SetStopped()
