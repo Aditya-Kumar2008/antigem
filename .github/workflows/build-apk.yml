@@ -70,7 +70,7 @@ jobs:
       # -Pchroot=false skips the Linux bridge for rooted chroots, which needs a
       # cross toolchain; it is unrelated to the app code being tested here.
       - name: Build debug APK
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug -Pchroot=false
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug -Pchroot=false -PpermSuffix=.oh
 
       - name: Collect APKs
         run: |

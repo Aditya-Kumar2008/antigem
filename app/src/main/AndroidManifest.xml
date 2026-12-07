@@ -33,14 +33,14 @@
 
     <!-- Signature-level private permissions to protect internal Termux and API receivers/services -->
     <permission
-        android:name="${applicationId}.permission.RUN_COMMAND"
+        android:name="${antiGemPermPrefix}.permission.RUN_COMMAND"
         android:protectionLevel="signature" />
     <permission
-        android:name="${applicationId}.permission.API"
+        android:name="${antiGemPermPrefix}.permission.API"
         android:protectionLevel="signature" />
 
-    <uses-permission android:name="${applicationId}.permission.RUN_COMMAND" />
-    <uses-permission android:name="${applicationId}.permission.API" />
+    <uses-permission android:name="${antiGemPermPrefix}.permission.RUN_COMMAND" />
+    <uses-permission android:name="${antiGemPermPrefix}.permission.API" />
     <!-- Home-screen shortcuts on Android 7 launchers (Android 8+ asks the launcher directly) -->
     <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <!-- Private Space: fingerprint unlock (BiometricPrompt, Android 9+) -->
@@ -300,7 +300,7 @@
         <activity
             android:name="ai.antigem.app.TermuxOpenActivity"
             android:exported="true"
-            android:permission="${applicationId}.permission.RUN_COMMAND"
+            android:permission="${antiGemPermPrefix}.permission.RUN_COMMAND"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="ai.antigem.app.TermuxUrlOpenActivity" />
@@ -315,7 +315,7 @@
         <receiver
             android:name="ai.antigem.app.TermuxSystemReceiver"
             android:exported="true"
-            android:permission="${applicationId}.permission.RUN_COMMAND">
+            android:permission="${antiGemPermPrefix}.permission.RUN_COMMAND">
             <intent-filter>
                 <action android:name="ai.antigem.app.request_storage_permissions" />
                 <action android:name="ai.antigem.app.reload_style" />
@@ -326,7 +326,7 @@
         <receiver
             android:name="ai.antigem.app.TermuxOpenReceiver"
             android:exported="true"
-            android:permission="${applicationId}.permission.RUN_COMMAND">
+            android:permission="${antiGemPermPrefix}.permission.RUN_COMMAND">
             <intent-filter>
                 <action android:name="ai.antigem.app.TermuxOpenReceiver" />
                 <action android:name="android.intent.action.VIEW" />
@@ -339,7 +339,7 @@
         <receiver
             android:name=".data.receiver.TermuxApiReceiver"
             android:exported="true"
-            android:permission="${applicationId}.permission.API">
+            android:permission="${antiGemPermPrefix}.permission.API">
             <intent-filter>
                 <action android:name="ai.antigem.api.ACTION_API" />
                 <action android:name="ai.antigem.api" />
@@ -351,7 +351,7 @@
             android:name="ai.antigem.app.TermuxService"
             android:enabled="true"
             android:exported="true"
-            android:permission="${applicationId}.permission.RUN_COMMAND"
+            android:permission="${antiGemPermPrefix}.permission.RUN_COMMAND"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

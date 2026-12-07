@@ -1160,6 +1160,13 @@ androidComponents {
         // must have ai.antigem paths). Remove `&& !isX86` once that rootfs is hosted.
         if (variant.buildType == "debug" && !isX86) variant.applicationId.set("ai.antidev")
 
+        // Signature permissions are named after the app. A leftover definition with another
+        // key makes Android refuse the install, so a CI build can suffix them (-PpermSuffix=.oh).
+        variant.manifestPlaceholders.put(
+            "antiGemPermPrefix",
+            variant.applicationId.get() + (providers.gradleProperty("permSuffix").orNull ?: ""),
+        )
+
         val amBuildType = if (variant.buildType == "release") "release" else "debug"
         val termuxAm = tasks.register<TermuxAmAssetTask>("termuxAm${variant.name.replaceFirstChar { it.uppercase() }}") {
             dependsOn(":termux-am:assemble${amBuildType.replaceFirstChar { it.uppercase() }}")
