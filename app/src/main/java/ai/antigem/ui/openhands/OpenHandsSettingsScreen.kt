@@ -75,6 +75,7 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
     var plugins by remember { mutableStateOf<List<String>>(emptyList()) }
 
     LaunchedEffect(mode) {
+        backend.refreshStatus()
         backend.refreshModels()
         if (mode == OpenHandsMode.LOCAL) {
             val client = OpenHandsLocalClient()
@@ -184,15 +185,21 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
         FieldCard("Model") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (refreshing) "Loading the model list…" else "${models.size} models from the deployment",
+                    when {
+                        mode == OpenHandsMode.CLOUD -> "Cloud keeps its own model catalog; enter the id below."
+                        refreshing -> "Loading the model list…"
+                        else -> "${models.size} models from the deployment"
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f),
                     modifier = Modifier.weight(1f),
                 )
-                if (refreshing) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                } else {
-                    Button(onClick = { backend.refreshModels() }) { Text("Refresh") }
+                if (mode == OpenHandsMode.LOCAL) {
+                    if (refreshing) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Button(onClick = { backend.refreshModels() }) { Text("Refresh") }
+                    }
                 }
             }
             var manual by remember { mutableStateOf(prefs.model.value) }
@@ -312,7 +319,10 @@ fun OpenHandsSettingsScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun FieldCard(title: String, content: @Composable () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             content()
