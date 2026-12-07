@@ -194,12 +194,23 @@ android {
             keyAlias = "antigem"
             keyPassword = "123456"
         }
+        // A committed debug key, so CI builds upgrade over each other. A per-runner
+        // ~/.android/debug.keystore changes every build and Android then refuses the install.
+        if (file("debug.jks").exists()) {
+            create("debugSigning") {
+                storeFile = file("debug.jks")
+                storePassword = "android"
+                keyAlias = "antigem"
+                keyPassword = "android"
+            }
+        }
     }
 
     // Local ports differ per app so they can all run side by side: the old com.termux build uses 1234/1235/8765,
     // release (ai.antigem) 1236/1237/8767, debug (ai.antidev, see androidComponents below) 1238/1239/8768
     buildTypes {
         debug {
+            if (file("debug.jks").exists()) signingConfig = signingConfigs.getByName("debugSigning")
             buildConfigField("int", "BRIDGE_PORT", "1238")
             buildConfigField("int", "HUB_PORT", "1239")
             buildConfigField("int", "BROWSER_MCP_PORT", "8768")
