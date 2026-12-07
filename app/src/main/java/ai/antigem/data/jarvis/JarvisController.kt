@@ -578,6 +578,7 @@ object JarvisController {
     }
 
     private fun agentLabel() = when (JarvisPreferences.agentKind) {
+        AgentKind.OPENHANDS -> "OpenHands"
         AgentKind.CLAUDE -> "Claude Code"
         AgentKind.AGY -> "Antigravity"
         AgentKind.OPENCODE -> "OpenCode"
@@ -1589,6 +1590,7 @@ object JarvisController {
         val errorBefore = if (agent == AgentKind.CLAUDE) jarvisClaude.conversationError.value else null
         try {
             when (agent) {
+                AgentKind.OPENHANDS -> error("Jarvis can't talk to OpenHands yet.")
                 AgentKind.CLAUDE -> sendClaude(prompt)
                 AgentKind.AGY -> sendAgy(prompt)
                 AgentKind.OPENCODE -> sendOpenCode(prompt)
@@ -1812,6 +1814,7 @@ object JarvisController {
      * for an agent without an effort setting (AGY has a model per thinking level; OpenCode has none in the app).
      */
     fun effortLevelsFor(kind: AgentKind, modelId: String?): Result<List<String>> = when (kind) {
+        AgentKind.OPENHANDS -> Result.success(emptyList())
         AgentKind.CLAUDE -> {
             val b = vm.claudeBackend
             val m = modelId ?: b.selectedModelId.value
@@ -1840,6 +1843,7 @@ object JarvisController {
      */
     suspend fun setChatEffort(id: String, kind: AgentKind, level: String?): String? {
         when (kind) {
+            AgentKind.OPENHANDS -> return "OpenHands takes its effort level from the model."
             AgentKind.CLAUDE -> {
                 val task = JarvisTasks.backendOf(id)
                 val b = when {
@@ -1890,6 +1894,7 @@ object JarvisController {
     /** Sets the model of a chat that is not on screen. Applies to its next message. */
     suspend fun setChatModel(id: String, kind: AgentKind, modelId: String) {
         when (kind) {
+            AgentKind.OPENHANDS -> vm.openHandsPrefs.setModel(modelId)
             AgentKind.AGY -> vm.agyBackend.rememberChatModel(id, modelId)
             AgentKind.CLAUDE -> {
                 val task = JarvisTasks.backendOf(id)
@@ -1929,6 +1934,7 @@ object JarvisController {
         if (id.isBlank()) return "No chat."
         if (JarvisTasks.isTask(id)) return JarvisTasks.stop(id)
         return when (agentOfChat(id)) {
+            AgentKind.OPENHANDS -> { vm.openHandsBackend.stopStreaming(); "Stopped." }
             AgentKind.CLAUDE -> {
                 when {
                     id == JarvisPreferences.currentChatId.value && JarvisPreferences.currentChatAgent.value == AgentKind.CLAUDE.name -> jarvisClaude.stopStreaming()
@@ -1959,6 +1965,7 @@ object JarvisController {
         liveMessagesOf(id)?.let { return it }
         suspend fun load(agent: AgentKind): List<ChatMessage> = runCatching {
             when (agent) {
+                AgentKind.OPENHANDS -> emptyList()
                 AgentKind.CLAUDE -> vm.claudeBackend.loadMessages(id)
                 AgentKind.OPENCODE -> vm.openCodeBackend.loadMessages(id)
                 AgentKind.CODEX -> vm.codexBackend.loadMessages(id)

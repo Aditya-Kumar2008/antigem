@@ -173,6 +173,7 @@ fun JarvisSettingsSectionPage(page: JarvisSettingsPage, cardBg: Color, cardBorde
         AgentKind.OPENCODE -> "OpenCode"
         AgentKind.CODEX -> L.common.codex
         AgentKind.LOCAL -> L.common.onDevice
+        AgentKind.OPENHANDS -> "OpenHands"
         AgentKind.DSH -> L.common.deepseekHarness
         null -> L.jarvis.settings.theAgent
     }

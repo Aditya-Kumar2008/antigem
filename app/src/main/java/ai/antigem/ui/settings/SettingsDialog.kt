@@ -155,6 +155,7 @@ enum class SettingsSection(private val titleText: () -> String, private val subt
     DSH({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
     /** One DeepSeek Harness page (which one: the dialog's dshPage). */
     DSH_PAGE({ L.common.deepseekHarness }, { L.settings.dialog.installProvidersAndKeysMcpServers }),
+    OPENHANDS({ "OpenHands" }, { "Local agent server or OpenHands Cloud" }),
     AGENTS({ L.settings.dialog.agents }, { L.settings.dialog.runAntigravityClaudeCodeOpencodeCodex }),
     GLOBAL_CONTEXT({ L.settings.dialog.globalContext }, { L.settings.dialog.whatEveryChatIsToldAbout }),
     AGENT_MEMORY({ L.settings.dialog.agentMemoryHistory }, { L.settings.dialog.memoriesEveryAgentKeepsAcrossChats }),
@@ -443,6 +444,7 @@ fun SettingsDialog(
             SettingsSection.CODEX, SettingsSection.CODEX_PAGE -> codex != null && ai.antigem.domain.model.AgentKind.CODEX in enabledAgents
             SettingsSection.DSH, SettingsSection.DSH_PAGE -> dsh != null && ai.antigem.domain.model.AgentKind.DSH in enabledAgents
             SettingsSection.LOCAL -> ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
+            SettingsSection.OPENHANDS -> true
             SettingsSection.ANTIGRAVITY, SettingsSection.AGY_CLI, SettingsSection.AGY_CLOUD, SettingsSection.AGY_VOICE,
             SettingsSection.MCP, SettingsSection.SKILLS_PLUGINS, SettingsSection.COMMANDS -> ai.antigem.domain.model.AgentKind.AGY in enabledAgents
             else -> true
@@ -911,6 +913,7 @@ fun SettingsDialog(
                         cardBorder = cardBorder
                     )
 
+                    SettingsSection.OPENHANDS -> ai.antigem.ui.openhands.OpenHandsSettingsScreen()
                     SettingsSection.AGENTS -> ai.antigem.ui.agents.AgentsSettingsPage(
                         enabled = enabledAgents,
                         isApplying = isApplyingAgents,
@@ -1172,6 +1175,7 @@ private fun MainSettingsMenu(
     val localOn = ai.antigem.domain.model.AgentKind.LOCAL in enabledAgents
     val codexState = codex?.state?.collectAsState()?.value
     val dshOn = ai.antigem.domain.model.AgentKind.DSH in enabledAgents
+    val openHandsOn = ai.antigem.domain.model.AgentKind.OPENHANDS in enabledAgents
     val dshState = dsh?.state?.collectAsState()?.value
     val c = ai.antigem.theme.AppColors
     val appContext = LocalContext.current
@@ -1279,6 +1283,7 @@ private fun MainSettingsMenu(
                                 ai.antigem.domain.model.AgentKind.CODEX -> L.common.codex
                                 ai.antigem.domain.model.AgentKind.LOCAL -> L.common.onDevice
                                 ai.antigem.domain.model.AgentKind.DSH -> L.common.deepseekHarness
+                                ai.antigem.domain.model.AgentKind.OPENHANDS -> "OpenHands"
                             }
                         }
                     claudeOn -> L.common.claudeCode
@@ -1296,6 +1301,8 @@ private fun MainSettingsMenu(
                     if (codexState == ai.antigem.data.agent.codex.CodexState.READY) QuotaGreen else c.warning) else null,
                 if (dsh != null && dshOn) row(SettingsSection.DSH, Icons.Outlined.Terminal, ai.antigem.ui.components.DshAccent, dshState?.label,
                     if (dshState == ai.antigem.data.agent.dsh.DshState.READY) QuotaGreen else c.warning) else null,
+                row(SettingsSection.OPENHANDS, Icons.Outlined.SmartToy, ai.antigem.ui.components.OpenHandsAccent,
+                    if (openHandsOn) L.common.on else L.common.off, if (openHandsOn) QuotaGreen else null),
                 if (localOn) row(SettingsSection.LOCAL, Icons.Outlined.Memory, ai.antigem.ui.components.LocalAccent) else null,
                 row(SettingsSection.TEAMS, Icons.Outlined.Groups, c.accentIndigo),
                 row(SettingsSection.JARVIS, Icons.Outlined.RecordVoiceOver, c.accentTeal, if (jarvisOn) L.common.on else L.common.off,

@@ -94,6 +94,11 @@ private val AGENT_OPTIONS get() = listOf(
         L.agents.setupUi.deepseeksCodingAgentAnyProviderOr
     ),
     AgentOption(
+        AgentKind.OPENHANDS,
+        "OpenHands",
+        "OpenHands Agent Canvas: an agent server on this device, or OpenHands Cloud"
+    ),
+    AgentOption(
         AgentKind.LOCAL,
         L.common.onDevice,
         L.agents.setupUi.chatWithAModelThatRuns
